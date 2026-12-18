@@ -24,6 +24,7 @@ Branch: `qa/production-readiness`, work in a separate worktree so `project/` sta
 4. **Authorization tightened.** Moderation list/resolve require an admin; bot audit access is restricted; `revokeScope` returns `{ok, reason}` and checks community owner/admin rights.
 5. **Touch targets and accessibility.** Small buttons, chips, segments, tabs and section actions are at least 44 px tall. The password reveal control is larger and wider. Non-admins get a clear message on the moderation page.
 6. **Tests and tooling.** Added `tests/web-static.test.ts` and `tests/authorization.test.ts`; raised the integration test timeout to 30 s for the remote database pooler.
+7. **Docs.** Added `docs/PRODUCTION_READINESS_REPORT.md` with the exact commands, results and the items that were not verified.
 
 ## Verified at runtime
 

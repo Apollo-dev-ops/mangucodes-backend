@@ -2496,10 +2496,17 @@ export const appRouter = router({
         return { id: inserted.id };
       }),
       list: protectedProcedure.query(async ({ ctx }) => {
+        if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "Only an administrator can view moderation reports." });
         const db = await requireDb();
         return db.select().from(moderationReports).orderBy(desc(moderationReports.createdAt)).limit(100);
       }),
       resolve: actorProcedure.input(z.object({ reportId: z.number().int(), action: z.enum(["warn", "remove", "restrict", "suspend", "ban"]), scope: z.enum(["message", "community", "platform"]), reason: z.string().trim().min(3).max(2000) })).mutation(async ({ ctx, input }) => {
+        if (ctx.user) {
+          if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "Only an administrator can resolve moderation reports." });
+        } else if (ctx.bot) {
+          const hasModScope = Array.from(ctx.bot.scopes.values()).some((scopes) => scopes.has("mod.read_reports") || scopes.has("mod.delete_message"));
+          if (!hasModScope) throw new TRPCError({ code: "FORBIDDEN", message: "Missing moderation scope." });
+        }
         const db = await requireDb();
         const actorId = ctx.bot ? ctx.bot.userId : ctx.user!.id;
         await db.insert(moderationActions).values({ reportId: input.reportId, actorId, action: input.action, scope: input.scope, reason: input.reason });
@@ -2754,13 +2761,19 @@ export const appRouter = router({
       .mutation(async ({ ctx, input }) => {
         const db = await requireDb();
         const { revokeScope } = await import("./bots");
-        await revokeScope({ botId: input.botId, communityId: input.communityId, scope: input.scope, revokedBy: ctx.user.id });
+        const result = await revokeScope({ botId: input.botId, communityId: input.communityId, scope: input.scope, revokedBy: ctx.user.id });
+        if (!result.ok) throw new TRPCError({ code: "FORBIDDEN", message: result.reason ?? "Could not revoke scope." });
         return { ok: true };
       }),
 
     listAuditLog: protectedProcedure
       .input(z.object({ botId: z.number().int(), communityId: z.number().int().optional(), limit: z.number().int().min(1).max(200).default(50) }))
       .query(async ({ ctx, input }) => {
+        if (ctx.user.role !== "admin") {
+          if (!input.communityId) throw new TRPCError({ code: "FORBIDDEN", message: "Only an administrator can view the full bot audit log." });
+          const { canManageCommunity } = await import("./bots");
+          if (!(await canManageCommunity(ctx.user.id, input.communityId))) throw new TRPCError({ code: "FORBIDDEN", message: "Only community owners or admins can view this audit log." });
+        }
         const db = await requireDb();
         const { listAuditLog } = await import("./bots");
         return listAuditLog(input.botId, input.communityId, input.limit);

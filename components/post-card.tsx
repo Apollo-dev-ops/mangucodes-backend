@@ -133,14 +133,14 @@ export function PostCard({
           accessibilityRole="button"
           accessibilityLabel={`${post.commentCount} replies`}
           onPress={onPress}
-          style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", gap: 5, minHeight: 32, paddingHorizontal: 4 }, pressed && { opacity: 0.7 }]}
+          style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", gap: 5, minHeight: 44, paddingHorizontal: 8 }, pressed && { opacity: 0.7 }]}
         >
           <Feather name="message-circle" size={14} color={C.muted} />
           <Txt variant="caption" color={C.muted}>{post.commentCount} {post.commentCount === 1 ? "reply" : "replies"}</Txt>
           {post.acceptedCommentId ? <Feather name="check-circle" size={13} color={C.green} /> : null}
         </Pressable>
         <View style={{ flex: 1 }} />
-        <Pressable accessibilityRole="button" accessibilityLabel="Open post" onPress={onPress} hitSlop={8} style={{ width: 32, height: 32, alignItems: "center", justifyContent: "center" }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Open post" onPress={onPress} hitSlop={8} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
           <Feather name="arrow-up-right" size={15} color={C.muted} />
         </Pressable>
       </View>

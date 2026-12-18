@@ -178,7 +178,7 @@ export default function LibraryScreen() {
                             accessibilityLabel={isSaved ? "Remove from shelf" : "Save book"}
                             onPress={() => (isSaved ? unsaveBook.mutate({ bookId: book.bookId }) : saveBook.mutate({ bookId: book.bookId }))}
                             hitSlop={8}
-                            style={{ minWidth: 44, minHeight: 28, alignItems: "flex-end", justifyContent: "center" }}
+                            style={{ minWidth: 44, minHeight: 44, alignItems: "flex-end", justifyContent: "center" }}
                           >
                             <Txt variant="caption" color={isSaved ? C.cobalt : C.muted}>{isSaved ? "Saved" : "Save"}</Txt>
                           </Pressable>
@@ -187,7 +187,7 @@ export default function LibraryScreen() {
                             accessibilityLabel={isDownloaded ? "Downloaded" : "Mark as downloaded"}
                             onPress={() => markDownloaded.mutate({ bookId: book.bookId })}
                             hitSlop={8}
-                            style={{ minWidth: 44, minHeight: 28, alignItems: "flex-end", justifyContent: "center" }}
+                            style={{ minWidth: 44, minHeight: 44, alignItems: "flex-end", justifyContent: "center" }}
                           >
                             <Txt variant="caption" color={isDownloaded ? C.cobalt : C.muted}>{isDownloaded ? "Downloaded" : "Download"}</Txt>
                           </Pressable>
@@ -205,7 +205,7 @@ export default function LibraryScreen() {
                             accessibilityLabel="Decrease progress by 10 percent"
                             onPress={() => updateProgress.mutate({ bookId: book.bookId, progress: Math.max(0, progress - 10) })}
                             hitSlop={8}
-                            style={{ minHeight: 32, justifyContent: "center" }}
+                            style={{ minHeight: 44, justifyContent: "center" }}
                           >
                             <Txt variant="caption" color={C.muted}>−10%</Txt>
                           </Pressable>
@@ -214,7 +214,7 @@ export default function LibraryScreen() {
                             accessibilityLabel="Increase progress by 10 percent"
                             onPress={() => updateProgress.mutate({ bookId: book.bookId, progress: Math.min(100, progress + 10) })}
                             hitSlop={8}
-                            style={{ minHeight: 32, justifyContent: "center" }}
+                            style={{ minHeight: 44, justifyContent: "center" }}
                           >
                             <Txt variant="caption" color={C.muted}>+10%</Txt>
                           </Pressable>
@@ -271,7 +271,7 @@ export default function LibraryScreen() {
               {activeTags.length ? (
                 <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 12 }}>
                   <Txt variant="monoSm" color={C.muted}>{discoverBooks.length} {discoverBooks.length === 1 ? "BOOK" : "BOOKS"}</Txt>
-                  <Pressable onPress={() => setTagState({})} hitSlop={8} style={{ minHeight: 32, justifyContent: "center" }}>
+                  <Pressable onPress={() => setTagState({})} hitSlop={8} style={{ minHeight: 44, justifyContent: "center" }}>
                     <Txt variant="caption" color={C.cobalt}>Clear tags</Txt>
                   </Pressable>
                 </View>

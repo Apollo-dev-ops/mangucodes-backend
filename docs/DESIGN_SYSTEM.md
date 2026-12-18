@@ -143,6 +143,10 @@ to accessibility services. Touch targets are at least 44 px.
 5. Check light mode, dark mode, phone width and desktop width.
 6. On a `primary` / `cobalt` fill, text and icons use `onPrimary` (`onAccent`).
    Never use `ink` on an accent fill: in dark mode the accent is light.
+7. Touch targets: every button, chip, segment, tab, list icon and progress
+   control is at least 44 px tall. That includes `Button small` (44), chips
+   (44), segments (44), tabs (44), `SectionHeader` actions (44) and the
+   password reveal button (44 wide) in `components/kit.tsx`.
 7. Cap single-column reading screens at 880–960 px on desktop and center them.
 8. Markdown and other shared components must read colours from the theme hook,
    not from a module-level palette.

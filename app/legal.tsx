@@ -41,7 +41,7 @@ export default function LegalScreen() {
                 ) : null}
               </Card>
             ) : <Card key="missing-policy" style={{ marginTop: 16 }}><Txt variant="bodyBold">This policy is being prepared.</Txt><Txt variant="caption" color={C.muted} style={{ marginTop: 5 }}>The team will publish it before launch.</Txt></Card>)}
-            {!user ? <Card style={{ marginTop: 16, backgroundColor: C.cream }}><Txt variant="bodyBold">Sign in to record your Terms acceptance.</Txt><Button title="Sign in" small variant="outline" onPress={() => router.push("/welcome")} style={{ marginTop: 10, alignSelf: "flex-start" }} /></Card> : null}
+            {!user ? <Card style={{ marginTop: 16, backgroundColor: C.cream }}><Txt variant="bodyBold">Sign in to record your Terms acceptance.</Txt><Button title="Sign in" variant="outline" onPress={() => router.push("/welcome")} style={{ marginTop: 10, alignSelf: "flex-start" }} /></Card> : null}
           </>
         )}
       </ScrollView>

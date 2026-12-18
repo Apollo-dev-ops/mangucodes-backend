@@ -4,7 +4,16 @@ WORKDIR /app
 COPY package.json pnpm-lock.yaml ./
 RUN corepack enable && pnpm install --frozen-lockfile
 COPY . .
-RUN pnpm build
+# Public values are baked into the Expo web bundle at export time. Leave
+# EXPO_PUBLIC_API_BASE_URL empty when Express serves the web build itself.
+ARG EXPO_PUBLIC_API_BASE_URL=""
+ARG EXPO_PUBLIC_SUPABASE_URL=""
+ARG EXPO_PUBLIC_SUPABASE_ANON_KEY=""
+ENV CI=1 \
+    EXPO_PUBLIC_API_BASE_URL=$EXPO_PUBLIC_API_BASE_URL \
+    EXPO_PUBLIC_SUPABASE_URL=$EXPO_PUBLIC_SUPABASE_URL \
+    EXPO_PUBLIC_SUPABASE_ANON_KEY=$EXPO_PUBLIC_SUPABASE_ANON_KEY
+RUN pnpm build && pnpm build:web
 
 FROM node:20-alpine AS run
 WORKDIR /app

@@ -157,13 +157,29 @@ export async function grantScope(input: { botId: number; communityId: number; sc
   return { ok: true };
 }
 
-export async function revokeScope(input: { botId: number; communityId: number; scope: string; revokedBy: number }): Promise<void> {
+export async function canManageCommunity(userId: number, communityId: number): Promise<boolean> {
   const db = await getDb();
-  if (!db) return;
+  if (!db) return false;
+  const member = await db
+    .select({ role: commonsCommunityMembers.role })
+    .from(commonsCommunityMembers)
+    .where(and(eq(commonsCommunityMembers.communityId, communityId), eq(commonsCommunityMembers.userId, userId)))
+    .limit(1);
+  const role = member[0]?.role;
+  return role === "owner" || role === "admin";
+}
+
+export async function revokeScope(input: { botId: number; communityId: number; scope: string; revokedBy: number }): Promise<{ ok: boolean; reason?: string }> {
+  const db = await getDb();
+  if (!db) return { ok: false, reason: "Database unavailable." };
+  if (!(await canManageCommunity(input.revokedBy, input.communityId))) {
+    return { ok: false, reason: "Only owners or admins can revoke scopes." };
+  }
   await db
     .delete(botScopes)
     .where(and(eq(botScopes.botId, input.botId), eq(botScopes.communityId, input.communityId), eq(botScopes.scope, input.scope)));
   await writeAudit(db, input.botId, input.communityId, "scope.revoked", "scope", null, `${input.scope} by ${input.revokedBy}`);
+  return { ok: true };
 }
 
 export function hasScope(ctx: BotContext, communityId: number, scope: string): boolean {

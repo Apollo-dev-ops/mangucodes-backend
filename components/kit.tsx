@@ -229,6 +229,7 @@ export function Button({
       accessibilityState={{ disabled: Boolean(disabled || loading), busy: Boolean(loading) }}
       onPress={onPress}
       disabled={disabled || loading}
+      hitSlop={small ? { top: 4, bottom: 4, left: 4, right: 4 } : undefined}
       {...focusProps}
       style={({ pressed }) => [
         styles.button,
@@ -492,7 +493,7 @@ export function SectionHeader({
           accessibilityRole="button"
           accessibilityLabel={action}
           onPress={onAction}
-          hitSlop={8}
+          hitSlop={4}
           style={({ pressed }) => [styles.sectionAction, pressed && !reduceMotion && styles.pressed]}
         >
           <Txt variant="caption" color={colors.primary} style={{ fontFamily: F.sansBold }}>
@@ -548,7 +549,7 @@ export function Field({
               borderWidth: focused || error ? 1.5 : 1,
               color: colors.foreground,
               opacity: props.editable === false ? 0.55 : 1,
-              paddingRight: secureTextEntry ? 46 : 14,
+              paddingRight: secureTextEntry ? 54 : 14,
             },
             props.multiline && { height: 110, textAlignVertical: "top", paddingTop: 12 },
             style,
@@ -559,8 +560,8 @@ export function Field({
             accessibilityRole="button"
             accessibilityLabel={revealed ? "Hide password" : "Show password"}
             onPress={() => setRevealed((value) => !value)}
-            hitSlop={8}
-            style={{ position: "absolute", right: 10, top: 0, bottom: 0, width: 36, alignItems: "center", justifyContent: "center" }}
+            hitSlop={4}
+            style={{ position: "absolute", right: 6, top: 0, bottom: 0, width: 44, alignItems: "center", justifyContent: "center" }}
           >
             <Feather name={revealed ? "eye-off" : "eye"} size={18} color={colors.muted} />
           </Pressable>
@@ -1082,28 +1083,28 @@ const styles = StyleSheet.create({
   iconButton: { alignItems: "center", justifyContent: "center" },
   assistantButton: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   button: { minHeight: 44, borderRadius: RADIUS.md, paddingHorizontal: SPACE.md, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
-  buttonSmall: { minHeight: 36, paddingHorizontal: SPACE.sm, borderRadius: RADIUS.sm },
+  buttonSmall: { minHeight: 44, paddingHorizontal: SPACE.sm, borderRadius: RADIUS.sm },
   buttonText: { fontFamily: F.sansBold, fontSize: 14, lineHeight: 20 },
   card: { borderRadius: RADIUS.lg, overflow: "hidden" as const },
   badge: { flexDirection: "row", alignItems: "center", gap: 5, borderRadius: RADIUS.sm, paddingHorizontal: 8, paddingVertical: 3, alignSelf: "flex-start" },
   badgeText: { fontFamily: F.sansBold, fontSize: 10, lineHeight: 14, letterSpacing: 0.6, textTransform: "uppercase" },
-  chip: { minHeight: 36, paddingHorizontal: SPACE.sm, paddingVertical: 6, borderRadius: RADIUS.pill, justifyContent: "center" },
+  chip: { minHeight: 44, paddingHorizontal: SPACE.sm, paddingVertical: 6, borderRadius: RADIUS.pill, justifyContent: "center" },
   chipText: { fontFamily: F.sansMedium, fontSize: 12, lineHeight: 18 },
   sectionHeader: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", marginBottom: SPACE.sm, marginTop: SPACE.lg, gap: SPACE.sm, flexWrap: "wrap" },
-  sectionAction: { minHeight: 32, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4, paddingHorizontal: 4 },
+  sectionAction: { minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4, paddingHorizontal: 4 },
   field: { borderRadius: RADIUS.md, paddingHorizontal: 14, paddingVertical: 10, fontFamily: F.sansRegular, fontSize: 14, lineHeight: 22, minHeight: 44 },
   selectTrigger: { flexDirection: "row", alignItems: "center", gap: 8, borderWidth: 1, borderRadius: RADIUS.md, paddingHorizontal: 14, minHeight: 44 },
   searchField: { flexDirection: "row", alignItems: "center", gap: 8, borderRadius: RADIUS.md, paddingHorizontal: 12, height: 44 },
   searchInput: { flex: 1, fontFamily: F.sansRegular, fontSize: 14, lineHeight: 22, paddingVertical: 0, minHeight: 40 },
   segmented: { flexDirection: "row", flexWrap: "wrap", borderRadius: RADIUS.md, borderWidth: 1, padding: 3, alignSelf: "flex-start", maxWidth: "100%", gap: 2 },
-  segment: { minHeight: 34, paddingHorizontal: 12, paddingVertical: 6, borderRadius: RADIUS.sm, justifyContent: "center", alignItems: "center" },
+  segment: { minHeight: 44, paddingHorizontal: 12, paddingVertical: 6, borderRadius: RADIUS.sm, justifyContent: "center", alignItems: "center" },
   segmentText: { fontFamily: F.sansBold, fontSize: 12, lineHeight: 18 },
   tabsRow: { flexDirection: "row", gap: SPACE.md, borderBottomWidth: 1 },
-  tab: { minHeight: 40, flexDirection: "row", alignItems: "center", gap: 6, paddingBottom: 8, paddingTop: 4, borderBottomWidth: 2, borderBottomColor: "transparent" },
+  tab: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6, paddingBottom: 8, paddingTop: 4, borderBottomWidth: 2, borderBottomColor: "transparent" },
   tabText: { fontFamily: F.sansBold, fontSize: 13, lineHeight: 20 },
   tabCount: { borderRadius: RADIUS.sm, paddingHorizontal: 5, paddingVertical: 1 },
   listRow: { flexDirection: "row", alignItems: "center", gap: SPACE.sm, paddingHorizontal: SPACE.md, paddingVertical: 12, minHeight: 56, borderRadius: RADIUS.md },
-  rowIcon: { width: 36, height: 36, borderRadius: RADIUS.md, alignItems: "center", justifyContent: "center" },
+  rowIcon: { width: 44, height: 44, borderRadius: RADIUS.md, alignItems: "center", justifyContent: "center" },
   pagination: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: SPACE.md, marginTop: SPACE.lg },
   overlay: { flex: 1, alignItems: "center", justifyContent: "center", padding: SPACE.md, opacity: 0.99 },
   dialog: { width: "100%", maxWidth: 440, borderRadius: RADIUS.xl, borderWidth: 1, padding: SPACE.lg },

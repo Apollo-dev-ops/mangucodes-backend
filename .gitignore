@@ -41,6 +41,10 @@ yarn-error.*
 
 app-example
 
+# Docker build output
+web-build
+dist
+
 # generated native folders
 /ios
 /android
@@ -67,5 +71,7 @@ Thumbs.db
 # Webdev artifacts (checkpoint zips, migrations, etc.)
 .webdev/
 
-# local env alias
+# local env
 _.env
+.env
+.env.local

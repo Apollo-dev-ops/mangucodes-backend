@@ -20,22 +20,36 @@ import { seedDatabase } from "../seed";
  * Find the exported page for a URL path. Expo static export writes files like
  * `course/[slug].html`; a real URL segment stands in for the bracketed name.
  */
-function resolveWebFile(root: string, parts: string[]): string | null {
-  let dir = root;
+export function resolveWebFile(root: string, parts: string[]): string | null {
+  const safeRoot = path.resolve(root);
+  const isFile = (candidate: string) => fs.existsSync(candidate) && fs.statSync(candidate).isFile();
+  const isInsideRoot = (candidate: string) => {
+    const resolved = path.resolve(candidate);
+    const relative = path.relative(safeRoot, resolved);
+    return relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative);
+  };
+  // Never let a URL segment climb out of the exported web directory.
+  if (parts.some((part) => !part || part === "." || part === ".." || part.includes("\\") || part.includes("\0"))) return null;
+  let dir = safeRoot;
   for (let index = 0; index < parts.length; index += 1) {
     const segment = parts[index];
     const last = index === parts.length - 1;
     const exact = path.join(dir, segment);
     if (last) {
       for (const candidate of [`${exact}.html`, exact]) {
-        if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) return candidate;
+        if (isInsideRoot(candidate) && isFile(candidate)) return candidate;
       }
     }
-    if (fs.existsSync(exact) && fs.statSync(exact).isDirectory()) {
+    if (isInsideRoot(exact) && fs.existsSync(exact) && fs.statSync(exact).isDirectory()) {
       dir = exact;
       continue;
     }
-    const entries = fs.readdirSync(dir, { withFileTypes: true });
+    let entries;
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return null;
+    }
     const dynamicHtml = last ? entries.find((entry) => entry.isFile() && entry.name.startsWith("[") && entry.name.endsWith(".html")) : undefined;
     if (dynamicHtml) return path.join(dir, dynamicHtml.name);
     const dynamicDir = entries.find((entry) => entry.isDirectory() && entry.name.startsWith("["));
@@ -43,14 +57,14 @@ function resolveWebFile(root: string, parts: string[]): string | null {
       dir = path.join(dir, dynamicDir.name);
       if (last) {
         const indexFile = path.join(dir, "index.html");
-        if (fs.existsSync(indexFile)) return indexFile;
+        if (isInsideRoot(indexFile) && isFile(indexFile)) return indexFile;
       }
       continue;
     }
     return null;
   }
   const indexFile = path.join(dir, "index.html");
-  return fs.existsSync(indexFile) ? indexFile : null;
+  return isInsideRoot(indexFile) && isFile(indexFile) ? indexFile : null;
 }
 
 async function startServer() {
@@ -92,18 +106,13 @@ async function startServer() {
     });
   });
 
-  app.use(
-    "/api/trpc",
-    createExpressMiddleware({
-      router: appRouter,
-      createContext,
-    }),
-  );
+  app.use("/api/trpc", createExpressMiddleware({ router: appRouter, createContext }));
 
   // Serve the exported Expo web build when it exists (production). In
   // development, proxy to the Expo Metro server on port 8081 instead.
   const webBuildDir = path.resolve(process.cwd(), "web-build");
   const hasWebBuild = fs.existsSync(path.join(webBuildDir, "index.html"));
+  console.log(`[web] ${hasWebBuild ? "exported build found" : "NO web-build found"} at ${webBuildDir}`);
 
   if (hasWebBuild) app.use(express.static(webBuildDir, { index: false, extensions: ["html"] }));
 

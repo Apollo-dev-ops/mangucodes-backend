@@ -14,7 +14,7 @@ Branch: `qa/production-readiness`, work in a separate worktree so `project/` sta
 | Web export | `pnpm build:web` (`expo export --platform web`) | PASS (59 HTML pages, 14 MB, 58 JS chunks) |
 | Tests | `pnpm test` | PASS (20 files, 150 tests) |
 | Production start | `NODE_ENV=production node dist/index.js` | PASS (health 200, pages 200) |
-| Docker build | `docker build -t mangucodes-qa .` | NOT RUN (docker not installed in this environment) |
+| Docker build | `docker build -t mangucodes-qa .` | NOT RUN - Docker is not installed in this environment |
 
 ## What changed
 

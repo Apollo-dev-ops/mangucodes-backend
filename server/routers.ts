@@ -68,6 +68,7 @@ import {
 import { computeEngagement, XP_RULES } from "../shared/levels";
 import { getDb } from "./db";
 import { judgeCode, SUPPORTED_LANGUAGES } from "./judge";
+import { getSearchMeta, runSearch } from "./search/engine";
 import { storageGetSignedUrl } from "./storage";
 import {
   currentSessionCookie,
@@ -1955,14 +1956,44 @@ export const appRouter = router({
           .from(kahootQuizzes)
           .where(or(ilike(kahootQuizzes.title, term), ilike(kahootQuizzes.topic, term))!)
           .limit(5),
+        // Permission rule: only messages in public channels can appear in search.
+        // Direct messages and private channels never leak through search.
         db
           .select({ id: messages.id, content: messages.content, authorId: messages.authorId, parentMessageId: messages.parentMessageId, createdAt: messages.createdAt })
           .from(messages)
-          .where(and(isNull(messages.deletedAt), ilike(messages.content, term)))
+          .innerJoin(conversations, eq(messages.conversationId, conversations.id))
+          .innerJoin(channels, eq(conversations.channelId, channels.id))
+          .where(and(isNull(messages.deletedAt), eq(conversations.kind, "channel"), eq(channels.visibility, "public"), ilike(messages.content, term)))
           .orderBy(desc(messages.createdAt))
           .limit(5),
       ]);
       return { lessons: lessonRows, problems: problemRows, projects: projectRows, posts: postRows, members: memberRows, courses: courseRows, decks: deckRows, kahoot: quizRows, threads: messageRows };
+    }),
+
+    /**
+     * Search 2.0: normalised results across all providers with tag filters,
+     * real counts and pagination.
+     */
+    results: publicProcedure
+      .input(
+        z.object({
+          q: z.string().trim().max(100).default(""),
+          include: z.array(z.string().max(60)).max(30).default([]),
+          exclude: z.array(z.string().max(60)).max(30).default([]),
+          contentType: z.enum(["all", "lesson", "problem", "project", "post", "member", "event", "resource"]).default("all"),
+          page: z.number().int().min(1).max(50).default(1),
+          limit: z.number().int().min(1).max(30).default(15),
+        }),
+      )
+      .query(async ({ input }) => {
+        const db = await requireDb();
+        return runSearch(db, input);
+      }),
+
+    /** Tag taxonomy with real content counts, plus popular search terms. */
+    meta: publicProcedure.query(async () => {
+      const db = await requireDb();
+      return getSearchMeta(db);
     }),
   }),
 
@@ -2573,8 +2604,15 @@ export const appRouter = router({
       const db = await requireDb();
       const term = `%${input.q}%`;
       const [channelsRes, messagesRes, communitiesRes] = await Promise.all([
-        db.select().from(channels).where(ilike(channels.name, term)).limit(20),
-        db.select().from(messages).where(ilike(messages.content, term)).limit(20),
+        db.select().from(channels).where(and(eq(channels.visibility, "public"), ilike(channels.name, term))).limit(20),
+        // Permission rule: only public channel messages and public communities are searchable.
+        db
+          .select({ id: messages.id, conversationId: messages.conversationId, authorId: messages.authorId, parentMessageId: messages.parentMessageId, content: messages.content, contentFormat: messages.contentFormat, messageType: messages.messageType, edited: messages.edited, deletedAt: messages.deletedAt, deliveryStatus: messages.deliveryStatus, idempotencyKey: messages.idempotencyKey, metadata: messages.metadata, createdAt: messages.createdAt, updatedAt: messages.updatedAt })
+          .from(messages)
+          .innerJoin(conversations, eq(messages.conversationId, conversations.id))
+          .innerJoin(channels, eq(conversations.channelId, channels.id))
+          .where(and(isNull(messages.deletedAt), eq(conversations.kind, "channel"), eq(channels.visibility, "public"), ilike(messages.content, term)))
+          .limit(20),
         db.select().from(commonsCommunities).where(ilike(commonsCommunities.name, term)).limit(20),
       ]);
       return { channels: channelsRes, messages: messagesRes, communities: communitiesRes };

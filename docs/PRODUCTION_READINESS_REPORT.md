@@ -29,7 +29,7 @@ Branch: `qa/production-readiness`, work in a separate worktree so `project/` sta
 
 Started the production build (`node dist/index.js` on port 3016) and checked it with `curl`:
 
-- `/api/health`, `/`, `/about`, `/legal`, `/saved`, `/study`, `/courses` return 200 with the pre-rendered HTML.
+- `/api/health`, `/`, `/about`, `/legal`, `/saved`, `/study` and `/courses` return 200 with the pre-rendered HTML.
 - `/nope` and `/sign-in` return 200 with the app shell (SPA fallback) so the client router can handle them.
 - Every script and stylesheet reference in the returned HTML resolves to a file in the export: 0 broken references across 7 routes.
 - 59 HTML pages in the export; 58 JS chunks; `index.html` has the root div and entry script.

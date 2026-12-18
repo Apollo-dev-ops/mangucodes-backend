@@ -1,7 +1,7 @@
 # Production Readiness Report - ManguCodes
 
 Date: 2026-12-18
-Branch: `qa/production-readiness`, commits `f813cc8`, `d5da3a1`, `3135f8b`, `2641026` on top of `main` (`af8b98c`). Work lives in a separate worktree so `project/` stays untouched.
+Branch: `qa/production-readiness`, work in a separate worktree so `project/` stays untouched.
 
 ## What was checked
 

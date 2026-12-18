@@ -28,7 +28,7 @@ Branch: `qa/production-readiness`, work in a separate worktree so `project/` sta
 
 ## Verified at runtime
 
-Started the production build (`node dist/index.js` on port 3016) and checked it with `curl`:
+Started the production build (`node dist/index.js`) and checked it with `curl`:
 
 - `/api/health`, `/`, `/about`, `/legal`, `/saved`, `/study` and `/courses` return 200 with the pre-rendered HTML.
 - `/nope` and `/sign-in` return 200 with the app shell (SPA fallback) so the client router can handle them.

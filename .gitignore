@@ -41,7 +41,7 @@ yarn-error.*
 
 app-example
 
-# Docker build output (created by the Docker build stage)
+# Docker build output
 web-build
 dist
 

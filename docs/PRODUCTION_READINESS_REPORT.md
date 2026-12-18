@@ -39,7 +39,7 @@ Started the production build (`node dist/index.js` on port 3016) and checked it 
 
 ## Not verified
 
-- **Docker build and in-image runtime**: `docker` is not installed in this environment, so I could not build the image or run it. The build stage was verified outside Docker: install, `pnpm build`, `pnpm build:web` and the new guard checks all pass on a clean copy of the repo.
+- **Docker build and in-image runtime**: `docker` is not installed in this environment, so I could not build the image or run it. The build stage was checked outside Docker: a clean copy of the repo installs with the lockfile, `pnpm build` and `pnpm build:web` both exit 0, the export contains `index.html` plus 58 JS chunks, and a copy of `dist` and `web-build` starts and serves pages with no broken asset references.
 - **Android/iOS builds and real devices** were not run.
 - **OAuth and Firebase logins** were not exercised with live accounts; the authorization logic is covered by unit and integration tests only.
 - **Browser checks** were done with `curl`; no browser automation was available in this environment. Earlier manual checks covered layout at 320-1440 px, focus outlines and dark mode.

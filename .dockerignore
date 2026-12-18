@@ -1,8 +1,6 @@
 node_modules
 .expo
 .git
-dist
-web-build
 .env
 _.env
 *.log
@@ -11,3 +9,7 @@ _.env
 android
 ios
 .DS_Store
+# Build outputs are created by the build stage, so they stay out of the build
+# context but are copied into the runtime image by the Dockerfile.
+dist
+web-build

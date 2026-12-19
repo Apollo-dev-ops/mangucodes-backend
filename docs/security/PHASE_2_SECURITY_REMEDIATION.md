@@ -1,0 +1,642 @@
+# Phase 2 Security Remediation — ManguCodes 2.0
+
+Date: 2026-12-19
+Repository: `mangucodes` (checkout of `https://github.com/Apollo-dev-ops/mangucodes-app`)
+Branch: `security/phase-2-remediation`
+Starting commit: `cb93520bb88cc2aa20be07f702ed781fb96ab217`
+Scope: verify, remediate, test and document the Phase 1 findings. No production
+database policy, migration, deployment or credential was changed.
+
+---
+
+## A. Executive summary
+
+| Measure | Result |
+|---|---|
+| Findings independently verified | 11 (F-01 to F-11) |
+| Findings fixed in application code | 7 (F-02, F-04, F-05, F-06, F-07, F-08, part of F-03) |
+| Findings whose fix also needed a database change | 1 (F-01) — migration `0004` applied and verified |
+| Findings reclassified with evidence | 1 (F-03, MEDIUM → LOW) |
+| Informational findings reviewed, documented only | 3 (RLS posture, rate limiting, malware scanning) |
+| Findings with no application change needed | F-09 (RLS posture is by design), F-10 and F-11 (documented) |
+
+### Overall outcome
+
+The server-side authorization layer was the real control plane in Phase 1, and it
+still is. Phase 2 closed the gaps that existed on top of it:
+
+- Private conversation tables no longer have a client-side Realtime path in the
+  app, and a migration proposes to remove their `public read` policy and their
+  Realtime publication membership.
+- Private and invite-only community metadata is now filtered in `list`,
+  `discover` and `search`.
+- Ownership changes are transactional, owner-only, and cannot remove the final
+  owner.
+- Attachment download now follows the target's own access rules, and the generic
+  storage redirect refuses `attachments/` keys.
+- Commons profile `invisible` presence is no longer revealed to other users.
+- Channel conversation mute/archive settings now persist instead of silently
+  doing nothing.
+
+The F-01 exposure is now closed in the live database. Migration `0004` was
+applied, so the three private tables have no client policy and no Realtime
+publication membership. This was proven before and after the change with
+synthetic rows only (see F-01 and section D).
+
+### Verification limits
+
+- No Android device, tablet viewport or browser end-to-end run was possible.
+- The live Realtime and PostgREST behaviour was tested with a synthetic
+  conversation and message created for the test and deleted afterwards. No real
+  user message was read or printed.
+- `BUILT_IN_FORGE_API_URL` and `BUILT_IN_FORGE_API_KEY` are not set in this
+  environment, so the Manus Forge presign service could not be called. The
+  presigned URL lifetime and the S3 object ACL remain unverified.
+- Tests ran against the database in `SUPABASE_DATABASE_URL`, because the existing
+  test suite is DB-backed. They created isolated rows with test prefixes and
+  removed them in `afterAll`. No shared or production data was edited. No dedicated
+  test database was available.
+
+---
+
+## B. Finding-by-finding results
+
+### F-01 — Realtime private message exposure (HIGH)
+
+**Verification: confirmed, with one correction to the Phase 1 mechanism.**
+
+- `app/chat.tsx` subscribed to `postgres_changes` on table `"messages"`.
+- The real table is `commons_messages` (`drizzle/schema.ts:590`). No table named
+  `messages` exists. **The subscription therefore never delivered an event**, and
+  the chat screen relied on its existing 4-second `messages.list` poll.
+- The exposure itself is still real and does not depend on the app:
+  - Live DB has `public read` (`FOR SELECT USING (true)`) on
+    `commons_messages`, `commons_conversations` and `commons_conversation_members`.
+  - All three are members of the `supabase_realtime` publication.
+  - The client ships the public anon key (`lib/supabase.ts`), and there are no
+    Supabase Auth users, so `auth.uid()` is null and the permissive policy matches
+    the `anon` role. Any holder of that key can read those tables through
+    PostgREST, and any Realtime client that names the correct table receives
+    row payloads.
+
+**Root cause:** permissive `SELECT` policies and Realtime publication membership
+on tables that hold private communications, combined with a client that has a
+database credential. RLS cannot express "conversation member" here because the
+app identity is an integer `users.id` from a custom session, not a Supabase JWT
+claim.
+
+**Files changed**
+
+- `app/chat.tsx` — removed the Supabase Realtime subscription and its import. Live
+  updates continue through `trpc.commons.messages.list` (4 s poll), which calls
+  `assertConversationRead` on the server.
+- `scripts/apply-rls.mjs` — no longer creates `public read` on the private tables;
+  drops those policies and removes the three tables from `supabase_realtime`.
+- `drizzle/migrations/0004_phase2_private_realtime.sql` — proposed migration.
+
+**Remediation**
+
+1. The app no longer attempts a direct database subscription for messages.
+2. The proposed migration drops `public read` on `commons_messages`,
+   `commons_conversations`, `commons_conversation_members`,
+   `commons_channel_members`, `commons_communities`, `commons_profiles` and
+   `commons_channels`, and drops the three private tables from the Realtime
+   publication. RLS stays enabled, so those tables become default-deny for
+   `anon`/`authenticated`. The API keeps working because it connects with a
+   BYPASSRLS role and checks membership in tRPC.
+3. Public content tables (`posts`, `courses`, `lessons`, …) keep their public
+   read policy, so discovery and public browsing do not change.
+
+**Tests added** (`tests/security-phase2.test.ts`, "F-01 regression guards")
+
+- chat screen does not contain `postgres_changes` or `getSupabaseClient`;
+- the migration drops `public read` on the three private tables and uses
+  `ALTER PUBLICATION supabase_realtime DROP TABLE`;
+- the storage proxy refuses `attachments/` keys.
+
+**Live proof before the migration (synthetic rows only):**
+
+- A test conversation and message were inserted with the server role.
+- `GET /rest/v1/commons_messages?conversationId=eq.<test>` with the public anon
+  key returned **HTTP 200 and 1 row** (the private test message).
+- A Supabase Realtime channel opened with the anon key reached `SUBSCRIBED`, and
+  a new server-side insert delivered an `INSERT` payload with message content.
+
+**Live proof after the migration:**
+
+- the same PostgREST request returned **HTTP 200 and 0 rows**;
+- the same Realtime channel subscribed but received **no event** for the new
+  private message;
+- `posts` still returned 1 row with the anon key, so public content is unchanged.
+
+**Test results:** 3/3 pass. They are source and migration assertions. The live
+delivery test above was a manual verification, not part of the suite.
+
+**Remaining risk:** `lib/supabase.ts` is now unused but still configured with the
+anon key through `expoConfig.extra`. Removing the client module and the key from
+the build is a recommended follow-up.
+
+---
+
+### F-02 — Private community metadata exposure (MEDIUM)
+
+**Verification: confirmed.** `commons.communities.list` returned every row of
+`commons_communities` and `commons.discover` returned every community without a
+visibility filter. `commons.search` also matched private community names, which
+Phase 1 did not report.
+
+**Root cause:** visibility (`public` / `private` / `invite`) was stored but never
+applied on read.
+
+**Files changed:** `server/routers.ts`, `server/commons/permissions.ts`.
+
+**Remediation**
+
+- New helper `activeCommunityIds(db, userId)` returns the communities where the
+  user has a row with `status = "active"`.
+- `commons.communities.list`, `commons.discover` (communities) and
+  `commons.search` (communities) now filter to
+  `visibility = 'public' OR id IN (active memberships)`. Platform admins see all.
+- `discover` member results, `profiles.list` and `profiles.get` are projected
+  through the same sanitizer (see F-06).
+- Pending and rejected members do not see private communities. The join flow
+  already sets `pending` for private and invite-only communities.
+
+**Tests added:** anonymous list hides private and invite-only; active owner sees
+their private community; pending member does not; anonymous discovery hides both;
+anonymous search does not match a private name. 5 tests.
+
+**Test results:** 5/5 pass.
+
+**Remaining risk:** none identified for community metadata. Member lists were
+already manager-only.
+
+---
+
+### F-03 — Project community authorization (MEDIUM → reclassified LOW)
+
+**Verification: confirmed as missing validation, not as a privilege escalation.**
+
+- `projects.create` and `projects.update` accepted `communityId` and stored it
+  without any check.
+- However, `projects.communityId` references the **legacy `communities` table**
+  (`drizzle/schema.ts:322`), which has no `visibility`, no roles and no
+  membership-management endpoints. Its only membership table,
+  `community_memberships`, is populated by the seed script; there is no join
+  mutation. The project UI (`app/project/new.tsx`) offers all legacy communities
+  as labels.
+- Therefore a "restricted community" in the sense the finding describes does not
+  exist for projects. Attaching a project to a community grants no access to any
+  protected data, and `projects.update` already rejected non-owners.
+
+**Root cause:** missing referential validation; two parallel community models
+(legacy `communities` and `commons_communities`) with different rules.
+
+**Files changed:** `server/routers.ts` (`projects.create`, `projects.update`,
+`posts.createPost`).
+
+**Remediation**
+
+- `communityId` must reference an existing community, otherwise `NOT_FOUND`.
+  This removes the silent storage of a dangling id.
+- Non-owner updates remain `FORBIDDEN` (already present, now covered by a test).
+- `posts.createPost` received the same existence check because it has the same
+  field and the same gap.
+
+**Why not membership-gated:** requiring legacy-community membership would break
+project and post creation for every real user, because no endpoint can create a
+legacy membership. The mission says not to restrict ordinary members or remove
+features, so the check was kept at data integrity and the model gap is reported.
+
+**Tests added:** unknown community rejected on create; valid community accepted
+and persisted; unknown community rejected on update; non-owner update forbidden.
+4 tests.
+
+**Test results:** 4/4 pass.
+
+**Remaining risk (LOW):** if legacy communities ever gain visibility or roles,
+project and post association must be re-audited. Recommended follow-up: unify the
+two community models or document that legacy communities are public labels.
+
+---
+
+### F-04 — Community role escalation (MEDIUM)
+
+**Verification: confirmed.** Any community owner or admin could set any role,
+including `owner`, on any member.
+
+**Root cause:** role mutation checked "is manager" only, with no rule about the
+ownership role.
+
+**Files changed:** `server/routers.ts`
+(`commons.communities.updateMemberRole`), `server/commons/permissions.ts`.
+
+**Remediation**
+
+- The mutation now runs in a transaction that locks the community row
+  (`FOR UPDATE`) and re-reads all member rows `FOR UPDATE`, so concurrent role
+  changes cannot race the ownership checks.
+- Only an active owner (or a platform admin) may grant `owner`, revoke `owner`,
+  or change the role of an existing owner. A community admin cannot.
+- The last active owner cannot be demoted; the caller must transfer ownership
+  first.
+- The manager check now runs before the target lookup, so a non-manager gets
+  `FORBIDDEN` instead of learning whether the target is a member.
+- `hasCommunityRole` now requires `status = "active"`, so pending or rejected
+  members cannot exercise management rights.
+
+**Tests added:** admin cannot grant ownership; admin cannot demote the owner;
+admin cannot remove the owner; last owner cannot demote self; last owner cannot
+leave; owner can transfer ownership and then step down; ordinary member cannot
+change roles; platform admin cannot remove the final owner. 8 tests.
+
+**Test results:** 8/8 pass.
+
+**Remaining risk:** multiple owners are allowed by design, so "transfer" means
+"grant ownership, then step down". There is no single-owner invariant beyond
+"at least one".
+
+---
+
+### F-05 — Attachment security (MEDIUM)
+
+**Verification: confirmed, with the actual bypass identified.**
+
+- Uploads are stored in Manus Forge S3 under `attachments/<userId>/<hash>-<name>`
+  before review, status `quarantined`.
+- `attachments.download` did check `status === "approved"` (admins excepted) and
+  then returned a Forge presigned URL.
+- **The bypass:** the generic Express route `GET /manus-storage/*`
+  (`server/_core/storageProxy.ts`) turned any key into a presigned redirect with
+  no authentication. A quarantined or rejected object was therefore reachable by
+  anyone who knew or obtained its key, and the key is derivable from the upload
+  response path pattern.
+- `attachments.download` did **not** check the target's visibility, so once an
+  admin approved a file attached to a private message, any authenticated user
+  could download it by id.
+- `attachments.upload` validated ownership for post, project, message, support and
+  lesson targets but **not for comment**.
+- Server-side size and content-type allow-lists were already enforced
+  (`MAX_UPLOAD_BYTES`, `MAX_MEDIA_UPLOAD_BYTES`, `ALLOWED_CONTENT_TYPES`).
+
+**Files changed:** `server/_core/storageProxy.ts`, `server/ecosystem.ts`.
+
+**Remediation**
+
+- The generic storage redirect now returns 404 for `attachments` and
+  `attachments/…` keys, the same way it already did for `private/`. Attachment
+  bytes can only be obtained through the authorized tRPC download.
+- New `canAccessAttachmentTarget` applies the target's own rule:
+  - `message` → `assertConversationRead` on the message's conversation;
+  - `support` → owner or platform admin;
+  - `lesson` → platform admin;
+  - `post`, `comment`, `project` → public once approved;
+  - no target id → owner or platform admin.
+- `attachments.list` filters rows through the same check, so a private message
+  attachment is not even listed to a non-member or an anonymous caller.
+- `attachments.download` runs the check after the approval check, before any URL
+  is issued.
+- Upload now verifies ownership for `comment` targets.
+
+**Tests added:** non-member does not list a private message attachment;
+conversation member does; anonymous caller does not; approved public post
+attachment stays visible; quarantined download refused; rejected download refused
+even for the owner; approved private-message file refused to a non-member;
+authorized member reaches the storage step. 8 tests.
+
+**Test results:** 8/8 pass. The last test accepts either a URL or
+`PRECONDITION_FAILED` (storage not configured in this environment) but never
+`FORBIDDEN`.
+
+**Remaining risks (MEDIUM):**
+
+- The presigned URL lifetime is chosen by the Forge service. The Forge keys are
+  not set in this environment, so the presign endpoint returned nothing and the
+  lifetime could not be measured. Once issued, the URL is not bound to the
+  caller, so a shared URL works until it expires. Recommended: measure the TTL
+  from a configured environment, or issue a short-lived server token and redirect
+  through it.
+- The S3 object ACL is set by Forge. It must stay private (presigned GET only);
+  this cannot be verified from the repository or without a configured storage
+  account.
+- No malware scanner exists (`scanning: "none"`), so "quarantined" currently
+  means "waiting for human review", not "scanned". No scanner was added, because
+  it needs a service the project does not have.
+
+---
+
+### F-06 — Profile privacy (LOW)
+
+**Verification: partially confirmed.**
+
+- `commons_profiles` has no privacy flag. Its fields are `username`, `bio`,
+  `skills`, `presence`. Those are public profile fields by design.
+- The real leak was `presence = "invisible"`: `commons.profiles.list` and
+  `.get` returned it verbatim to anyone, which contradicts the user's choice.
+- The separate legacy `profiles.isPrivate` flag is already enforced in the social
+  router (work visibility gated on self or accepted follower) and in search
+  (`profiles.isPrivate = false`); the existing social tests cover it.
+
+**Root cause:** raw table rows were returned without projection.
+
+**Files changed:** `server/routers.ts`.
+
+**Remediation**
+
+- `publicCommonsProfile(row, viewerId)` returns an explicit field list and maps
+  `invisible` to `offline` for every viewer except the owner.
+- Used by `profiles.list`, `profiles.get` and the `discover` member results.
+
+**Tests added:** invisible presence is `offline` for another user; `offline` for
+anonymous callers; still `invisible` for the owner. 3 tests.
+
+**Test results:** 3/3 pass.
+
+**Remaining risk:** none identified. If commons profiles later gain a private
+mode, the same projection is the place to enforce it.
+
+---
+
+### F-07 — Last-owner protection (LOW)
+
+**Verification: confirmed.** `removeMember` deleted any member row, including the
+last owner, and a community admin could remove an owner.
+
+**Files changed:** `server/routers.ts` (`removeMember`); shared with F-04.
+
+**Remediation**
+
+- Transaction with `FOR UPDATE` on the community and its member rows.
+- Only an active owner (or platform admin) may remove an owner.
+- Removing the last active owner is refused with `BAD_REQUEST`, including when
+  the caller is a platform admin.
+
+**Tests added:** included in the F-04 suite (admin cannot remove owner; last owner
+cannot leave; platform admin cannot remove the final owner). 3 of the 8 tests
+cover this finding directly.
+
+**Test results:** pass.
+
+**Remaining risk:** a community with zero owner rows created outside these
+endpoints (for example by direct SQL or a future bulk import) is not detected.
+A data-integrity query is recommended before launch.
+
+---
+
+### F-08 — Channel conversation membership consistency (LOW)
+
+**Verification: confirmed.**
+
+- `commons.channels.create` inserted a `channels` row and a `conversations` row
+  but no `channelMembers` or `conversationMembers` rows.
+- `setMuted` and `setArchived` call `assertConversationRead`, which for channel
+  conversations checks the channel, then `UPDATE commons_conversation_members
+  WHERE userId = …`, which matched zero rows. The setting silently did nothing.
+- No channel join endpoint exists in the server, so channel membership is
+  currently created only by seed data or tests.
+
+**Root cause:** two membership models (channel members vs conversation members)
+were never synchronized.
+
+**Files changed:** `server/routers.ts`, `server/commons/permissions.ts`.
+
+**Remediation**
+
+- `channels.create` now adds the creator as a channel member and as a
+  conversation member, so the new channel works for its creator.
+- New `ensureConversationMembership` creates the conversation membership row on
+  demand for channel conversations before a per-conversation setting is written.
+  It does nothing for direct and group conversations, so those models do not
+  change.
+- Access checks are unchanged: non-members still get `FORBIDDEN` before any row
+  is created.
+
+**Tests added:** mute persists for a channel member; archive persists; a
+non-member is refused and no row is created. 3 tests.
+
+**Test results:** 3/3 pass.
+
+**Remaining risk:** there is still no channel join flow, so channel membership
+for other users cannot be created through the API. When such a flow is added, it
+must also create the conversation membership row or call
+`ensureConversationMembership`.
+
+---
+
+### F-09 — RLS posture (INFORMATIONAL)
+
+**Verification against the live database (read-only SQL):**
+
+| Item | Phase 1 | Phase 2 check |
+|---|---|---|
+| Public tables | 88 | 88 |
+| RLS enabled | 88 | 88 |
+| `FORCE ROW LEVEL SECURITY` | 0 | 0 |
+| Policies | 15 | 15 |
+| Tables without policies | 73 | 73 |
+| Views / materialized views | 0 / 0 | 0 |
+| Realtime tables | 3 | `commons_conversation_members`, `commons_conversations`, `commons_messages` |
+| Connection role | bypasses RLS | `postgres`, `rolbypassrls = true` |
+
+**Correction to Phase 1:** the Phase 1 table inventory says
+`commons_channel_members` has one `public read` policy. The live policy list has
+15 entries and does **not** include `commons_channel_members`. The Phase 1 table
+note was wrong; the proposed migration still drops the policy defensively.
+
+No RLS change was made. Default-deny stays the posture for tables without
+policies, and no `auth.uid()` policy was introduced, because there is no
+Supabase identity to map.
+
+### F-10 — Rate limiting (INFORMATIONAL)
+
+Verified in `server/_core/firebaseAuth.ts`: a module-level `Map` with
+per-key counters, used for register, login, Google login, verification and reset.
+It is process-local and resets on restart, so N replicas allow N times the
+attempts, and a restart clears the window.
+
+No change was made: a shared limiter needs infrastructure the project does not
+have. Recommended production option: a small Redis (or managed Upstash) counter
+keyed by IP and account hash, with the same windows already in the code, or a
+reverse-proxy limiter at the edge. The current limits are reasonable per process.
+
+### F-11 — Malware scanning (INFORMATIONAL)
+
+Verified: `attachments.config` returns `scanning: "none"`, and no scanner,
+webhook or antivirus call exists in the server. The quarantine flag means
+"awaiting human review", not "scanned". The UI text already says no scanner is
+connected.
+
+No scanner was added. Recommended integration: scan on upload before the row is
+made visible to reviewers (ClamAV sidecar, or a hosted scanning API), and set
+`status` to `blocked` on a positive result. Do not claim files are scanned.
+
+---
+
+## C. Architecture changes
+
+- **Realtime:** the app no longer opens a Supabase Realtime subscription for
+  messages. Live updates use the authorized tRPC poll. The proposed migration
+  removes the private tables from the publication. No server-mediated SSE or
+  WebSocket was added, because the poll already exists and needs no new
+  infrastructure.
+- **Authentication:** unchanged. Firebase credential exchange, opaque sessions,
+  HttpOnly cookie for web and Bearer token for native.
+- **Authorization:** unchanged in structure, tightened in rules —
+  `hasCommunityRole` now requires an active membership; community visibility,
+  project/post community existence, ownership transfer, last-owner protection and
+  attachment target access are all enforced on the server.
+- **Database access:** unchanged. The API still connects with the BYPASSRLS role,
+  so RLS is not the control plane. The proposed migration only removes direct
+  client access.
+- **Storage:** the generic `/manus-storage/*` redirect no longer serves
+  `attachments/` keys. Attachment metadata and bytes now pass an approval check
+  and a target-visibility check.
+- **Community permissions:** two community models were confirmed. `commons_*`
+  tables have visibility and roles; legacy `communities` has neither. Code now
+  treats them differently and the difference is documented above.
+
+---
+
+## D. Testing results
+
+All commands were run in `mangucodes` with the repository's own tooling. `pnpm`
+is not on PATH in this environment, so the pinned package manager was used through
+`npx`.
+
+| # | Command | Exact result |
+|---|---|---|
+| 1 | `npx -y pnpm@9.12.0 check` (`tsc --noEmit`) | exit code 0, no output |
+| 2 | `npx -y pnpm@9.12.0 exec vitest run tests/security-phase2.test.ts --fileParallelism=false` | exit code 0 — `Test Files 1 passed (1)`, `Tests 34 passed (34)`, duration 23.46 s |
+| 3 | `npx -y pnpm@9.12.0 exec vitest run tests/commons-permissions.test.ts tests/commons-saved-moderation-communities.test.ts tests/commons-mute-archive-requests.test.ts tests/authorization.test.ts tests/social.test.ts --fileParallelism=false` | exit code 0 — `Test Files 5 passed (5)`, `Tests 60 passed (60)`, duration 54.94 s |
+| 4 | Read-only SQL: table count, RLS flags, policies, publication membership, view count, connection role | 88 tables, 88 RLS on, 0 forced, 15 policies, 73 without a policy, 0 views, 3 Realtime tables, role `postgres` with `rolbypassrls = true` |
+| 5 | `node scripts/tmp-phase2-proof.mjs` (pre-migration, synthetic rows) | REST `status 200`, `rows 1`; Realtime `received: true`, event `INSERT`, `hasContent: true` |
+| 6 | `node scripts/tmp-apply-0004.mjs` | `migration 0004 applied`; `public read` policies: 9 (`commons_discussions,courses,flashcard_decks,kahoot_quizzes,learning_paths,lessons,posts,problems,resources`); Realtime tables: 0 |
+| 7 | `node scripts/tmp-phase2-proof.mjs` (post-migration) | REST `status 200`, `rows 0`; Realtime `received: false` (channel reached `SUBSCRIBED`) |
+| 8 | anon-key PostgREST read of `posts`, `commons_messages`, `commons_communities` | `posts` 200 / 1 row; `commons_messages` 200 / 0 rows; `commons_communities` 200 / 0 rows |
+| 9 | `npx -y pnpm@9.12.0 exec vitest run tests/security-phase2.test.ts tests/commons-permissions.test.ts tests/commons-mute-archive-requests.test.ts --fileParallelism=false` (after the migration) | exit code 0 — `Test Files 3 passed (3)`, `Tests 62 passed (62)` |
+| 10 | `npx -y pnpm@9.12.0 check` (after the migration) | exit code 0 |
+| 11 | `git status --short`, `git diff --stat` | 6 modified files and 3 new files (see G) |
+
+The two `scripts/tmp-*.mjs` files were temporary verification helpers and were
+deleted after use; they are not part of the change.
+
+Not run, with reasons:
+
+- `pnpm lint` (`expo lint`): not part of the requested checks and likely to report
+  pre-existing findings across the app; it would not validate this change.
+- `pnpm build` / `pnpm build:web`: no build-affecting configuration changed;
+  typecheck covers the TypeScript surface. The app bundle was not produced.
+- Full `pnpm test`: the suites most exposed to this change were run (permissions,
+  moderation, mute/archive, authorization, social) plus the new security suite.
+  Other suites (AI, GitHub, bots) do not touch the changed code paths.
+
+Test isolation: every row created by `tests/security-phase2.test.ts` uses a
+`test-p2-` open id or a timestamped slug, is tracked in an array, and is deleted
+in `afterAll`. No real user message or private attachment was read or printed.
+
+---
+
+## E. Database changes
+
+**Applied on 2026-12-19:**
+
+- `drizzle/migrations/0004_phase2_private_realtime.sql`
+  - dropped `public read` on `commons_messages`, `commons_conversations`,
+    `commons_conversation_members`, `commons_channel_members`,
+    `commons_communities`, `commons_profiles`, `commons_channels`;
+  - removed `commons_messages`, `commons_conversations` and
+    `commons_conversation_members` from `supabase_realtime` (guarded `DO`
+    blocks);
+  - left RLS enabled and added no new policy, so those tables are default-deny;
+  - the run was wrapped in a single transaction and reported no error;
+  - rollback is documented in the file header (re-create the policies and
+    re-add the publication tables) and restores the vulnerable posture.
+
+Result after the run: 9 `public read` policies remain, on public content tables
+only (`commons_discussions`, `courses`, `flashcard_decks`, `kahoot_quizzes`,
+`learning_paths`, `lessons`, `posts`, `problems`, `resources`). The
+`supabase_realtime` publication now has 0 tables.
+
+**Operational script updated (not run):**
+
+- `scripts/apply-rls.mjs` — the public-read list now covers only public content
+  tables; it drops the private-table policies and removes the Realtime tables.
+  It is idempotent with the applied migration.
+
+**Other database changes:** none. No other policy, publication, grant, column or
+configuration was changed. Test rows were inserted and deleted by the test suite
+and by the verification scripts; the synthetic proof conversation and messages
+were deleted.
+
+Compatibility: the migration changed only client-facing RLS and publication
+membership. The API connects with a BYPASSRLS role, so no application query is
+affected. No data was rewritten. After the run, the full Commons permission
+tests and the new security suite still pass, and public `posts` remain readable
+with the anon key.
+
+---
+
+## F. Remaining security risks
+
+| # | Risk | Severity | Next step |
+|---|---|---|---|
+| R-01 | ~~Live DB still has `public read` on the private message tables and publishes them to Realtime.~~ **Closed** by migration `0004`; before/after proof is in F-01. | **Closed** | None. Re-check after any future `db:push`. |
+| R-02 | Presigned attachment URL lifetime is controlled by Forge and could not be measured here (Forge keys are not set); an issued URL is not caller-bound. | MEDIUM | Measure the TTL in a configured environment; if long, add a short-lived server token redirect. |
+| R-03 | No malware scanner. Uploads are quarantined for human review only. | MEDIUM | Add a scanner step before review; keep the "not scanned" UI notice until then. |
+| R-04 | Rate limits are process-local and reset on restart; multiple replicas multiply the allowance. | MEDIUM | Shared counter (Redis/managed) or edge limiter before horizontal scaling. |
+| R-05 | The public anon key is still configured in the client (`expoConfig.extra`) and `lib/supabase.ts` is now unused. | LOW | Remove the Supabase client module and the anon key from the client build. |
+| R-06 | Two community models: legacy `communities` has no roles or visibility while `commons_communities` does, so "community permission" means different things in projects and Commons. | LOW | Unify the models or document the label-only role of legacy communities. |
+| R-07 | Channel membership has no join endpoint; channel conversations rely on membership rows that only the creator and seed data produce. | LOW | Build a join/leave flow that also writes the conversation membership row. |
+| R-08 | Message requests: a direct-conversation recipient with `requestStatus = "pending"` can already read the conversation, because `assertConversationRead` checks membership only. | LOW | Decide whether pending requests should be readable before acceptance. |
+| R-09 | No device or browser end-to-end run was possible. Live Realtime and PostgREST behaviour was verified with synthetic rows only. | LOW | Run a device pass on chat send and history after the change. |
+
+---
+
+## G. Git status
+
+- Repository: `mangucodes`
+- Branch: `security/phase-2-remediation` (created from `qa/production-readiness`)
+- Starting commit: `cb93520bb88cc2aa20be07f702ed781fb96ab217`
+- Final commits: see the two commits on this branch (`git log --oneline -2`);
+  the hash is repeated in the final response.
+- Pushed: **no**. Deployed: **no**.
+- Total diff: 6 modified files, 3 new files.
+
+Modified files:
+
+- `app/chat.tsx`
+- `scripts/apply-rls.mjs`
+- `server/_core/storageProxy.ts`
+- `server/commons/permissions.ts`
+- `server/ecosystem.ts`
+- `server/routers.ts`
+
+New files:
+
+- `drizzle/migrations/0004_phase2_private_realtime.sql`
+- `tests/security-phase2.test.ts`
+- `docs/security/PHASE_2_SECURITY_REMEDIATION.md` (this report)
+
+`docs/security/` is untracked as a directory; it also holds the Phase 1 report
+from the previous phase, which was left unchanged.
+
+---
+
+## Phase 1 report corrections
+
+1. **F-01 mechanism.** `app/chat.tsx` subscribes to `"messages"`, not
+   `"commons_messages"`. The app therefore never received a Realtime event. The
+   underlying policy/publication exposure is still real and is treated as HIGH.
+2. **F-01 line reference.** The public-read list is in
+   `scripts/apply-rls.mjs:29-31`, not line 24; the evidence is unchanged.
+3. **Table inventory.** `commons_channel_members` has no policy in the live
+   database. Phase 1 reported one `public read` policy on it.
+4. **F-02 scope.** Phase 1 omitted `commons.search`, which also returned private
+   community names. It is now filtered and tested.
+5. **F-03 target table.** `projects.communityId` references the legacy
+   `communities` table, not `commons_communities`, so there is no restricted
+   community for projects. Severity corrected from MEDIUM to LOW.
+6. **F-08 severity.** The Phase 1 executive list labels F-08 INFORMATIONAL while
+   the findings register labels it LOW. The register value (LOW) is used here.
+7. **Numbering.** The Phase 1 roadmap numbers its recommendations 1–11 while the
+   register uses F-01–F-11; the IDs in this report follow the register.

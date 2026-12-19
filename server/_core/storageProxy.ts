@@ -16,6 +16,15 @@ export function registerStorageProxy(app: Express) {
       return;
     }
 
+    // Attachment objects (quarantined, rejected and approved) are private by
+    // default. A presigned URL is issued only by attachments.download after the
+    // approval and target-access checks. This generic redirect must never hand
+    // out an attachment object, otherwise the key alone bypasses review.
+    if (key === "attachments" || key.startsWith("attachments/")) {
+      res.status(404).send("Storage object not found");
+      return;
+    }
+
     if (!ENV.forgeApiUrl || !ENV.forgeApiKey) {
       res.status(500).send("Storage proxy not configured");
       return;

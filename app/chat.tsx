@@ -12,7 +12,6 @@ import { useAuth } from "@/hooks/use-auth";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { useResponsive } from "@/hooks/use-responsive";
 import { trpc } from "@/lib/trpc";
-import { getSupabaseClient } from "@/lib/supabase";
 
 function isPinned(m: any): boolean {
   try {
@@ -53,20 +52,9 @@ export default function ChatScreen() {
   const typingStart = trpc.commons.typing.start.useMutation();
   const typingStop = trpc.commons.typing.stop.useMutation();
 
-  useEffect(() => {
-    const client = getSupabaseClient();
-    if (!client || !Number.isFinite(conversationId)) return;
-    const channel = client
-      .channel(`messages:${conversationId}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "messages", filter: `conversationId=eq.${conversationId}` }, () => {
-        messages.refetch();
-      })
-      .subscribe();
-    return () => {
-      client.removeChannel(channel);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [conversationId]);
+  // Live updates come from the authorised tRPC query (4 s poll). A direct
+  // Supabase Realtime subscription would bypass server-side conversation
+  // membership checks, so it must not be used for private messages.
 
   // Load draft + read receipts preference
   useEffect(() => {

@@ -37,7 +37,17 @@ export async function getCommunityMembership(db: Db, communityId: number, userId
 export async function hasCommunityRole(db: Db, communityId: number, userId: number, roles: readonly string[]): Promise<boolean> {
   if (roles.length === 0) return false;
   const member = await getCommunityMembership(db, communityId, userId);
-  return !!member && roles.includes(member.role);
+  // Pending, rejected or otherwise inactive members have no management rights.
+  return !!member && member.status === "active" && roles.includes(member.role);
+}
+
+/** Community ids where the user is an active member. Used for visibility filters. */
+export async function activeCommunityIds(db: Db, userId: number): Promise<number[]> {
+  const rows = await db
+    .select({ communityId: commonsCommunityMembers.communityId })
+    .from(commonsCommunityMembers)
+    .where(and(eq(commonsCommunityMembers.userId, userId), eq(commonsCommunityMembers.status, "active")));
+  return rows.map((row) => row.communityId);
 }
 
 export async function canManageCommunity(db: Db, communityId: number, userId: number, platformRole?: string): Promise<boolean> {
@@ -125,6 +135,24 @@ export async function assertMessageAccess(db: Db, messageId: number, userId: num
   const conversationId = rows[0].conversationId;
   await assertConversationRead(db, conversationId, userId, platformRole);
   return { conversationId };
+}
+
+/**
+ * Channel conversations carry their membership on the channel, not on the
+ * conversation. Settings that live on the conversation membership row (mute,
+ * archive, read marker) need that row to exist, so create it on demand.
+ */
+export async function ensureConversationMembership(db: Db, conversationId: number, userId: number): Promise<void> {
+  const conv = await getConversation(db, conversationId);
+  if (!conv) throw new TRPCError({ code: "NOT_FOUND", message: "Conversation not found." });
+  if (conv.kind !== "channel") return;
+  const rows = await db
+    .select({ id: conversationMembers.id })
+    .from(conversationMembers)
+    .where(and(eq(conversationMembers.conversationId, conversationId), eq(conversationMembers.userId, userId)))
+    .limit(1);
+  if (rows.length > 0) return;
+  await db.insert(conversationMembers).values({ conversationId, userId, requestStatus: "accepted" });
 }
 
 export async function assertChannelAccess(db: Db, channelId: number, userId: number, platformRole?: string, requireMember = false): Promise<void> {

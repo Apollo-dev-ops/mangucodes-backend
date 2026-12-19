@@ -6,8 +6,9 @@ import { Txt, type TextVariant } from "@/components/kit";
 import { F, RADIUS, SPACE } from "@/constants/design";
 import { useColors } from "@/hooks/use-colors";
 import { useReducedMotion } from "@/hooks/use-reduced-motion";
+import { useResponsive } from "@/hooks/use-responsive";
 import { formatDate } from "@/lib/format";
-import { CONTENT_TYPES, contentLabel } from "@/lib/search-config";
+import { CONTENT_TYPES } from "@/lib/search-config";
 import type { SearchItem } from "@/server/search/engine";
 
 /** The search entry on the landing screen. It opens the dedicated search page. */
@@ -197,7 +198,7 @@ export function ResultRow({ item, query, onPress }: { item: SearchItem; query?: 
             {typeEntry?.label ?? "Result"}
           </Text>
           {metaParts.length > 0 ? (
-            <Txt variant="caption" color={colors.mutedText} numberOfLines={1} style={{ flexShrink: 1 }}>
+            <Txt variant="caption" color={colors.mutedText} numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>
               {" · "}
               {metaParts.join(" · ")}
             </Txt>
@@ -214,43 +215,55 @@ export function CategoryFilterChips({
   value,
   counts,
   onChange,
+  gutter = 16,
 }: {
   value: "all" | string;
   counts: Record<string, number>;
   onChange: (value: "all" | string) => void;
+  gutter?: number;
 }) {
   const colors = useColors();
   const reduceMotion = useReducedMotion();
+  const responsive = useResponsive();
   const options = [{ type: "all" as const, plural: "All", icon: "grid" }, ...CONTENT_TYPES];
+  const rowStyle = { ...styles.chipRow, paddingHorizontal: gutter, ...(responsive.isMobile ? {} : { flexWrap: "wrap" as const }) };
+  const chips = options.map((option) => {
+    const active = value === option.type;
+    const count = counts[option.type] ?? 0;
+    return (
+      <Pressable
+        key={option.type}
+        accessibilityRole="tab"
+        accessibilityLabel={`${option.plural}, ${count} results`}
+        accessibilityState={{ selected: active }}
+        onPress={() => onChange(option.type)}
+        style={({ pressed }) => [
+          styles.categoryChip,
+          {
+            backgroundColor: active ? colors.primary : colors.surface,
+            borderColor: active ? colors.primary : colors.border,
+          },
+          pressed && !reduceMotion && styles.pressed,
+        ]}
+      >
+        <Feather name={(option.icon ?? "grid") as never} size={13} color={active ? colors.onPrimary : colors.secondaryText} />
+        <Text style={[styles.categoryChipText, { color: active ? colors.onPrimary : colors.secondaryText }]} numberOfLines={1}>
+          {option.plural}
+        </Text>
+        <Text style={[styles.categoryChipCount, { color: active ? colors.onPrimary : colors.mutedText }]}>{count}</Text>
+      </Pressable>
+    );
+  });
+  if (!responsive.isMobile) {
+    return (
+      <View style={rowStyle} accessibilityRole="tablist">
+        {chips}
+      </View>
+    );
+  }
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow} accessibilityRole="tablist">
-      {options.map((option) => {
-        const active = value === option.type;
-        const count = counts[option.type] ?? 0;
-        return (
-          <Pressable
-            key={option.type}
-            accessibilityRole="tab"
-            accessibilityLabel={`${option.plural}, ${count} results`}
-            accessibilityState={{ selected: active }}
-            onPress={() => onChange(option.type)}
-            style={({ pressed }) => [
-              styles.categoryChip,
-              {
-                backgroundColor: active ? colors.primary : colors.surface,
-                borderColor: active ? colors.primary : colors.border,
-              },
-              pressed && !reduceMotion && styles.pressed,
-            ]}
-          >
-            <Feather name={(option.icon ?? "grid") as never} size={13} color={active ? colors.onPrimary : colors.secondaryText} />
-            <Text style={[styles.categoryChipText, { color: active ? colors.onPrimary : colors.secondaryText }]} numberOfLines={1}>
-              {option.plural}
-            </Text>
-            <Text style={[styles.categoryChipCount, { color: active ? colors.onPrimary : colors.mutedText }]}>{count}</Text>
-          </Pressable>
-        );
-      })}
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={rowStyle} accessibilityRole="tablist">
+      {chips}
     </ScrollView>
   );
 }
@@ -310,10 +323,6 @@ export function SearchSectionHeading({ title, action, onAction }: { title: strin
   );
 }
 
-export function contentLabelSafe(type: string): string {
-  return contentLabel(type as never);
-}
-
 const styles = StyleSheet.create({
   entry: {
     flexDirection: "row",
@@ -365,8 +374,8 @@ const styles = StyleSheet.create({
     ...(Platform.OS === "web" ? { cursor: "pointer" } : {}),
   },
   typeIcon: { width: 40, height: 40, borderRadius: RADIUS.md, alignItems: "center", justifyContent: "center", borderWidth: 1 },
-  metaRow: { flexDirection: "row", alignItems: "center", marginTop: 4, flexWrap: "wrap" },
-  typeLabel: { fontFamily: F.sansBold, fontSize: 10, lineHeight: 14, letterSpacing: 0.6, textTransform: "uppercase" },
+  metaRow: { flexDirection: "row", alignItems: "center", marginTop: 4, minWidth: 0, overflow: "hidden" },
+  typeLabel: { fontFamily: F.sansBold, fontSize: 10, lineHeight: 14, letterSpacing: 0.6, textTransform: "uppercase", flexShrink: 0 },
   chipRow: { flexDirection: "row", gap: 8, paddingHorizontal: 16, paddingVertical: 10 },
   categoryChip: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44, paddingHorizontal: 12, borderRadius: RADIUS.pill, borderWidth: 1 },
   categoryChipText: { fontFamily: F.sansMedium, fontSize: 13, lineHeight: 18 },

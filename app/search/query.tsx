@@ -112,6 +112,17 @@ export default function SearchQueryScreen() {
                   </View>
                 ))}
               </View>
+            ) : meta.isError ? (
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <Txt variant="caption" color={C.inkSoft} style={{ flex: 1 }}>
+                  Category counts could not load.
+                </Txt>
+                <Pressable accessibilityRole="button" accessibilityLabel="Retry loading categories" onPress={() => meta.refetch()} hitSlop={6} style={{ minHeight: 44, justifyContent: "center" }}>
+                  <Txt variant="caption" color={C.cobalt} style={{ fontWeight: "700" }}>
+                    Try again
+                  </Txt>
+                </Pressable>
+              </View>
             ) : (
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
                 {categories.map((entry) => (
@@ -123,8 +134,7 @@ export default function SearchQueryScreen() {
                     style={({ pressed }) => [
                       {
                         width: responsive.isMobile ? "47%" : "31%",
-                        minWidth: 140,
-                        flexGrow: 1,
+                        minWidth: 130,
                         minHeight: 68,
                         borderRadius: RADIUS.lg,
                         borderWidth: 1,
@@ -154,18 +164,6 @@ export default function SearchQueryScreen() {
                 ))}
               </View>
             )}
-            {meta.isError ? (
-              <View style={{ marginTop: 10, flexDirection: "row", alignItems: "center", gap: 8 }}>
-                <Txt variant="caption" color={C.inkSoft} style={{ flex: 1 }}>
-                  Category counts could not load.
-                </Txt>
-                <Pressable accessibilityRole="button" accessibilityLabel="Retry loading categories" onPress={() => meta.refetch()} hitSlop={6} style={{ minHeight: 44, justifyContent: "center" }}>
-                  <Txt variant="caption" color={C.cobalt} style={{ fontWeight: "700" }}>
-                    Try again
-                  </Txt>
-                </Pressable>
-              </View>
-            ) : null}
           </View>
         </View>
       </ScrollView>

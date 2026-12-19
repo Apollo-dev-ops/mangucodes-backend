@@ -224,11 +224,8 @@ export default function SearchResultsScreen() {
             action={hasFilters ? "Clear tag filters" : undefined}
             onAction={hasFilters ? clearFilters : undefined}
           />
-          <View style={{ alignItems: "center", paddingBottom: 16, gap: 8 }}>
+          <View style={{ alignItems: "center", paddingBottom: 16 }}>
             <Button title="Edit tags" variant="outline" small icon="tag" onPress={() => router.push(buildTagsHref({ include: filters.include, exclude: filters.exclude, q: term }))} />
-            <Txt variant="caption" color={C.muted} center style={{ maxWidth: 320 }}>
-              Only public profiles and published content are shown.
-            </Txt>
           </View>
         </Card>
       </View>
@@ -285,7 +282,7 @@ export default function SearchResultsScreen() {
 
           {data && hasCriteria ? (
             <View style={{ marginHorizontal: -gutter, marginTop: 10 }}>
-              <CategoryFilterChips value={contentType} counts={data.counts} onChange={changeType} />
+              <CategoryFilterChips value={contentType} counts={data.counts} onChange={changeType} gutter={gutter} />
             </View>
           ) : null}
 

@@ -25,19 +25,10 @@ export const CONTENT_TYPES: { type: ContentType; label: string; plural: string; 
 
 export const CONTENT_TYPE_ORDER: ContentType[] = CONTENT_TYPES.map((entry) => entry.type);
 
-export const CATEGORY_CHIPS: { value: "all" | ContentType; label: string }[] = [
-  { value: "all", label: "All" },
-  ...CONTENT_TYPES.map((entry) => ({ value: entry.type as "all" | ContentType, label: entry.plural })),
-];
-
 export function contentTypeLabel(type: ContentType, plural = false): string {
   const entry = CONTENT_TYPES.find((item) => item.type === type);
   if (!entry) return type;
   return plural ? entry.plural : entry.label;
-}
-
-export function contentTypeIcon(type: ContentType): string {
-  return CONTENT_TYPES.find((item) => item.type === type)?.icon ?? "file-text";
 }
 
 export const TAG_CATEGORIES: { key: TagCategoryKey; label: string }[] = [
@@ -210,21 +201,16 @@ export function difficultyLabel(value?: string | null): string {
   return normalized.charAt(0).toUpperCase() + normalized.slice(1);
 }
 
-export function normalizeText(value?: string | null): string {
+function normalizeText(value?: string | null): string {
   return (value ?? "").toLowerCase().replace(/\s+/g, " ").trim();
 }
 
-export function escapeRegex(value: string): string {
+function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-export function keywordRegex(keyword: string): RegExp {
+function keywordRegex(keyword: string): RegExp {
   return new RegExp(`(^|[^a-z0-9])${escapeRegex(keyword.toLowerCase())}($|[^a-z0-9])`);
-}
-
-/** Pattern for Postgres `~*` (case-insensitive regular expression match). */
-export function keywordSqlRegex(keyword: string): string {
-  return `(^|[^a-z0-9])${escapeRegex(keyword.toLowerCase())}([^a-z0-9]|$)`;
 }
 
 export function textMatchesKeywords(text: string | null | undefined, keywords: string[]): boolean {

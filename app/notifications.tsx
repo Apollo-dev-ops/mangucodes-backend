@@ -70,33 +70,52 @@ export default function NotificationsScreen() {
         ) : query.isError ? (
           <ErrorView message={query.error.message} onRetry={() => query.refetch()} />
         ) : query.data?.items.length ? (
-          <View style={{ gap: 8, marginTop: 20 }}>
-            {query.data.items.map((item) => (
-              <Pressable
-                key={item.id}
-                onPress={() => {
-                  if (!item.read) markRead.mutate({ id: item.id });
-                  if (item.link) router.push(item.link as never);
-                }}
-              >
-                <Card style={{ padding: 13, backgroundColor: item.read ? C.cream : C.limeSoft, borderColor: item.read ? C.line : C.lineDark }}>
-                  <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 11 }}>
-                    <View style={[styles.icon, !item.read && { backgroundColor: C.cobalt, borderColor: C.cobalt }]}>
-                      <Feather name={ICONS[item.kind] ?? "info"} size={15} color={item.read ? C.ink : C.onAccent} />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                        <Txt variant="bodyBold" style={{ flex: 1 }} numberOfLines={2}>{item.title}</Txt>
-                        {!item.read ? <View style={styles.dot} /> : null}
-                      </View>
-                      {item.body ? <Txt variant="caption" color={C.muted} style={{ marginTop: 3, lineHeight: 18 }} numberOfLines={3}>{item.body}</Txt> : null}
-                      <Txt variant="monoSm" color={C.faint} style={{ marginTop: 6 }}>{timeAgo(item.createdAt).toUpperCase()}</Txt>
-                    </View>
-                    {item.link ? <Feather name="chevron-right" size={15} color={C.faint} /> : null}
+          <View style={{ gap: 14, marginTop: 20 }}>
+            {(() => {
+              const groups: Record<string, any[]> = {};
+              for (const item of query.data.items) {
+                const d = new Date(item.createdAt as never);
+                const now = new Date();
+                const diffDays = Math.floor((now.getTime() - d.getTime()) / 86400000);
+                const label = diffDays <= 0 ? "Today" : diffDays === 1 ? "Yesterday" : diffDays < 7 ? "This week" : "Earlier";
+                if (!groups[label]) groups[label] = [];
+                groups[label].push(item);
+              }
+              const order = ["Today", "Yesterday", "This week", "Earlier"];
+              return order.filter((l) => groups[l]?.length).map((label) => (
+                <View key={label}>
+                  <Txt variant="label" color={C.cobalt} style={{ marginBottom: 6 }}>{label}</Txt>
+                  <View style={{ gap: 8 }}>
+                    {groups[label].map((item) => (
+                      <Pressable
+                        key={item.id}
+                        onPress={() => {
+                          if (!item.read) markRead.mutate({ id: item.id });
+                          if (item.link) router.push(item.link as never);
+                        }}
+                      >
+                        <Card style={{ padding: 13, backgroundColor: item.read ? C.cream : C.limeSoft, borderColor: item.read ? C.line : C.lineDark }}>
+                          <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 11 }}>
+                            <View style={[styles.icon, !item.read && { backgroundColor: C.cobalt, borderColor: C.cobalt }]}>
+                              <Feather name={ICONS[item.kind] ?? "info"} size={15} color={item.read ? C.ink : C.onAccent} />
+                            </View>
+                            <View style={{ flex: 1 }}>
+                              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                                <Txt variant="bodyBold" style={{ flex: 1 }} numberOfLines={2}>{item.title}</Txt>
+                                {!item.read ? <View style={styles.dot} /> : null}
+                              </View>
+                              {item.body ? <Txt variant="caption" color={C.muted} style={{ marginTop: 3, lineHeight: 18 }} numberOfLines={3}>{item.body}</Txt> : null}
+                              <Txt variant="monoSm" color={C.faint} style={{ marginTop: 6 }}>{timeAgo(item.createdAt).toUpperCase()}</Txt>
+                            </View>
+                            {item.link ? <Feather name="chevron-right" size={15} color={C.faint} /> : null}
+                          </View>
+                        </Card>
+                      </Pressable>
+                    ))}
                   </View>
-                </Card>
-              </Pressable>
-            ))}
+                </View>
+              ));
+            })()}
           </View>
         ) : (
           <View style={{ alignItems: "center", padding: 36 }}>

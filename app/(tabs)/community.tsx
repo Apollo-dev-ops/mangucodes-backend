@@ -30,7 +30,11 @@ const QUICK_LINKS: { icon: keyof typeof Feather.glyphMap; title: string; subtitl
   { icon: "shield", title: "Moderation", subtitle: "Reports and review tools", route: "/moderation" },
   { icon: "bell", title: "Notifications", subtitle: "Mentions, replies and direct message preferences", route: "/notification-settings" },
   { icon: "user", title: "Commons profile", subtitle: "How you appear in the Commons", route: "/commons-profile" },
+  { icon: "users", title: "Member directory", subtitle: "Find people by skill and presence", route: "/members" },
+  { icon: "bar-chart-2", title: "Discussions", subtitle: "Questions, polls and collaboration", route: "/discussions" },
+  { icon: "shield", title: "Community admin", subtitle: "Manage communities and members", route: "/community-admin" },
   { icon: "cpu", title: "AI assistant", subtitle: "Your study and code helper", route: "/ai-assistant" },
+  { icon: "radio", title: "Live rooms", subtitle: "Voice and video sessions", route: "/live" },
 ];
 
 export default function CommunityScreen() {
@@ -46,16 +50,19 @@ export default function CommunityScreen() {
   const gutter = responsive.isMobile ? 16 : 24;
 
   const handleDestination = (value: Destination) => {
-    if (value === "discover") { router.push("/search"); return; }
+    if (value === "discover") { router.push("/discover"); return; }
     if (value === "saved") { router.push("/saved"); return; }
     if (value === "activity") { router.push("/notifications"); return; }
     if (value === "messages") { router.push("/messages"); return; }
+    if (value === "live") { router.push("/live"); return; }
     setDestination(value);
   };
 
   const communities = trpc.community.communities.useQuery();
   const feed = trpc.community.feed.useQuery({ sort, community });
   const suggestions = trpc.social.suggestions.useQuery({ limit: 8 }, { enabled: Boolean(user) });
+  const conversations = trpc.commons.conversations.list.useQuery(undefined, { enabled: Boolean(user) });
+  const savedItems = trpc.commons.saved.list.useQuery(undefined, { enabled: Boolean(user) });
   const followSuggestion = trpc.social.follow.useMutation({ onSuccess: () => void suggestions.refetch() });
   const vote = trpc.community.vote.useMutation({
     onSuccess: () => {
@@ -98,10 +105,44 @@ export default function CommunityScreen() {
     switch (destination) {
       case "overview":
         return (
-          <View style={{ marginTop: 12 }}>
-            <Txt variant="body" color={C.inkSoft} style={{ marginBottom: 12 }}>
-              Channels, communities, messages and activity all live here.
+          <View style={{ marginTop: 12, gap: 16 }}>
+            <Txt variant="body" color={C.inkSoft}>
+              {user ? `Welcome back, ${user.name ?? "friend"}. Your conversations, communities and saved items.` : "Sign in to see your personal workspace."}
             </Txt>
+            {user ? (
+              <>
+                <Card>
+                  <Txt variant="h4">Attention</Txt>
+                  <View style={{ flexDirection: "row", gap: 12, marginTop: 10, flexWrap: "wrap" }}>
+                    <Badge label={`${conversations.data?.length ?? 0} conversations`} tone="accent" />
+                    <Badge label={`${savedItems.data?.length ?? 0} saved items`} tone="accent" />
+                    <Badge label={`${communities.data?.length ?? 0} communities`} tone="accent" />
+                  </View>
+                </Card>
+                <Card padded={false}>
+                  <View style={{ padding: 12 }}>
+                    <Txt variant="h4">Recent conversations</Txt>
+                  </View>
+                  {(conversations.data ?? []).length === 0 ? (
+                    <View style={{ padding: 12 }}>
+                      <Txt variant="body" color={C.inkSoft}>No conversations yet.</Txt>
+                    </View>
+                  ) : (
+                    (conversations.data ?? []).slice(0, 5).map((conv, index) => (
+                      <View key={conv.id} style={index > 0 ? { borderTopWidth: 1, borderTopColor: C.line } : undefined}>
+                        <ListRow
+                          icon="message-square"
+                          title={conv.title ?? `Conversation ${conv.id}`}
+                          subtitle={conv.kind}
+                          onPress={() => router.push(`/chat?id=${conv.id}` as Href)}
+                          style={{ borderRadius: 0 }}
+                        />
+                      </View>
+                    ))
+                  )}
+                </Card>
+              </>
+            ) : null}
             <Card padded={false}>
               {QUICK_LINKS.map((item, index) => (
                 <View key={item.title} style={index > 0 ? { borderTopWidth: 1, borderTopColor: C.line } : undefined}>
@@ -143,8 +184,9 @@ export default function CommunityScreen() {
         );
       case "live":
         return (
-          <View style={{ marginTop: 12 }}>
-            <EmptyState icon="radio" title="Live sessions are coming soon." body="Voice rooms, study sessions and events will appear here." />
+          <View style={{ marginTop: 12, gap: 12 }}>
+            <EmptyState icon="radio" title="Live rooms" body="Join or create a voice and video room. Share the room name with others to meet there." />
+            <Button title="Open live rooms" onPress={() => router.push("/live")} />
           </View>
         );
       default:
@@ -262,7 +304,7 @@ export default function CommunityScreen() {
 
         {isDesktop ? (
           <View style={{ flexDirection: "row", gap: 24, alignItems: "flex-start", marginTop: 16 }}>
-            <View style={{ width: 232 }}>
+            <View style={{ width: 240 }}>
               {rail}
               {community !== "all" ? (
                 <View style={{ marginTop: 10 }}>

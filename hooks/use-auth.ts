@@ -20,6 +20,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
   const refreshGeneration = useRef(0);
+  const signedInUser = useRef<Auth.User | null>(null);
 
   const refresh = useCallback(async () => {
     const requestGeneration = ++refreshGeneration.current;
@@ -29,22 +30,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const apiUser = await Api.getMe();
       if (requestGeneration !== refreshGeneration.current) return false;
       if (!apiUser) {
+        // Clear cached data only when a signed-in user becomes signed out.
+        // Clearing on every guest check wipes queries that are still loading.
+        const wasSignedIn = signedInUser.current !== null;
+        signedInUser.current = null;
         setUser(null);
         await Auth.clearUserInfo();
         await Auth.removeSessionToken();
-        queryClient.clear();
+        if (wasSignedIn) queryClient.clear();
         return false;
       }
       const userInfo: Auth.User = { ...apiUser, lastSignedIn: new Date(apiUser.lastSignedIn) };
+      signedInUser.current = userInfo;
       setUser(userInfo);
       await Auth.setUserInfo(userInfo);
       return true;
     } catch (err) {
       if (requestGeneration !== refreshGeneration.current) return false;
       const authError = err instanceof Error ? err : new Error("Failed to verify your session");
+      const wasSignedIn = signedInUser.current !== null;
+      signedInUser.current = null;
       setError(authError);
       setUser(null);
-      queryClient.clear();
+      if (wasSignedIn) queryClient.clear();
       return false;
     } finally {
       if (requestGeneration === refreshGeneration.current) setLoading(false);
@@ -60,6 +68,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally {
       await Auth.removeSessionToken();
       await Auth.clearUserInfo();
+      signedInUser.current = null;
       queryClient.clear();
       setUser(null);
       setLoading(false);

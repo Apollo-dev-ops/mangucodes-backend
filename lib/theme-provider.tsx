@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Appearance, View, useColorScheme as useSystemColorScheme } from "react-native";
 import { colorScheme as nativewindColorScheme, vars } from "nativewind";
 
@@ -18,14 +18,25 @@ type ThemeContextValue = {
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
+const subscribeNoop = () => () => {};
+
+/** False during web static rendering and hydration, true after hydration. */
+function useHydrated(): boolean {
+  return useSyncExternalStore(subscribeNoop, () => true, () => false);
+}
+
 function isThemePreference(value: string | null): value is ThemePreference {
   return value === "system" || value === "light" || value === "dark";
 }
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const systemScheme = useSystemColorScheme() === "dark" ? "dark" : "light";
+  const hydrated = useHydrated();
   const [themePreference, setThemePreferenceState] = useState<ThemePreference>("system");
-  const colorScheme: ColorScheme = themePreference === "system" ? systemScheme : themePreference;
+  // Static web HTML is rendered in light theme. Start hydration in light too,
+  // then switch to the resolved palette after hydration so React updates styles.
+  const resolvedScheme: ColorScheme = themePreference === "system" ? systemScheme : themePreference;
+  const colorScheme: ColorScheme = hydrated ? resolvedScheme : "light";
 
   useEffect(() => {
     let active = true;
@@ -112,7 +123,10 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo(
     () => ({ colorScheme, themePreference, setColorScheme, setThemePreference }),
-    [colorScheme, themePreference, setColorScheme, setThemePreference],
+    // `hydrated` makes consumers re-render once after hydration so the client
+    // palette replaces the light styles baked into the static HTML.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [colorScheme, themePreference, setColorScheme, setThemePreference, hydrated],
   );
 
   return (

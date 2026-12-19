@@ -34,7 +34,6 @@ import {
   partitionTags,
   tagMatchesTexts,
   type ContentType,
-  type Difficulty,
   type TagDefinition,
 } from "./taxonomy";
 
@@ -53,7 +52,7 @@ export type SearchItem = {
   tags: string[];
 };
 
-export type SearchParams = {
+type SearchParams = {
   q: string;
   include?: string[];
   exclude?: string[];
@@ -62,7 +61,7 @@ export type SearchParams = {
   limit?: number;
 };
 
-export type SearchResponse = {
+type SearchResponse = {
   q: string;
   include: string[];
   exclude: string[];
@@ -86,9 +85,9 @@ export type SearchMeta = {
   contentTypes: { type: ContentType; label: string; plural: string; count: number }[];
 };
 
-export const MAX_QUERY_LENGTH = 100;
-export const DEFAULT_PAGE_SIZE = 15;
-export const MAX_PAGE_SIZE = 30;
+const MAX_QUERY_LENGTH = 100;
+const DEFAULT_PAGE_SIZE = 15;
+const MAX_PAGE_SIZE = 30;
 const MAX_FETCH_PER_PROVIDER = 90;
 
 /* ------------------------------------------------------------------ helpers */
@@ -552,7 +551,7 @@ const resourceProvider: ProviderDef = {
   },
 };
 
-export const PROVIDERS: ProviderDef[] = [
+const PROVIDERS: ProviderDef[] = [
   lessonProvider,
   problemProvider,
   projectProvider,
@@ -747,10 +746,3 @@ export async function getSearchMeta(db: Db): Promise<SearchMeta> {
   return { categories, popular, contentTypes };
 }
 
-/** Visible for tests: normalise a difficulty stored on a content row. */
-export function contentTypeOfTagKey(key: string): ContentType | undefined {
-  const tag = ALL_TAGS.find((entry) => entry.key === key);
-  return tag?.type;
-}
-
-export type { Difficulty };

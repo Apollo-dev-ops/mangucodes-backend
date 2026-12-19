@@ -4,14 +4,13 @@ import { eq } from "drizzle-orm";
 import { getDb } from "../server/db";
 import { profiles, users } from "../drizzle/schema";
 import { rankItems, runSearch, scoreItem, getSearchMeta } from "../server/search/engine";
-import { CATEGORY_CHIPS, TAG_BY_KEY, partitionTags, sortTags, textMatchesKeywords, type ContentType } from "../server/search/taxonomy";
+import { TAG_BY_KEY, partitionTags, sortTags, textMatchesKeywords, type ContentType } from "../server/search/taxonomy";
 import {
   MAX_SEARCH_HISTORY,
   addHistoryEntry,
   normalizeQuery,
   parseHistory,
   parseListParam,
-  removeHistoryEntry,
 } from "../lib/search-history";
 import { buildResultsHref, buildTagsHref } from "../lib/search-config";
 
@@ -50,12 +49,6 @@ describe("search tag rules", () => {
       { label: "Data", count: 5 },
     ];
     expect(sortTags(alphabet, "az").map((tag) => tag.label)).toEqual(["Algorithms", "Data", "Web"]);
-  });
-
-  it("exposes content type chips that match the server content types", () => {
-    expect(CATEGORY_CHIPS[0]).toEqual({ value: "all", label: "All" });
-    expect(CATEGORY_CHIPS.map((chip) => chip.value)).toContain("lesson");
-    expect(CATEGORY_CHIPS.map((chip) => chip.value)).toContain("member");
   });
 });
 
@@ -98,10 +91,9 @@ describe("private search history", () => {
     expect(entries[0].q).toBe(`query ${MAX_SEARCH_HISTORY + 3}`);
   });
 
-  it("ignores blank queries and removes entries", () => {
+  it("ignores blank queries", () => {
     const entries = addHistoryEntry([{ q: "react", at: 1 }], "   ");
     expect(entries).toHaveLength(1);
-    expect(removeHistoryEntry(entries, "REACT")).toEqual([]);
   });
 
   it("parses stored JSON safely", () => {

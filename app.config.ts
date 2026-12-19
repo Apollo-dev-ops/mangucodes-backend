@@ -76,7 +76,9 @@ const config: ExpoConfig = {
     supportsTablet: true,
     bundleIdentifier: env.iosBundleId,
     "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSCameraUsageDescription": "ManguCodes uses your camera for live video rooms.",
+        "NSMicrophoneUsageDescription": "ManguCodes uses your microphone for live audio rooms."
       }
   },
   android: {
@@ -88,7 +90,7 @@ const config: ExpoConfig = {
     },
     predictiveBackGestureEnabled: false,
     package: env.androidPackage,
-    permissions: ["POST_NOTIFICATIONS"],
+    permissions: ["POST_NOTIFICATIONS", "CAMERA", "RECORD_AUDIO", "MODIFY_AUDIO_SETTINGS"],
     intentFilters: [
       {
         action: "VIEW",
@@ -114,6 +116,8 @@ const config: ExpoConfig = {
     "expo-status-bar",
     "expo-image",
     "expo-router",
+    "@livekit/react-native-expo-plugin",
+    "@config-plugins/react-native-webrtc",
     [
       "expo-audio",
       {

@@ -1,6 +1,7 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { useResponsive } from "@/hooks/use-responsive";
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { BackBar, Card, LoadingView, Screen, Txt } from "@/components/kit";
 import { useAuth } from "@/hooks/use-auth";
@@ -12,6 +13,15 @@ export default function NotificationSettingsScreen() {
   const { user } = useAuth();
   const prefs = trpc.commons.notificationPrefs.get.useQuery(undefined, { enabled: Boolean(user) });
   const update = trpc.commons.notificationPrefs.update.useMutation({ onSuccess: () => prefs.refetch() });
+  const [readReceipts, setReadReceipts] = useState(false);
+  useEffect(() => {
+    AsyncStorage.getItem("readReceipts").then((v) => setReadReceipts(v === "true")).catch(() => {});
+  }, []);
+  const toggleReadReceipts = async () => {
+    const next = !readReceipts;
+    setReadReceipts(next);
+    await AsyncStorage.setItem("readReceipts", String(next)).catch(() => {});
+  };
 
   const mentionVal = prefs.data ? prefs.data.mentions : true;
   const replyVal = prefs.data ? prefs.data.replies : true;
@@ -36,8 +46,9 @@ export default function NotificationSettingsScreen() {
             { label: "Mentions", value: mentionVal, key: "mentions" as const },
             { label: "Replies", value: replyVal, key: "replies" as const },
             { label: "Direct messages", value: dmVal, key: "dms" as const },
+            { label: "Read receipts", value: readReceipts, key: "readReceipts" as const },
           ].map((item) => (
-            <Pressable key={item.key} onPress={() => toggle(item.value, item.key)}>
+            <Pressable key={item.key} onPress={() => (item.key === "readReceipts" ? toggleReadReceipts() : toggle(item.value, item.key as "mentions" | "replies" | "dms"))}>
               <Card style={{ padding: 14, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
                 <Txt variant="bodyBold">{item.label}</Txt>
                 <Txt variant="caption" color={item.value ? C.green : C.muted}>{item.value ? "On" : "Off"}</Txt>

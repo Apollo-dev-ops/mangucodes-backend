@@ -30,6 +30,7 @@ export default function ProjectFormScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const utils = trpc.useUtils();
+  const communities = trpc.community.communities.useQuery();
   const editingId = id ? Number(id) : null;
   const mine = trpc.projects.mine.useQuery(undefined, { enabled: Boolean(user) && Boolean(editingId) });
   const githubStatus = trpc.github.status.useQuery(undefined, { enabled: Boolean(user) });
@@ -51,6 +52,7 @@ export default function ProjectFormScreen() {
   const [demoUrl, setDemoUrl] = useState("");
   const [status, setStatus] = useState<"idea" | "recruiting" | "in_progress" | "paused" | "completed">("idea");
   const [openToCollab, setOpenToCollab] = useState(true);
+  const [communityId, setCommunityId] = useState<number | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -76,6 +78,7 @@ export default function ProjectFormScreen() {
     setDemoUrl(existing.demoUrl ?? "");
     setStatus(existing.status);
     setOpenToCollab(existing.openToCollab);
+    setCommunityId(existing.communityId ?? undefined);
     });
   }, [existing]);
 
@@ -103,6 +106,7 @@ export default function ProjectFormScreen() {
           demoUrl: demoUrl.trim() || "",
           status,
           openToCollab,
+          communityId,
         });
         utils.projects.detail.invalidate();
         utils.projects.list.invalidate();
@@ -120,6 +124,7 @@ export default function ProjectFormScreen() {
           demoUrl: demoUrl.trim() || "",
           status,
           openToCollab,
+          communityId,
         });
         utils.projects.list.invalidate();
         router.replace(`/project/${result.slug}`);
@@ -291,6 +296,14 @@ export default function ProjectFormScreen() {
               <Chip key={value} label={label} active={status === value} onPress={() => setStatus(value as typeof status)} />
             ))}
           </View>
+
+          <Txt variant="label" color={C.muted} style={{ marginTop: 20 }}>SPACE</Txt>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 7, paddingVertical: 8, paddingRight: 20 }}>
+            <Chip label="General" active={communityId === undefined} onPress={() => setCommunityId(undefined)} />
+            {(communities.data ?? []).map((community: any) => (
+              <Chip key={community.id} label={`${community.icon} ${community.name}`} active={communityId === community.id} onPress={() => setCommunityId(community.id)} />
+            ))}
+          </ScrollView>
 
           <View style={styles.switchRow}>
             <View style={{ flex: 1 }}>

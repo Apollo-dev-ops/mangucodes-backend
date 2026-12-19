@@ -1,6 +1,6 @@
 import { Feather } from "@expo/vector-icons";
 import { usePathname, useRouter } from "expo-router";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -135,15 +135,50 @@ export function BackBar({ right, onBack, transparent }: { right?: React.ReactNod
 
 export function BrandHeader({ right }: { right?: React.ReactNode }) {
   const colors = useColors();
+  const pathname = usePathname();
+  const { isMobile } = useResponsive();
+  const [menuPath, setMenuPath] = useState<string | null>(null);
+  const menuOpen = isMobile && menuPath === pathname;
+
+  useEffect(() => {
+    if (!menuOpen || Platform.OS !== "web") return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMenuPath(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [menuOpen]);
+
   return (
-    <View style={styles.brandHeader}>
+    <View style={[styles.brandHeader, { zIndex: 20 }]}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
         <BrandMark size={26} />
         <Txt variant="label" color={colors.foreground} style={{ fontFamily: F.display, fontSize: 13, lineHeight: 18, letterSpacing: 1.2 }}>
           MANGUCODES
         </Txt>
       </View>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>{right}<AssistantButton /></View>
+      {isMobile ? (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <IconButton
+            icon={menuOpen ? "x" : "menu"}
+            accessibilityLabel={menuOpen ? "Close navigation menu" : "Open navigation menu"}
+            tone="ghost"
+            onPress={() => setMenuPath(menuOpen ? null : pathname)}
+            style={{ zIndex: 3 }}
+          />
+          {menuOpen ? (
+            <>
+              <Pressable accessibilityLabel="Close navigation menu" style={styles.navBackdrop} onPress={() => setMenuPath(null)} />
+              <View accessibilityLabel="Navigation menu" style={[styles.navMenu, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                {right}
+                <AssistantButton />
+              </View>
+            </>
+          ) : null}
+        </View>
+      ) : (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>{right}<AssistantButton /></View>
+      )}
     </View>
   );
 }
@@ -1079,7 +1114,9 @@ export function Skeleton({ height = 16, width = "100%", style }: { height?: numb
 const styles = StyleSheet.create({
   screen: { flex: 1, width: "100%" },
   backBar: { flexDirection: "row", alignItems: "center", paddingHorizontal: SPACE.md, paddingTop: SPACE.xs, paddingBottom: SPACE.xs, gap: SPACE.xs, minHeight: 52 },
-  brandHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: SPACE.md, paddingTop: SPACE.xs, paddingBottom: SPACE.xs, minHeight: 56 },
+  brandHeader: { position: "relative", flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: SPACE.md, paddingTop: SPACE.xs, paddingBottom: SPACE.xs, minHeight: 56 },
+  navBackdrop: { position: "absolute", top: -100, left: -2000, right: -2000, bottom: -2000, zIndex: 1 },
+  navMenu: { position: "absolute", top: 52, right: 0, zIndex: 2, width: 260, flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 4, padding: 8, borderWidth: 1, borderRadius: RADIUS.lg, elevation: 6 },
   iconButton: { alignItems: "center", justifyContent: "center" },
   assistantButton: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   button: { minHeight: 44, borderRadius: RADIUS.md, paddingHorizontal: SPACE.md, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },

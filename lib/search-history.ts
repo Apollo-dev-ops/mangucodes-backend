@@ -24,11 +24,6 @@ export function addHistoryEntry(entries: SearchHistoryEntry[], rawQuery: string,
   return [{ q: query, at: now }, ...rest].slice(0, max);
 }
 
-export function removeHistoryEntry(entries: SearchHistoryEntry[], query: string): SearchHistoryEntry[] {
-  const lower = normalizeQuery(query).toLowerCase();
-  return entries.filter((entry) => entry.q.toLowerCase() !== lower);
-}
-
 /** Parse stored JSON safely; bad or old data becomes an empty list. */
 export function parseHistory(raw: string | null): SearchHistoryEntry[] {
   if (!raw) return [];
@@ -59,7 +54,7 @@ export async function loadSearchHistory(): Promise<SearchHistoryEntry[]> {
   }
 }
 
-export async function writeSearchHistory(entries: SearchHistoryEntry[]): Promise<void> {
+async function writeSearchHistory(entries: SearchHistoryEntry[]): Promise<void> {
   try {
     await AsyncStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(entries.slice(0, MAX_SEARCH_HISTORY)));
   } catch {

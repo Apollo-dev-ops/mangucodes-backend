@@ -2,7 +2,7 @@ import { useResponsive } from "@/hooks/use-responsive";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import React from "react";
+import React, { useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 
 import { BackBar, Card, Chip, ErrorView, LoadingView, Screen, Txt } from "@/components/kit";
@@ -15,7 +15,9 @@ export default function EventsScreen() {
   const responsive = useResponsive();
   const styles = createStyles(C);
   const router = useRouter();
-  const query = trpc.events.list.useQuery();
+  const communities = trpc.community.communities.useQuery();
+  const [communityId, setCommunityId] = useState<number | undefined>(undefined);
+  const query = trpc.events.list.useQuery(communityId ? { communityId } : undefined);
 
   const upcoming = (query.data ?? []).filter((event) => !event.past);
   const past = (query.data ?? []).filter((event) => event.past);
@@ -29,6 +31,13 @@ export default function EventsScreen() {
         <Txt variant="body" color={C.muted} style={{ marginTop: 6, maxWidth: 340 }}>
           Workshops, build nights, hackathons and showcases. Showing up is half the skill.
         </Txt>
+
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 7, paddingVertical: 12, paddingRight: 20 }}>
+          <Chip label="All" active={communityId === undefined} onPress={() => setCommunityId(undefined)} />
+          {(communities.data ?? []).map((c: any) => (
+            <Chip key={c.id} label={`${c.icon} ${c.name}`} active={communityId === c.id} onPress={() => setCommunityId(c.id)} />
+          ))}
+        </ScrollView>
 
         {query.isLoading ? (
           <LoadingView />
@@ -54,6 +63,7 @@ export default function EventsScreen() {
                           <Chip label={EVENT_KIND[event.kind] ?? event.kind} tone={event.kind === "hackathon" ? "lime" : event.kind === "workshop" ? "cobalt" : "default"} />
                           {event.registered ? <Chip label="GOING" tone="success" /> : null}
                           {event.full ? <Chip label="FULL" tone="danger" /> : null}
+                          {(event as any).community?.slug ? <Chip label={`${(event as any).community.icon} ${(event as any).community.name}`} tone="default" /> : null}
                         </View>
                         <Txt variant="bodyBold" style={{ marginTop: 7 }} numberOfLines={2}>{event.title}</Txt>
                         <Txt variant="caption" color={C.muted} style={{ marginTop: 3 }}>

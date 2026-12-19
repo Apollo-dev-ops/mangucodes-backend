@@ -1,24 +1,13 @@
 import type { Href } from "expo-router";
 
-/** Client-safe content type list used by search screens. Mirrors the server taxonomy. */
-export type SearchContentType = "lesson" | "problem" | "project" | "post" | "member" | "event" | "resource";
+import { CONTENT_TYPES, isContentType, type ContentType } from "@/server/search/taxonomy";
 
-export const CONTENT_TYPES: { type: SearchContentType; label: string; plural: string; icon: string }[] = [
-  { type: "lesson", label: "Lesson", plural: "Lessons", icon: "book-open" },
-  { type: "problem", label: "Problem", plural: "Problems", icon: "code" },
-  { type: "project", label: "Project", plural: "Projects", icon: "folder" },
-  { type: "post", label: "Post", plural: "Posts", icon: "message-circle" },
-  { type: "member", label: "Member", plural: "Members", icon: "user" },
-  { type: "event", label: "Event", plural: "Events", icon: "calendar" },
-  { type: "resource", label: "Resource", plural: "Resources", icon: "book" },
-];
-
-export function contentLabel(type: SearchContentType): string {
-  return CONTENT_TYPES.find((entry) => entry.type === type)?.label ?? "Result";
-}
+/** Content types used by search screens. One list shared with the server taxonomy. */
+export type SearchContentType = ContentType;
+export { CONTENT_TYPES };
 
 export function isSearchContentType(value: string): value is SearchContentType {
-  return CONTENT_TYPES.some((entry) => entry.type === value);
+  return isContentType(value);
 }
 
 export const SEARCH_LANDING: Href = "/search" as Href;

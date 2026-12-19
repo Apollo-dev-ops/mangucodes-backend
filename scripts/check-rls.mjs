@@ -1,0 +1,10 @@
+import pg from "pg";
+const { Pool } = pg;
+const url = process.env.SUPABASE_DATABASE_URL || process.env.DATABASE_URL;
+const pool = new Pool({ connectionString: url });
+const c = await pool.connect();
+const r = await c.query(`SELECT c.relname, c.relrowsecurity FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE c.relkind='r' AND n.nspname='public' ORDER BY c.relname`);
+const off = r.rows.filter(x=>!x.relrowsecurity).map(x=>x.relname);
+console.log("total tables:", r.rows.length, "RLS off:", off.length);
+console.log("RLS off tables:", off.join(", "));
+c.release(); await pool.end();

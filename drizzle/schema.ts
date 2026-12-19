@@ -286,6 +286,7 @@ export const projects = pgTable("projects", {
     .default("idea")
     .notNull(),
   openToCollab: boolean("openToCollab").default(true).notNull(),
+  communityId: integer("communityId"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().notNull(),
 }, (table) => [
@@ -306,6 +307,7 @@ export const clubEvents = pgTable("club_events", {
   endsAt: timestamp("endsAt"),
   location: varchar("location", { length: 160 }),
   capacity: integer("capacity"),
+  communityId: integer("communityId"),
   status: text("status", { enum: ["scheduled", "done", "cancelled"] }).default("scheduled").notNull(),
 }, (table) => [uniqueIndex("events_slug_unique").on(table.slug)]);
 
@@ -541,6 +543,10 @@ export const commonsCommunityMembers = pgTable("commons_community_members", {
   communityId: integer("communityId").notNull(),
   userId: integer("userId").notNull(),
   role: text("role", { enum: ["owner", "admin", "moderator", "mentor", "contributor", "member", "guest"] }).default("member").notNull(),
+  status: text("status", { enum: ["pending", "active", "rejected"] }).default("active").notNull(),
+  requestedAt: timestamp("requestedAt"),
+  approvedAt: timestamp("approvedAt"),
+  approvedBy: integer("approvedBy"),
   joinedAt: timestamp("joinedAt").defaultNow().notNull(),
 });
 
@@ -576,6 +582,9 @@ export const conversationMembers = pgTable("commons_conversation_members", {
   userId: integer("userId").notNull(),
   joinedAt: timestamp("joinedAt").defaultNow().notNull(),
   lastReadAt: timestamp("lastReadAt"),
+  muted: boolean("muted").default(false).notNull(),
+  archived: boolean("archived").default(false).notNull(),
+  requestStatus: text("requestStatus", { enum: ["pending", "accepted", "declined"] }).default("accepted").notNull(),
 });
 
 export const messages = pgTable("commons_messages", {
@@ -623,6 +632,7 @@ export const savedItems = pgTable("commons_saved_items", {
   resourceId: integer("resourceId"),
   collectionId: integer("collectionId"),
   note: text("note"),
+  archived: boolean("archived").default(false).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 });
 

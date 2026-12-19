@@ -77,6 +77,7 @@ export default function EventScreen() {
           </View>
         </View>
 
+        {event.community?.slug ? <Txt variant="monoSm" color={C.cobalt} style={{ marginTop: 6 }}>{event.community.icon} {event.community.name}</Txt> : null}
         <Txt variant="display" style={{ marginTop: 16 }}>{event.title}</Txt>
 
         <View style={{ flexDirection: "row", gap: 9, marginTop: 14 }}>

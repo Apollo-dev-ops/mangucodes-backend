@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, asc, count, desc, eq, gte, ilike, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, ilike, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import {
@@ -67,6 +67,14 @@ import {
 } from "../drizzle/schema";
 import { computeEngagement, XP_RULES } from "../shared/levels";
 import { getDb } from "./db";
+import {
+  assertConversationRead,
+  assertConversationWrite,
+  assertMessageAccess,
+  validateDirectTarget,
+  canManageCommunity,
+  canModerateCommunity,
+} from "./commons/permissions";
 import { judgeCode, SUPPORTED_LANGUAGES } from "./judge";
 import { getSearchMeta, runSearch } from "./search/engine";
 import { storageGetSignedUrl } from "./storage";
@@ -1105,16 +1113,18 @@ export const appRouter = router({
 
   projects: router({
     list: publicProcedure
-      .input(z.object({ status: z.string().optional(), q: z.string().optional() }).optional())
+      .input(z.object({ status: z.string().optional(), q: z.string().optional(), communityId: z.number().int().optional() }).optional())
       .query(async ({ ctx, input }) => {
         const db = await requireDb();
         const conditions = [];
         if (input?.status && input.status !== "all") conditions.push(eq(projects.status, input.status as typeof projects.$inferSelect.status));
         if (input?.q) conditions.push(or(ilike(projects.title, `%${input.q}%`), ilike(projects.techStack, `%${input.q}%`), ilike(projects.summary, `%${input.q}%`))!);
+        if (input?.communityId) conditions.push(eq(projects.communityId, input.communityId));
         const rows = await db
-          .select({ project: projects, owner: publicAuthor })
+          .select({ project: projects, owner: publicAuthor, community: { name: communities.name, slug: communities.slug, icon: communities.icon } })
           .from(projects)
           .innerJoin(profiles, eq(projects.userId, profiles.userId))
+          .leftJoin(communities, eq(projects.communityId, communities.id))
           .where(conditions.length ? and(...conditions) : undefined)
           .orderBy(desc(projects.createdAt));
         return Promise.all(rows.map(async (row) => ({
@@ -1126,9 +1136,10 @@ export const appRouter = router({
     detail: publicProcedure.input(z.object({ slug: z.string() })).query(async ({ ctx, input }) => {
       const db = await requireDb();
       const rows = await db
-        .select({ project: projects, owner: publicAuthor })
+        .select({ project: projects, owner: publicAuthor, community: { name: communities.name, slug: communities.slug, icon: communities.icon } })
         .from(projects)
         .innerJoin(profiles, eq(projects.userId, profiles.userId))
+        .leftJoin(communities, eq(projects.communityId, communities.id))
         .where(eq(projects.slug, input.slug))
         .limit(1);
       if (!rows[0]) return null;
@@ -1157,6 +1168,7 @@ export const appRouter = router({
           demoUrl: z.string().url().max(500).optional().or(z.literal("")),
           status: z.enum(["idea", "recruiting", "in_progress", "paused", "completed"]).default("idea"),
           openToCollab: z.boolean().default(true),
+          communityId: z.number().int().optional(),
         }),
       )
       .mutation(async ({ ctx, input }) => {
@@ -1181,6 +1193,7 @@ export const appRouter = router({
           demoUrl: input.demoUrl || null,
           status: input.status,
           openToCollab: input.openToCollab,
+          communityId: input.communityId ?? null,
         });
         return { slug };
       }),
@@ -1198,6 +1211,7 @@ export const appRouter = router({
           demoUrl: z.string().url().max(500).optional().or(z.literal("")),
           status: z.enum(["idea", "recruiting", "in_progress", "paused", "completed"]).optional(),
           openToCollab: z.boolean().optional(),
+          communityId: z.number().int().nullable().optional(),
         }),
       )
       .mutation(async ({ ctx, input }) => {
@@ -1234,15 +1248,18 @@ export const appRouter = router({
         if (input.demoUrl !== undefined) set.demoUrl = input.demoUrl || null;
         if (input.status !== undefined) set.status = input.status;
         if (input.openToCollab !== undefined) set.openToCollab = input.openToCollab;
+        if (input.communityId !== undefined) set.communityId = input.communityId;
         if (Object.keys(set).length) await db.update(projects).set(set).where(eq(projects.id, input.id));
         return { ok: true };
       }),
   }),
 
   events: router({
-    list: publicProcedure.query(async ({ ctx }) => {
+    list: publicProcedure.input(z.object({ communityId: z.number().int().optional() }).optional()).query(async ({ ctx, input }) => {
       const db = await requireDb();
-      const rows = await db.select().from(clubEvents).orderBy(asc(clubEvents.startsAt));
+      const conditions = [];
+      if (input?.communityId) conditions.push(eq(clubEvents.communityId, input.communityId));
+      const rows = await db.select({ event: clubEvents, community: { name: communities.name, slug: communities.slug, icon: communities.icon } }).from(clubEvents).leftJoin(communities, eq(clubEvents.communityId, communities.id)).where(conditions.length ? and(...conditions) : undefined).orderBy(asc(clubEvents.startsAt));
       const counts = await db.select({ eventId: eventRegistrations.eventId, c: count() }).from(eventRegistrations).groupBy(eventRegistrations.eventId);
       const countMap = new Map(counts.map((row) => [row.eventId, Number(row.c)]));
       let mine = new Set<number>();
@@ -1251,19 +1268,24 @@ export const appRouter = router({
         mine = new Set(registered.map((row) => row.eventId));
       }
       const now = Date.now();
-      return rows.map((event) => ({
-        ...event,
-        registeredCount: countMap.get(event.id) ?? 0,
-        registered: mine.has(event.id),
-        past: event.endsAt ? event.endsAt.getTime() < now : event.startsAt.getTime() < now,
-        full: event.capacity !== null && (countMap.get(event.id) ?? 0) >= event.capacity,
-      }));
+      return rows.map((row) => {
+        const event = row.event;
+        return {
+          ...event,
+          community: row.community?.slug ? row.community : null,
+          registeredCount: countMap.get(event.id) ?? 0,
+          registered: mine.has(event.id),
+          past: event.endsAt ? event.endsAt.getTime() < now : event.startsAt.getTime() < now,
+          full: event.capacity !== null && (countMap.get(event.id) ?? 0) >= event.capacity,
+        };
+      });
     }),
 
     detail: publicProcedure.input(z.object({ slug: z.string() })).query(async ({ ctx, input }) => {
       const db = await requireDb();
-      const rows = await db.select().from(clubEvents).where(eq(clubEvents.slug, input.slug)).limit(1);
-      const event = rows[0];
+      const rows = await db.select({ event: clubEvents, community: { name: communities.name, slug: communities.slug, icon: communities.icon } }).from(clubEvents).leftJoin(communities, eq(clubEvents.communityId, communities.id)).where(eq(clubEvents.slug, input.slug)).limit(1);
+      const row = rows[0];
+      const event = row?.event;
       if (!event) return null;
       const [countRows, registeredRows] = await Promise.all([
         db.select({ c: count() }).from(eventRegistrations).where(eq(eventRegistrations.eventId, event.id)),
@@ -1271,7 +1293,7 @@ export const appRouter = router({
           ? db.select().from(eventRegistrations).where(and(eq(eventRegistrations.userId, ctx.user.id), eq(eventRegistrations.eventId, event.id))).limit(1)
           : Promise.resolve([]),
       ]);
-      return { ...event, registeredCount: Number(countRows[0]?.c ?? 0), registered: registeredRows.length > 0 };
+      return { ...event, community: row?.community?.slug ? row.community : null, registeredCount: Number(countRows[0]?.c ?? 0), registered: registeredRows.length > 0 };
     }),
 
     register: protectedProcedure.input(z.object({ eventId: z.number().int() })).mutation(async ({ ctx, input }) => {
@@ -2261,21 +2283,43 @@ export const appRouter = router({
           db.select({ blockedId: userBlocks.blockedId }).from(userBlocks).where(eq(userBlocks.blockerId, ctx.user.id)),
         ]);
         const skip = new Set<number>([ctx.user.id, ...followed.map((row) => row.followingId), ...blocked.map((row) => row.blockedId)]);
-        return rows.filter((row) => !skip.has(row.userId)).slice(0, limit);
+        return rows.filter((row) => !skip.has(row.userId)).slice(0, limit).map((row) => ({ ...row, reason: "New member you may want to follow" }));
       }),
   }),
 
   commons: router({
     channels: router({
-      list: publicProcedure.input(z.object({ communityId: z.number().int().optional() }).optional()).query(async ({ input }) => {
+      list: publicProcedure.input(z.object({ communityId: z.number().int().optional() }).optional()).query(async ({ ctx, input }) => {
         const db = await requireDb();
         const rows = input?.communityId
           ? await db.select().from(channels).where(eq(channels.communityId, input.communityId)).orderBy(asc(channels.name))
           : await db.select().from(channels).orderBy(asc(channels.name));
-        return rows;
+        // Hide private channels from users who are not members (or community managers).
+        const userId = ctx.user?.id;
+        if (!userId) return rows.filter((row) => row.visibility === "public");
+        const result = [];
+        for (const row of rows) {
+          if (row.visibility === "public") { result.push(row); continue; }
+          let allowed = false;
+          if (row.communityId) {
+            allowed = await canManageCommunity(db, row.communityId, userId, ctx.user?.role);
+          }
+          if (!allowed) {
+            const memberRows = await db.select().from(channelMembers).where(and(eq(channelMembers.channelId, row.id), eq(channelMembers.userId, userId))).limit(1);
+            allowed = memberRows.length > 0;
+          }
+          if (allowed) result.push(row);
+        }
+        return result;
       }),
       create: protectedProcedure.input(z.object({ name: z.string().trim().min(1).max(120), slug: z.string().trim().min(1).max(80), communityId: z.number().int().optional(), type: z.enum(["general", "announcement", "learning", "technical", "project", "social", "support", "temporary"]).default("general"), visibility: z.enum(["public", "private"]).default("public"), description: z.string().max(500).optional() })).mutation(async ({ ctx, input }) => {
         const db = await requireDb();
+        if (input.communityId) {
+          const community = await db.select().from(commonsCommunities).where(eq(commonsCommunities.id, input.communityId)).limit(1);
+          if (!community[0]) throw new TRPCError({ code: "NOT_FOUND", message: "Community not found." });
+          const allowed = await canManageCommunity(db, input.communityId, ctx.user.id, ctx.user.role);
+          if (!allowed) throw new TRPCError({ code: "FORBIDDEN", message: "You do not have permission to create channels in this community." });
+        }
         const [inserted] = await db.insert(channels).values({ name: input.name, slug: input.slug, communityId: input.communityId ?? null, type: input.type, visibility: input.visibility, description: input.description ?? null }).returning();
         await db.insert(conversations).values({ kind: "channel", channelId: inserted.id, title: input.name });
         return { id: inserted.id };
@@ -2283,21 +2327,42 @@ export const appRouter = router({
     }),
 
     conversations: router({
-      forChannel: publicProcedure.input(z.object({ channelId: z.number().int() })).query(async ({ input }) => {
+      forChannel: publicProcedure.input(z.object({ channelId: z.number().int() })).query(async ({ ctx, input }) => {
         const db = await requireDb();
+        const ch = await db.select().from(channels).where(eq(channels.id, input.channelId)).limit(1);
+        if (!ch[0]) throw new TRPCError({ code: "NOT_FOUND", message: "Channel not found." });
+        if (ch[0].visibility === "private") {
+          const userId = ctx.user?.id;
+          if (!userId) throw new TRPCError({ code: "UNAUTHORIZED", message: "Sign in required." });
+          const member = await db.select().from(channelMembers).where(and(eq(channelMembers.channelId, input.channelId), eq(channelMembers.userId, userId))).limit(1);
+          let allowed = member.length > 0;
+          if (!allowed && ch[0].communityId) {
+            allowed = await canManageCommunity(db, ch[0].communityId, userId, ctx.user?.role);
+          }
+          if (!allowed) throw new TRPCError({ code: "FORBIDDEN", message: "You do not have access to this channel." });
+        }
         const rows = await db.select().from(conversations).where(eq(conversations.channelId, input.channelId)).limit(1);
         return rows[0] ?? null;
       }),
       createDirect: protectedProcedure.input(z.object({ userId: z.number().int() })).mutation(async ({ ctx, input }) => {
         const db = await requireDb();
+        await validateDirectTarget(db, ctx.user.id, input.userId);
         const [conv] = await db.insert(conversations).values({ kind: "direct", title: null }).returning();
-        await db.insert(conversationMembers).values([{ conversationId: conv.id, userId: ctx.user.id }, { conversationId: conv.id, userId: input.userId }]);
+        await db.insert(conversationMembers).values([
+          { conversationId: conv.id, userId: ctx.user.id, requestStatus: "accepted" },
+          { conversationId: conv.id, userId: input.userId, requestStatus: "pending" },
+        ]);
         return { id: conv.id };
       }),
       createGroup: protectedProcedure.input(z.object({ title: z.string().trim().min(1).max(160), userIds: z.array(z.number().int()).min(1) })).mutation(async ({ ctx, input }) => {
         const db = await requireDb();
+        const unique = Array.from(new Set(input.userIds.filter((id) => id !== ctx.user.id)));
+        if (unique.length === 0) throw new TRPCError({ code: "BAD_REQUEST", message: "Select at least one other member." });
+        // Validate all target users exist.
+        const rows = await db.select({ id: users.id }).from(users).where(inArray(users.id, unique));
+        if (rows.length !== unique.length) throw new TRPCError({ code: "NOT_FOUND", message: "One or more users not found." });
         const [conv] = await db.insert(conversations).values({ kind: "group", title: input.title }).returning();
-        const members = [ctx.user.id, ...input.userIds].map((userId) => ({ conversationId: conv.id, userId }));
+        const members = [ctx.user.id, ...unique].map((userId) => ({ conversationId: conv.id, userId }));
         await db.insert(conversationMembers).values(members);
         return { id: conv.id };
       }),
@@ -2306,30 +2371,87 @@ export const appRouter = router({
         const memberships = await db.select().from(conversationMembers).where(eq(conversationMembers.userId, ctx.user.id));
         const ids = memberships.map((m) => m.conversationId);
         if (!ids.length) return [];
-        return db.select().from(conversations).where(inArray(conversations.id, ids)).orderBy(desc(conversations.createdAt));
+        const convs = await db.select().from(conversations).where(inArray(conversations.id, ids)).orderBy(desc(conversations.createdAt));
+        const out = [];
+        for (const conv of convs) {
+          const membership = memberships.find((m) => m.conversationId === conv.id);
+          const lastRead = membership?.lastReadAt ?? null;
+          const lastMsgRows = await db.select().from(messages).where(eq(messages.conversationId, conv.id)).orderBy(desc(messages.id)).limit(1);
+          const last = lastMsgRows[0] ?? null;
+          const unreadWhere = lastRead
+            ? and(eq(messages.conversationId, conv.id), gt(messages.createdAt, lastRead), ne(messages.authorId, ctx.user.id))
+            : and(eq(messages.conversationId, conv.id), ne(messages.authorId, ctx.user.id));
+          const unreadRows = await db.select({ c: count() }).from(messages).where(unreadWhere);
+          const myMsgRows = await db.select({ c: count() }).from(messages).where(and(eq(messages.conversationId, conv.id), eq(messages.authorId, ctx.user.id)));
+          const myMessageCount = Number(myMsgRows[0]?.c ?? 0);
+          const isRequest = conv.kind === "direct" && myMessageCount === 0;
+          out.push({
+            ...conv,
+            lastMessageAt: last?.createdAt ?? null,
+            lastMessagePreview: last && !last.deletedAt ? last.content : null,
+            unreadCount: Number(unreadRows[0]?.c ?? 0),
+            myMessageCount,
+            isRequest,
+            muted: membership?.muted ?? false,
+            archived: membership?.archived ?? false,
+            requestStatus: membership?.requestStatus ?? "accepted",
+          });
+        }
+        return out;
       }),
       members: protectedProcedure.input(z.object({ conversationId: z.number().int() })).query(async ({ ctx, input }) => {
         const db = await requireDb();
+        await assertConversationRead(db, input.conversationId, ctx.user.id, ctx.user.role);
         return db.select().from(conversationMembers).where(eq(conversationMembers.conversationId, input.conversationId));
       }),
       markRead: protectedProcedure.input(z.object({ conversationId: z.number().int() })).mutation(async ({ ctx, input }) => {
         const db = await requireDb();
+        await assertConversationRead(db, input.conversationId, ctx.user.id, ctx.user.role);
         await db.update(conversationMembers).set({ lastReadAt: new Date() }).where(and(eq(conversationMembers.conversationId, input.conversationId), eq(conversationMembers.userId, ctx.user.id)));
+        return { ok: true };
+      }),
+      setMuted: protectedProcedure.input(z.object({ conversationId: z.number().int(), muted: z.boolean() })).mutation(async ({ ctx, input }) => {
+        const db = await requireDb();
+        await assertConversationRead(db, input.conversationId, ctx.user.id, ctx.user.role);
+        await db.update(conversationMembers).set({ muted: input.muted }).where(and(eq(conversationMembers.conversationId, input.conversationId), eq(conversationMembers.userId, ctx.user.id)));
+        return { ok: true };
+      }),
+      setArchived: protectedProcedure.input(z.object({ conversationId: z.number().int(), archived: z.boolean() })).mutation(async ({ ctx, input }) => {
+        const db = await requireDb();
+        await assertConversationRead(db, input.conversationId, ctx.user.id, ctx.user.role);
+        await db.update(conversationMembers).set({ archived: input.archived }).where(and(eq(conversationMembers.conversationId, input.conversationId), eq(conversationMembers.userId, ctx.user.id)));
+        return { ok: true };
+      }),
+      acceptRequest: protectedProcedure.input(z.object({ conversationId: z.number().int() })).mutation(async ({ ctx, input }) => {
+        const db = await requireDb();
+        await assertConversationRead(db, input.conversationId, ctx.user.id, ctx.user.role);
+        await db.update(conversationMembers).set({ requestStatus: "accepted" }).where(and(eq(conversationMembers.conversationId, input.conversationId), eq(conversationMembers.userId, ctx.user.id)));
+        return { ok: true };
+      }),
+      declineRequest: protectedProcedure.input(z.object({ conversationId: z.number().int() })).mutation(async ({ ctx, input }) => {
+        const db = await requireDb();
+        await assertConversationRead(db, input.conversationId, ctx.user.id, ctx.user.role);
+        await db.update(conversationMembers).set({ requestStatus: "declined", archived: true }).where(and(eq(conversationMembers.conversationId, input.conversationId), eq(conversationMembers.userId, ctx.user.id)));
         return { ok: true };
       }),
     }),
 
     messages: router({
-      list: protectedProcedure.input(z.object({ conversationId: z.number().int(), limit: z.number().int().min(1).max(100).default(50), beforeId: z.number().int().optional() })).query(async ({ ctx, input }) => {
+      list: protectedProcedure.input(z.object({ conversationId: z.number().int(), limit: z.number().int().min(1).max(100).default(50), beforeId: z.number().int().optional(), q: z.string().trim().max(100).optional() })).query(async ({ ctx, input }) => {
         const db = await requireDb();
+        await assertConversationRead(db, input.conversationId, ctx.user.id, ctx.user.role);
         const conditions = [eq(messages.conversationId, input.conversationId)];
+        if (input.q) conditions.push(ilike(messages.content, `%${input.q}%`));
         if (input.beforeId) conditions.push(sql`${messages.id} < ${input.beforeId}`);
         const rows = await db.select().from(messages).where(and(...conditions)).orderBy(desc(messages.id)).limit(input.limit);
         return rows.reverse();
       }),
-      send: actorProcedure.input(z.object({ conversationId: z.number().int(), content: z.string().trim().min(1).max(8000), parentMessageId: z.number().int().optional(), messageType: z.enum(["text", "system", "poll", "question", "event", "collaboration"]).default("text"), metadata: z.string().optional(), idempotencyKey: z.string().trim().min(1).max(64).optional() })).mutation(async ({ ctx, input }) => {
+      send: actorProcedure.input(z.object({ conversationId: z.number().int(), content: z.string().trim().min(1).max(8000), contentFormat: z.enum(["plain", "rich"]).default("plain").optional(), parentMessageId: z.number().int().optional(), messageType: z.enum(["text", "system", "poll", "question", "event", "collaboration"]).default("text"), metadata: z.string().optional(), idempotencyKey: z.string().trim().min(1).max(64).optional() })).mutation(async ({ ctx, input }) => {
         const db = await requireDb();
         const isBot = !!ctx.bot;
+        if (!isBot && ctx.user) {
+          await assertConversationWrite(db, input.conversationId, ctx.user.id, ctx.user.role);
+        }
         const actorId = ctx.bot ? ctx.bot.userId : ctx.user!.id;
         // Bot content + permission checks.
         if (isBot) {
@@ -2367,7 +2489,7 @@ export const appRouter = router({
           const existing = await db.select().from(messages).where(and(eq(messages.idempotencyKey, input.idempotencyKey), eq(messages.authorId, actorId))).limit(1);
           if (existing[0]) return { id: existing[0].id };
         }
-        const [inserted] = await db.insert(messages).values({ conversationId: input.conversationId, authorId: actorId, content: input.content, parentMessageId: input.parentMessageId ?? null, messageType: input.messageType, metadata: input.metadata ?? null, idempotencyKey: input.idempotencyKey ?? null, deliveryStatus: "sent" }).returning();
+        const [inserted] = await db.insert(messages).values({ conversationId: input.conversationId, authorId: actorId, content: input.content, contentFormat: input.contentFormat ?? "plain", parentMessageId: input.parentMessageId ?? null, messageType: input.messageType, metadata: input.metadata ?? null, idempotencyKey: input.idempotencyKey ?? null, deliveryStatus: "sent" }).returning();
         if (input.parentMessageId) {
           const existing = await db.select().from(threads).where(eq(threads.messageId, input.parentMessageId)).limit(1);
           if (existing[0]) {
@@ -2399,17 +2521,33 @@ export const appRouter = router({
       }),
       edit: protectedProcedure.input(z.object({ id: z.number().int(), content: z.string().trim().min(1).max(8000) })).mutation(async ({ ctx, input }) => {
         const db = await requireDb();
+        await assertMessageAccess(db, input.id, ctx.user.id, ctx.user.role);
         const rows = await db.select().from(messages).where(eq(messages.id, input.id)).limit(1);
         if (!rows[0] || rows[0].authorId !== ctx.user.id) throw new TRPCError({ code: "FORBIDDEN" });
         await db.update(messages).set({ content: input.content, edited: true, updatedAt: new Date() }).where(eq(messages.id, input.id));
         return { ok: true };
       }),
+      pin: protectedProcedure.input(z.object({ id: z.number().int(), pinned: z.boolean() })).mutation(async ({ ctx, input }) => {
+        const db = await requireDb();
+        await assertMessageAccess(db, input.id, ctx.user.id, ctx.user.role);
+        const rows = await db.select().from(messages).where(eq(messages.id, input.id)).limit(1);
+        if (!rows[0]) throw new TRPCError({ code: "NOT_FOUND" });
+        if (rows[0].authorId !== ctx.user.id && ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN" });
+        let meta: Record<string, unknown> = {};
+        try { if (rows[0].metadata) meta = JSON.parse(rows[0].metadata); } catch { meta = {}; }
+        meta.pinned = input.pinned;
+        await db.update(messages).set({ metadata: JSON.stringify(meta), updatedAt: new Date() }).where(eq(messages.id, input.id));
+        return { ok: true };
+      }),
       delete: actorProcedure.input(z.object({ id: z.number().int() })).mutation(async ({ ctx, input }) => {
         const db = await requireDb();
+        const isBot = !!ctx.bot;
+        if (!isBot && ctx.user) {
+          await assertMessageAccess(db, input.id, ctx.user.id, ctx.user.role);
+        }
         const rows = await db.select().from(messages).where(eq(messages.id, input.id)).limit(1);
         const msg = rows[0];
         if (!msg) throw new TRPCError({ code: "NOT_FOUND" });
-        const isBot = !!ctx.bot;
         let communityId: number | null = null;
         if (isBot) {
           // resolve community
@@ -2449,6 +2587,7 @@ export const appRouter = router({
     reactions: router({
       toggle: protectedProcedure.input(z.object({ messageId: z.number().int(), emoji: z.string().min(1).max(32) })).mutation(async ({ ctx, input }) => {
         const db = await requireDb();
+        await assertMessageAccess(db, input.messageId, ctx.user.id, ctx.user.role);
         const existing = await db.select().from(messageReactions).where(and(eq(messageReactions.messageId, input.messageId), eq(messageReactions.userId, ctx.user.id), eq(messageReactions.emoji, input.emoji))).limit(1);
         if (existing[0]) {
           await db.delete(messageReactions).where(eq(messageReactions.id, existing[0].id));
@@ -2457,19 +2596,24 @@ export const appRouter = router({
         await db.insert(messageReactions).values({ messageId: input.messageId, userId: ctx.user.id, emoji: input.emoji });
         return { active: true };
       }),
-      list: publicProcedure.input(z.object({ messageId: z.number().int() })).query(async ({ input }) => {
+      list: protectedProcedure.input(z.object({ messageId: z.number().int() })).query(async ({ ctx, input }) => {
         const db = await requireDb();
+        await assertMessageAccess(db, input.messageId, ctx.user.id, ctx.user.role);
         return db.select().from(messageReactions).where(eq(messageReactions.messageId, input.messageId));
       }),
     }),
 
     threads: router({
-      replies: publicProcedure.input(z.object({ parentMessageId: z.number().int() })).query(async ({ input }) => {
+      replies: protectedProcedure.input(z.object({ parentMessageId: z.number().int() })).query(async ({ ctx, input }) => {
         const db = await requireDb();
+        await assertMessageAccess(db, input.parentMessageId, ctx.user.id, ctx.user.role);
         return db.select().from(messages).where(eq(messages.parentMessageId, input.parentMessageId)).orderBy(asc(messages.id));
       }),
       follow: protectedProcedure.input(z.object({ threadId: z.number().int() })).mutation(async ({ ctx, input }) => {
         const db = await requireDb();
+        const threadRows = await db.select().from(threads).where(eq(threads.id, input.threadId)).limit(1);
+        if (!threadRows[0]) throw new TRPCError({ code: "NOT_FOUND", message: "Thread not found." });
+        await assertMessageAccess(db, threadRows[0].messageId, ctx.user.id, ctx.user.role);
         const existing = await db.select().from(threadFollowers).where(and(eq(threadFollowers.threadId, input.threadId), eq(threadFollowers.userId, ctx.user.id))).limit(1);
         if (existing[0]) {
           await db.delete(threadFollowers).where(eq(threadFollowers.id, existing[0].id));
@@ -2483,6 +2627,10 @@ export const appRouter = router({
     saved: router({
       toggle: protectedProcedure.input(z.object({ id: z.number().int().optional(), messageId: z.number().int().optional(), resourceId: z.number().int().optional(), collectionId: z.number().int().optional(), note: z.string().optional() })).mutation(async ({ ctx, input }) => {
         const db = await requireDb();
+        // Recheck source access before saving a message reference.
+        if (input.messageId) {
+          await assertMessageAccess(db, input.messageId, ctx.user.id, ctx.user.role);
+        }
         let existing: any[] = [];
         if (input.id) {
           existing = await db.select().from(savedItems).where(and(eq(savedItems.id, input.id), eq(savedItems.userId, ctx.user.id))).limit(1);
@@ -2505,6 +2653,20 @@ export const appRouter = router({
       list: protectedProcedure.query(async ({ ctx }) => {
         const db = await requireDb();
         return db.select().from(savedItems).where(eq(savedItems.userId, ctx.user.id)).orderBy(desc(savedItems.createdAt));
+      }),
+      updateNote: protectedProcedure.input(z.object({ id: z.number().int(), note: z.string().max(2000).optional() })).mutation(async ({ ctx, input }) => {
+        const db = await requireDb();
+        const rows = await db.select().from(savedItems).where(and(eq(savedItems.id, input.id), eq(savedItems.userId, ctx.user.id))).limit(1);
+        if (!rows[0]) throw new TRPCError({ code: "NOT_FOUND", message: "Saved item not found." });
+        await db.update(savedItems).set({ note: input.note ?? null }).where(eq(savedItems.id, input.id));
+        return { ok: true };
+      }),
+      setArchived: protectedProcedure.input(z.object({ id: z.number().int(), archived: z.boolean() })).mutation(async ({ ctx, input }) => {
+        const db = await requireDb();
+        const rows = await db.select().from(savedItems).where(and(eq(savedItems.id, input.id), eq(savedItems.userId, ctx.user.id))).limit(1);
+        if (!rows[0]) throw new TRPCError({ code: "NOT_FOUND", message: "Saved item not found." });
+        await db.update(savedItems).set({ archived: input.archived }).where(eq(savedItems.id, input.id));
+        return { ok: true };
       }),
       collections: router({
         list: protectedProcedure.query(async ({ ctx }) => {
@@ -2543,6 +2705,11 @@ export const appRouter = router({
         await db.insert(moderationActions).values({ reportId: input.reportId, actorId, action: input.action, scope: input.scope, reason: input.reason });
         await db.update(moderationReports).set({ status: "resolved" }).where(eq(moderationReports.id, input.reportId));
         return { ok: true };
+      }),
+      audit: protectedProcedure.query(async ({ ctx }) => {
+        if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "Only an administrator can view audit logs." });
+        const db = await requireDb();
+        return db.select().from(moderationActions).orderBy(desc(moderationActions.createdAt)).limit(200);
       }),
     }),
 
@@ -2621,29 +2788,154 @@ export const appRouter = router({
     typing: router({
       start: protectedProcedure.input(z.object({ conversationId: z.number().int() })).mutation(async ({ ctx, input }) => {
         const db = await requireDb();
+        await assertConversationWrite(db, input.conversationId, ctx.user.id, ctx.user.role);
         await db.insert(typingIndicators).values({ conversationId: input.conversationId, userId: ctx.user.id }).onConflictDoUpdate({ target: [typingIndicators.conversationId, typingIndicators.userId], set: { updatedAt: new Date() } });
         return { ok: true };
       }),
       stop: protectedProcedure.input(z.object({ conversationId: z.number().int() })).mutation(async ({ ctx, input }) => {
         const db = await requireDb();
+        await assertConversationWrite(db, input.conversationId, ctx.user.id, ctx.user.role);
         await db.delete(typingIndicators).where(and(eq(typingIndicators.conversationId, input.conversationId), eq(typingIndicators.userId, ctx.user.id)));
         return { ok: true };
       }),
-      list: publicProcedure.input(z.object({ conversationId: z.number().int() })).query(async ({ input }) => {
+      list: protectedProcedure.input(z.object({ conversationId: z.number().int() })).query(async ({ ctx, input }) => {
         const db = await requireDb();
+        await assertConversationRead(db, input.conversationId, ctx.user.id, ctx.user.role);
         const cutoff = new Date(Date.now() - 5000);
         return db.select().from(typingIndicators).where(and(eq(typingIndicators.conversationId, input.conversationId), gte(typingIndicators.updatedAt, cutoff)));
       }),
     }),
 
-    discover: publicProcedure.query(async () => {
+    discover: publicProcedure.input(z.object({ category: z.enum(["all", "communities", "channels", "members", "discussions"]).default("all"), q: z.string().trim().max(100).optional(), limit: z.number().int().min(1).max(50).default(20), offset: z.number().int().min(0).default(0) }).optional()).query(async ({ input }) => {
       const db = await requireDb();
-      const [communitiesRes, channelsRes, membersRes] = await Promise.all([
-        db.select().from(commonsCommunities).orderBy(desc(commonsCommunities.createdAt)).limit(20),
-        db.select().from(channels).orderBy(desc(channels.createdAt)).limit(20),
-        db.select().from(commonsProfiles).orderBy(desc(commonsProfiles.updatedAt)).limit(20),
-      ]);
-      return { communities: communitiesRes, channels: channelsRes, members: membersRes };
+      const cat = input?.category ?? "all";
+      const needle = input?.q?.trim();
+      const limit = input?.limit ?? 20;
+      const offset = input?.offset ?? 0;
+      const communitiesRes = (cat === "all" || cat === "communities")
+        ? await db.select().from(commonsCommunities).orderBy(desc(commonsCommunities.createdAt)).limit(limit).offset(offset)
+        : [];
+      const channelsRes = (cat === "all" || cat === "channels")
+        ? await db.select().from(channels).where(eq(channels.visibility, "public")).orderBy(desc(channels.createdAt)).limit(limit).offset(offset)
+        : [];
+      const membersRes = (cat === "all" || cat === "members")
+        ? await db.select().from(commonsProfiles).orderBy(desc(commonsProfiles.updatedAt)).limit(limit).offset(offset)
+        : [];
+      const discussionsRes = (cat === "all" || cat === "discussions")
+        ? await db.select().from(discussions).orderBy(desc(discussions.createdAt)).limit(limit).offset(offset)
+        : [];
+      const filter = (rows: any[]) => needle ? rows.filter((r) => JSON.stringify(r).toLowerCase().includes(needle.toLowerCase())) : rows;
+      const reasonFor = (kind: string) => needle ? `Matches "${needle}"` : `Recent ${kind}`;
+      return {
+        communities: filter(communitiesRes).map((r: any) => ({ ...r, reason: reasonFor("community") })),
+        channels: filter(channelsRes).map((r: any) => ({ ...r, reason: reasonFor("channel") })),
+        members: filter(membersRes).map((r: any) => ({ ...r, reason: reasonFor("member") })),
+        discussions: filter(discussionsRes).map((r: any) => ({ ...r, reason: reasonFor("discussion") })),
+      };
+    }),
+
+    communities: router({
+      list: publicProcedure.query(async () => {
+        const db = await requireDb();
+        return db.select().from(commonsCommunities).orderBy(desc(commonsCommunities.createdAt)).limit(100);
+      }),
+      create: protectedProcedure.input(z.object({ name: z.string().trim().min(1).max(120), slug: z.string().trim().min(1).max(80), description: z.string().max(500).optional() })).mutation(async ({ ctx, input }) => {
+        const db = await requireDb();
+        const [inserted] = await db.insert(commonsCommunities).values({ name: input.name, slug: input.slug, description: input.description ?? null }).returning();
+        await db.insert(commonsCommunityMembers).values({ communityId: inserted.id, userId: ctx.user.id, role: "owner" });
+        return { id: inserted.id };
+      }),
+      members: protectedProcedure.input(z.object({ communityId: z.number().int() })).query(async ({ ctx, input }) => {
+        const db = await requireDb();
+        const allowed = await canManageCommunity(db, input.communityId, ctx.user.id, ctx.user.role);
+        if (!allowed) throw new TRPCError({ code: "FORBIDDEN", message: "You do not have permission to view members." });
+        return db.select().from(commonsCommunityMembers).where(eq(commonsCommunityMembers.communityId, input.communityId));
+      }),
+      updateMemberRole: protectedProcedure.input(z.object({ communityId: z.number().int(), userId: z.number().int(), role: z.enum(["owner", "admin", "moderator", "mentor", "contributor", "member", "guest"]) })).mutation(async ({ ctx, input }) => {
+        const db = await requireDb();
+        const allowed = await canManageCommunity(db, input.communityId, ctx.user.id, ctx.user.role);
+        if (!allowed) throw new TRPCError({ code: "FORBIDDEN", message: "You do not have permission to manage roles." });
+        await db.update(commonsCommunityMembers).set({ role: input.role }).where(and(eq(commonsCommunityMembers.communityId, input.communityId), eq(commonsCommunityMembers.userId, input.userId)));
+        return { ok: true };
+      }),
+      removeMember: protectedProcedure.input(z.object({ communityId: z.number().int(), userId: z.number().int() })).mutation(async ({ ctx, input }) => {
+        const db = await requireDb();
+        const allowed = await canManageCommunity(db, input.communityId, ctx.user.id, ctx.user.role);
+        if (!allowed) throw new TRPCError({ code: "FORBIDDEN", message: "You do not have permission to remove members." });
+        await db.delete(commonsCommunityMembers).where(and(eq(commonsCommunityMembers.communityId, input.communityId), eq(commonsCommunityMembers.userId, input.userId)));
+        return { ok: true };
+      }),
+      requestJoin: protectedProcedure.input(z.object({ communityId: z.number().int() })).mutation(async ({ ctx, input }) => {
+        const db = await requireDb();
+        const community = await db.select().from(commonsCommunities).where(eq(commonsCommunities.id, input.communityId)).limit(1);
+        if (!community[0]) throw new TRPCError({ code: "NOT_FOUND", message: "Community not found." });
+        const existing = await db.select().from(commonsCommunityMembers).where(and(eq(commonsCommunityMembers.communityId, input.communityId), eq(commonsCommunityMembers.userId, ctx.user.id))).limit(1);
+        if (existing[0]) return { ok: true, status: existing[0].status };
+        const status = community[0].visibility === "public" ? "active" : "pending";
+        await db.insert(commonsCommunityMembers).values({ communityId: input.communityId, userId: ctx.user.id, role: "member", status, requestedAt: new Date(), joinedAt: new Date() });
+        return { ok: true, status };
+      }),
+      approveMember: protectedProcedure.input(z.object({ communityId: z.number().int(), userId: z.number().int() })).mutation(async ({ ctx, input }) => {
+        const db = await requireDb();
+        const allowed = await canManageCommunity(db, input.communityId, ctx.user.id, ctx.user.role);
+        if (!allowed) throw new TRPCError({ code: "FORBIDDEN", message: "You do not have permission to approve members." });
+        await db.update(commonsCommunityMembers).set({ status: "active", approvedAt: new Date(), approvedBy: ctx.user.id }).where(and(eq(commonsCommunityMembers.communityId, input.communityId), eq(commonsCommunityMembers.userId, input.userId)));
+        return { ok: true };
+      }),
+      rejectMember: protectedProcedure.input(z.object({ communityId: z.number().int(), userId: z.number().int() })).mutation(async ({ ctx, input }) => {
+        const db = await requireDb();
+        const allowed = await canManageCommunity(db, input.communityId, ctx.user.id, ctx.user.role);
+        if (!allowed) throw new TRPCError({ code: "FORBIDDEN", message: "You do not have permission to reject members." });
+        await db.update(commonsCommunityMembers).set({ status: "rejected" }).where(and(eq(commonsCommunityMembers.communityId, input.communityId), eq(commonsCommunityMembers.userId, input.userId)));
+        return { ok: true };
+      }),
+    }),
+
+    discussions: router({
+      list: publicProcedure.input(z.object({ limit: z.number().int().min(1).max(50).default(20) }).optional()).query(async ({ input }) => {
+        const db = await requireDb();
+        const limit = input?.limit ?? 20;
+        const rows = await db.select().from(discussions).orderBy(desc(discussions.createdAt)).limit(limit);
+        // Attach poll info where present.
+        const out = [];
+        for (const d of rows) {
+          const pollRows = await db.select().from(polls).where(eq(polls.discussionId, d.id)).limit(1);
+          let poll = null;
+          if (pollRows[0]) {
+            const opts = await db.select().from(pollOptions).where(eq(pollOptions.pollId, pollRows[0].id));
+            const votes = await db.select().from(pollVotes).where(eq(pollVotes.pollId, pollRows[0].id));
+            poll = { id: pollRows[0].id, question: pollRows[0].question, options: opts.map((o) => ({ ...o, votes: votes.filter((v) => v.optionId === o.id).length })), totalVotes: votes.length };
+          }
+          out.push({ ...d, poll });
+        }
+        return out;
+      }),
+      create: protectedProcedure.input(z.object({ title: z.string().trim().min(1).max(200), body: z.string().trim().min(1).max(4000), kind: z.enum(["question", "discussion", "poll", "collaboration"]).default("discussion"), conversationId: z.number().int().optional(), pollQuestion: z.string().trim().max(500).optional(), pollOptions: z.array(z.string().trim().min(1).max(200)).max(10).optional() })).mutation(async ({ ctx, input }) => {
+        const db = await requireDb();
+        const [inserted] = await db.insert(discussions).values({ authorId: ctx.user.id, title: input.title, body: input.body, kind: input.kind, conversationId: input.conversationId ?? null }).returning();
+        if (input.kind === "poll" && input.pollQuestion && input.pollOptions && input.pollOptions.length >= 2) {
+          const [poll] = await db.insert(polls).values({ discussionId: inserted.id, question: input.pollQuestion }).returning();
+          await db.insert(pollOptions).values(input.pollOptions.map((label) => ({ pollId: poll.id, label })));
+        }
+        return { id: inserted.id };
+      }),
+      vote: protectedProcedure.input(z.object({ pollId: z.number().int(), optionId: z.number().int() })).mutation(async ({ ctx, input }) => {
+        const db = await requireDb();
+        const opt = await db.select().from(pollOptions).where(eq(pollOptions.id, input.optionId)).limit(1);
+        if (!opt[0] || opt[0].pollId !== input.pollId) throw new TRPCError({ code: "BAD_REQUEST", message: "Invalid option." });
+        // Replace existing vote for this user on this poll.
+        await db.delete(pollVotes).where(and(eq(pollVotes.pollId, input.pollId), eq(pollVotes.userId, ctx.user.id)));
+        await db.insert(pollVotes).values({ pollId: input.pollId, optionId: input.optionId, userId: ctx.user.id });
+        return { ok: true };
+      }),
+      acceptAnswer: protectedProcedure.input(z.object({ discussionId: z.number().int(), messageId: z.number().int() })).mutation(async ({ ctx, input }) => {
+        const db = await requireDb();
+        const d = await db.select().from(discussions).where(eq(discussions.id, input.discussionId)).limit(1);
+        if (!d[0]) throw new TRPCError({ code: "NOT_FOUND" });
+        if (d[0].authorId !== ctx.user.id && ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN" });
+        await db.update(discussions).set({ acceptedAnswerId: input.messageId }).where(eq(discussions.id, input.discussionId));
+        return { ok: true };
+      }),
     }),
   }),
 

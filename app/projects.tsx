@@ -50,7 +50,7 @@ export default function ProjectsScreen() {
           <ErrorView message={query.error.message} onRetry={() => query.refetch()} />
         ) : (
           <View style={{ gap: 12 }}>
-            {(query.data ?? []).map(({ project, owner }) => (
+            {(query.data ?? []).map(({ project, owner, community }: any) => (
               <Pressable key={project.id} onPress={() => router.push(`/project/${project.slug}`)}>
                 <Card style={{ padding: 16 }}>
                   <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
@@ -60,11 +60,13 @@ export default function ProjectsScreen() {
                     </View>
                     <Chip label={PROJECT_STATUS[project.status] ?? project.status} tone={project.status === "completed" ? "success" : project.status === "recruiting" ? "lime" : "default"} />
                   </View>
+
                   <Txt variant="heading" style={{ marginTop: 10 }}>{project.title}</Txt>
+                  {community?.slug ? <Txt variant="monoSm" color={C.cobalt} style={{ marginTop: 4 }}>{community.icon} {community.name}</Txt> : null}
                   <Txt variant="caption" color={C.muted} numberOfLines={2} style={{ marginTop: 5, lineHeight: 18 }}>{project.summary}</Txt>
                   {project.techStack ? (
                     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 10 }}>
-                      {project.techStack.split(",").slice(0, 4).map((tech) => (
+                      {project.techStack.split(",").slice(0, 4).map((tech: string) => (
                         <View key={tech} style={styles.tech}>
                           <Txt variant="monoSm" color={C.ink}>{tech.trim()}</Txt>
                         </View>

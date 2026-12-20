@@ -67,6 +67,16 @@ export function resolveWebFile(root: string, parts: string[]): string | null {
   return isInsideRoot(indexFile) && isFile(indexFile) ? indexFile : null;
 }
 
+/** JSON body limits. A normal call is small; an upload carries a base64 file. */
+const DEFAULT_JSON_LIMIT = "1mb";
+const UPLOAD_JSON_LIMIT = "45mb";
+const WEBHOOK_JSON_LIMIT = "5mb";
+
+/** The only route that sends a file as base64 inside a JSON body. */
+export function isUploadBodyRoute(path: string): boolean {
+  return path === "/api/trpc/attachments.upload";
+}
+
 async function startServer() {
   const app = express();
   const server = http.createServer(app);
@@ -82,8 +92,27 @@ async function startServer() {
   app.use(clearLegacySessionCookie());
 
   // Keep the raw body so the GitHub webhook can verify its HMAC signature.
-  app.use(express.json({ limit: "50mb", verify: (req, _res, buf) => { (req as unknown as { rawBody?: Buffer }).rawBody = buf; } }));
-  app.use(express.urlencoded({ limit: "50mb", extended: true }));
+  // Most routes get a small JSON limit. Only the attachment upload route takes
+  // a base64 file in its body, and the GitHub webhook can carry a large
+  // payload, so those two get their own larger limit.
+  const captureRawBody = (req: express.Request, _res: express.Response, buf: Buffer) => {
+    (req as unknown as { rawBody?: Buffer }).rawBody = buf;
+  };
+  const jsonDefault = express.json({ limit: DEFAULT_JSON_LIMIT, verify: captureRawBody });
+  const jsonUpload = express.json({ limit: UPLOAD_JSON_LIMIT, verify: captureRawBody });
+  const jsonWebhook = express.json({ limit: WEBHOOK_JSON_LIMIT, verify: captureRawBody });
+  app.use((req, res, next) => {
+    const parser = isUploadBodyRoute(req.path) ? jsonUpload : req.path.startsWith("/api/github/") ? jsonWebhook : jsonDefault;
+    parser(req, res, next);
+  });
+  app.use(express.urlencoded({ limit: DEFAULT_JSON_LIMIT, extended: true }));
+  // A body over the route limit must get a clear 413, not a stack trace.
+  app.use((error: unknown, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+    const type = (error as { type?: string } | null)?.type;
+    if (type === "entity.too.large") return res.status(413).json({ error: "Request body too large." });
+    if (error) return res.status(400).json({ error: "Invalid request body." });
+    next();
+  });
 
   registerStorageProxy(app);
   registerFirebaseAuthRoutes(app);

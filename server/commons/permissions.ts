@@ -25,6 +25,23 @@ export function isPlatformAdmin(user: { role: string } | null | undefined): bool
   return user?.role === "admin";
 }
 
+/**
+ * P3-02: a private profile is hidden from the Commons member directory.
+ *
+ * `isPrivate` comes from the legacy `profiles` row with the same `userId`.
+ * A user always sees their own row, so profile management keeps working. A
+ * user with no legacy profile row has no privacy setting, so the schema
+ * default (public) applies. There is no administrator exception, because none
+ * exists for profile privacy anywhere else in the app.
+ */
+export function isCommonsProfileVisible(
+  row: { userId: number; isPrivate: boolean | null | undefined },
+  viewerId: number | null,
+): boolean {
+  if (row.isPrivate !== true) return true;
+  return viewerId !== null && row.userId === viewerId;
+}
+
 export async function getCommunityMembership(db: Db, communityId: number, userId: number) {
   const rows = await db
     .select()

@@ -74,6 +74,7 @@ import {
   getConversation,
   validateDirectTarget,
   hasDeclinedParticipant,
+  isCommonsProfileVisible,
   canManageCommunity,
   canModerateCommunity,
   activeCommunityIds,
@@ -211,6 +212,47 @@ function publicCommonsProfile(row: typeof commonsProfiles.$inferSelect, viewerId
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
+}
+
+/** One row per Commons profile, with the legacy privacy flag joined in. */
+function commonsDirectorySelect(db: Db) {
+  return db
+    .select({ profile: commonsProfiles, isPrivate: profiles.isPrivate })
+    .from(commonsProfiles)
+    .leftJoin(profiles, eq(profiles.userId, commonsProfiles.userId));
+}
+
+/**
+ * P3-02 rule as a query condition. It mirrors isCommonsProfileVisible so the
+ * database drops hidden rows before LIMIT/OFFSET. A hidden row must not use a
+ * slot in the page, or a page can hold fewer rows than `limit`. A missing
+ * legacy profile row (null flag) stays public.
+ */
+function commonsDirectoryVisible(viewerId: number | null) {
+  const visible = [isNull(profiles.isPrivate), eq(profiles.isPrivate, false)];
+  if (viewerId !== null) visible.push(eq(commonsProfiles.userId, viewerId));
+  return or(...visible)!;
+}
+
+/**
+ * Commons member directory for one viewer. Hidden rows are removed in SQL
+ * before the page window, and the same rule is checked again on the returned
+ * rows, so no bio, skills, preview or count leaks. The join keeps this to one
+ * query, and the window is the endpoint's own page.
+ */
+async function listCommonsDirectory(
+  db: Db,
+  viewerId: number | null,
+  window: { limit: number; offset?: number },
+) {
+  const rows = await commonsDirectorySelect(db)
+    .where(commonsDirectoryVisible(viewerId))
+    .orderBy(desc(commonsProfiles.updatedAt))
+    .limit(window.limit)
+    .offset(window.offset ?? 0);
+  return rows
+    .filter((row) => isCommonsProfileVisible({ userId: row.profile.userId, isPrivate: row.isPrivate }, viewerId))
+    .map((row) => publicCommonsProfile(row.profile, viewerId));
 }
 
 async function getProfileFor(db: Db, userId: number) {
@@ -473,7 +515,9 @@ export const appRouter = router({
       const profile = rows[0];
       if (!profile) return null;
       const engagement = await engagementFor(db, profile.userId, profile.dailyGoal);
-      // A private profile shows its work only to itself and accepted followers.
+      // A private profile shows its work, bio and interests only to itself
+      // and accepted followers. All follow the same rule so the page stays
+      // consistent.
       let canSeeWork = !profile.isPrivate || ctx.user?.id === profile.userId;
       if (profile.isPrivate && ctx.user && !canSeeWork) {
         const accepted = await db
@@ -489,8 +533,9 @@ export const appRouter = router({
             db.select().from(projects).where(eq(projects.userId, profile.userId)).orderBy(desc(projects.createdAt)).limit(4),
           ])
         : [[], []];
+      const dto = profileDto(profile);
       return {
-        profile: profileDto(profile),
+        profile: canSeeWork ? dto : { ...dto, bio: null, interests: null },
         engagement: {
           xp: engagement.xp,
           level: engagement.level,
@@ -1046,6 +1091,8 @@ export const appRouter = router({
       const postMap = map(postRows);
       const answerMap = map(answerRows);
       return profileRows
+        // A private profile is not ranked on the public practice board.
+        .filter((profile) => profile.isPrivate !== true)
         .map((profile) => {
           const xp =
             (lessonMap.get(profile.userId) ?? 0) * XP_RULES.lesson +
@@ -1563,6 +1610,8 @@ export const appRouter = router({
       const postMap = map(postRows);
       const commentMap = map(commentRows);
       return profileRows
+        // A private profile is not ranked on the public community board.
+        .filter((profile) => profile.isPrivate !== true)
         .map((profile) => ({
           userId: profile.userId,
           displayName: profile.displayName,
@@ -1605,15 +1654,17 @@ export const appRouter = router({
           : Promise.resolve([]),
       ]);
       const followState = !ctx.user ? "guest" : isSelf ? "self" : (relationship[0]?.status ?? "none");
-      // A private profile shows its work only to itself and accepted followers.
+      // A private profile shows its work, bio and interests only to itself
+      // and accepted followers.
       const canSeeWork = !profile.isPrivate || isSelf || followState === "accepted";
       const [recentPosts, recentProjects, engagement] = await Promise.all([
         canSeeWork ? db.select({ id: posts.id, title: posts.title, kind: posts.kind, createdAt: posts.createdAt }).from(posts).where(eq(posts.userId, profile.userId)).orderBy(desc(posts.createdAt)).limit(5) : Promise.resolve([]),
         canSeeWork ? db.select({ id: projects.id, title: projects.title, slug: projects.slug, summary: projects.summary, status: projects.status }).from(projects).where(eq(projects.userId, profile.userId)).orderBy(desc(projects.createdAt)).limit(4) : Promise.resolve([]),
         engagementFor(db, profile.userId, profile.dailyGoal),
       ]);
+      const dto = profileDto(profile);
       return {
-        profile: profileDto(profile),
+        profile: canSeeWork ? dto : { ...dto, bio: null, interests: null },
         recentPosts,
         recentProjects,
         engagement,
@@ -2796,14 +2847,17 @@ export const appRouter = router({
     profiles: router({
       list: publicProcedure.query(async ({ ctx }) => {
         const db = await requireDb();
-        const rows = await db.select().from(commonsProfiles).orderBy(desc(commonsProfiles.updatedAt)).limit(100);
-        return rows.map((row) => publicCommonsProfile(row, ctx.user?.id ?? null));
+        return listCommonsDirectory(db, ctx.user?.id ?? null, { limit: 100 });
       }),
       get: publicProcedure.input(z.object({ userId: z.number().int() })).query(async ({ ctx, input }) => {
         const db = await requireDb();
-        const rows = await db.select().from(commonsProfiles).where(eq(commonsProfiles.userId, input.userId)).limit(1);
-        if (!rows[0]) return null;
-        return publicCommonsProfile(rows[0], ctx.user?.id ?? null);
+        const viewerId = ctx.user?.id ?? null;
+        const rows = await commonsDirectorySelect(db).where(eq(commonsProfiles.userId, input.userId)).limit(1);
+        const row = rows[0];
+        if (!row) return null;
+        // A private profile answers like a missing row for everyone else.
+        if (!isCommonsProfileVisible({ userId: row.profile.userId, isPrivate: row.isPrivate }, viewerId)) return null;
+        return publicCommonsProfile(row.profile, viewerId);
       }),
       upsert: protectedProcedure.input(z.object({ username: z.string().trim().min(1).max(40), bio: z.string().max(1000).optional(), skills: z.string().max(500).optional(), presence: z.enum(["online", "away", "busy", "dnd", "invisible"]).optional() })).mutation(async ({ ctx, input }) => {
         const db = await requireDb();
@@ -2883,7 +2937,7 @@ export const appRouter = router({
         ? await db.select().from(channels).where(eq(channels.visibility, "public")).orderBy(desc(channels.createdAt)).limit(limit).offset(offset)
         : [];
       const membersRes = (cat === "all" || cat === "members")
-        ? (await db.select().from(commonsProfiles).orderBy(desc(commonsProfiles.updatedAt)).limit(limit).offset(offset)).map((row) => publicCommonsProfile(row, ctx.user?.id ?? null))
+        ? await listCommonsDirectory(db, ctx.user?.id ?? null, { limit, offset })
         : [];
       const discussionsRes = (cat === "all" || cat === "discussions")
         ? await db.select().from(discussions).orderBy(desc(discussions.createdAt)).limit(limit).offset(offset)

@@ -68,6 +68,8 @@ import {
 import { computeEngagement, XP_RULES } from "../shared/levels";
 import { getDb } from "./db";
 import {
+  addChannelMembership,
+  removeChannelMembership,
   assertConversationRead,
   assertConversationWrite,
   assertMessageAccess,
@@ -78,9 +80,13 @@ import {
   canManageCommunity,
   canModerateCommunity,
   activeCommunityIds,
+  getChannel,
+  getCommunityMembership,
+  isChannelMember,
 } from "./commons/permissions";
 import { judgeCode, SUPPORTED_LANGUAGES } from "./judge";
 import { getSearchMeta, runSearch } from "./search/engine";
+import { recordAttempt } from "./_core/rateLimit";
 import { storageGetSignedUrl } from "./storage";
 import {
   currentSessionCookie,
@@ -130,8 +136,8 @@ import {
 type Db = NonNullable<Awaited<ReturnType<typeof getDb>>>;
 
 /** Shared AI limits: per-minute rate limit plus a daily token budget. */
-function enforceAiLimits(userId: number) {
-  const rl = checkRateLimit(userId);
+async function enforceAiLimits(userId: number) {
+  const rl = await checkRateLimit(userId);
   if (!rl.ok) {
     throw new TRPCError({
       code: "TOO_MANY_REQUESTS",
@@ -965,7 +971,7 @@ export const appRouter = router({
       )
       .mutation(async ({ ctx, input }) => {
         const db = await requireDb();
-        enforceAiLimits(ctx.user.id);
+        await enforceAiLimits(ctx.user.id);
         if (!SUPPORTED_LANGUAGES.includes(input.language)) {
           throw new TRPCError({ code: "BAD_REQUEST", message: "That language is not supported." });
         }
@@ -2411,6 +2417,32 @@ export const appRouter = router({
         await db.insert(conversationMembers).values({ conversationId: conv.id, userId: ctx.user.id, requestStatus: "accepted" });
         return { id: inserted.id };
       }),
+      /** Join a channel: writes both membership rows so mute, archive and unread counts work. */
+      join: protectedProcedure.input(z.object({ channelId: z.number().int() })).mutation(async ({ ctx, input }) => {
+        const db = await requireDb();
+        const channel = await getChannel(db, input.channelId);
+        if (!channel) throw new TRPCError({ code: "NOT_FOUND", message: "Channel not found." });
+        // A private channel is open to its community staff and to active members of its community only.
+        if (channel.visibility === "private") {
+          const allowed =
+            (channel.communityId ? await canManageCommunity(db, channel.communityId, ctx.user.id, ctx.user.role) : false) ||
+            (await isChannelMember(db, channel.id, ctx.user.id)) ||
+            (channel.communityId
+              ? (await getCommunityMembership(db, channel.communityId, ctx.user.id))?.status === "active"
+              : false);
+          if (!allowed) throw new TRPCError({ code: "FORBIDDEN", message: "You do not have access to this channel." });
+        }
+        await addChannelMembership(db, channel.id, ctx.user.id);
+        return { ok: true, channelId: channel.id };
+      }),
+      /** Leave a channel: removes both membership rows. */
+      leave: protectedProcedure.input(z.object({ channelId: z.number().int() })).mutation(async ({ ctx, input }) => {
+        const db = await requireDb();
+        const channel = await getChannel(db, input.channelId);
+        if (!channel) throw new TRPCError({ code: "NOT_FOUND", message: "Channel not found." });
+        await removeChannelMembership(db, channel.id, ctx.user.id);
+        return { ok: true, channelId: channel.id };
+      }),
     }),
 
     conversations: router({
@@ -2588,6 +2620,14 @@ export const appRouter = router({
         const db = await requireDb();
         const isBot = !!ctx.bot;
         if (!isBot && ctx.user) {
+          // A shared counter stops message spam and holds across instances (P3-03).
+          const sending = await recordAttempt(`messages:${ctx.user.id}`, 30, 60_000);
+          if (!sending.ok) {
+            throw new TRPCError({
+              code: "TOO_MANY_REQUESTS",
+              message: `You are sending messages too fast. Try again in ${Math.ceil(sending.retryAfterMs / 1000)}s.`,
+            });
+          }
           await assertConversationWrite(db, input.conversationId, ctx.user.id, ctx.user.role);
         }
         const actorId = ctx.bot ? ctx.bot.userId : ctx.user!.id;
@@ -3147,7 +3187,7 @@ export const appRouter = router({
     chat: protectedProcedure
       .input(z.object({ messages: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().min(1).max(4000) })).min(1).max(20) }))
       .mutation(async ({ ctx, input }) => {
-        enforceAiLimits(ctx.user.id);
+        await enforceAiLimits(ctx.user.id);
         const cleaned = input.messages.map((m) => ({ ...m, content: sanitizeInput(m.content) }));
         if (cleaned.some((m) => containsInjection(m.content))) {
           throw new TRPCError({ code: "BAD_REQUEST", message: "Request blocked by safety filter." });
@@ -3191,7 +3231,7 @@ export const appRouter = router({
         }),
       )
       .mutation(async ({ ctx, input }) => {
-        enforceAiLimits(ctx.user.id);
+        await enforceAiLimits(ctx.user.id);
         try {
           const outcome = await generateCodeHelp({
             mode: input.mode ?? "explain",

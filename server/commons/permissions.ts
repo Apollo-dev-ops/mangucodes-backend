@@ -1,4 +1,4 @@
-import { and, eq, inArray, ne } from "drizzle-orm";
+import { and, eq, inArray, ne, or } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 
 import { getDb } from "../db";
@@ -89,6 +89,41 @@ export async function isChannelMember(db: Db, channelId: number, userId: number)
 export async function getChannel(db: Db, channelId: number) {
   const rows = await db.select().from(channels).where(eq(channels.id, channelId)).limit(1);
   return rows[0] ?? null;
+}
+
+/**
+ * Keep the two membership models in step. A channel member must also have a
+ * conversation row, or mute, archive and unread counts do nothing for them.
+ * Both inserts are skipped when the row already exists, so this is safe on
+ * create, on join and on backfill.
+ */
+export async function addChannelMembership(db: Db, channelId: number, userId: number): Promise<void> {
+  if (!(await isChannelMember(db, channelId, userId))) {
+    await db.insert(channelMembers).values({ channelId, userId });
+  }
+  const convRows = await db
+    .select({ id: conversations.id })
+    .from(conversations)
+    .where(and(eq(conversations.channelId, channelId), eq(conversations.kind, "channel")))
+    .limit(1);
+  const conversation = convRows[0];
+  if (conversation && !(await isConversationMember(db, conversation.id, userId))) {
+    await db.insert(conversationMembers).values({ conversationId: conversation.id, userId, requestStatus: "accepted" });
+  }
+}
+
+/** Remove both membership rows for a channel. */
+export async function removeChannelMembership(db: Db, channelId: number, userId: number): Promise<void> {
+  await db.delete(channelMembers).where(and(eq(channelMembers.channelId, channelId), eq(channelMembers.userId, userId)));
+  const convRows = await db
+    .select({ id: conversations.id })
+    .from(conversations)
+    .where(and(eq(conversations.channelId, channelId), eq(conversations.kind, "channel")));
+  for (const conversation of convRows) {
+    await db
+      .delete(conversationMembers)
+      .where(and(eq(conversationMembers.conversationId, conversation.id), eq(conversationMembers.userId, userId)));
+  }
 }
 
 export async function isConversationMember(db: Db, conversationId: number, userId: number): Promise<boolean> {
@@ -221,10 +256,13 @@ export async function validateDirectTarget(db: Db, actorId: number, targetId: nu
   if (actorId === targetId) throw new TRPCError({ code: "BAD_REQUEST", message: "Cannot message yourself." });
   const rows = await db.select().from(users).where(eq(users.id, targetId)).limit(1);
   if (!rows[0]) throw new TRPCError({ code: "NOT_FOUND", message: "User not found." });
-  // Block check
+  // Block check in both directions: a user who blocked the actor also cannot
+  // be messaged, and a blocker cannot start a conversation either.
   const blocks = await db.select().from(userBlocks).where(
-    // imported lazily to avoid circular? userBlocks already in schema; import below
-    and(eq(userBlocks.blockerId, targetId), eq(userBlocks.blockedId, actorId)),
+    or(
+      and(eq(userBlocks.blockerId, targetId), eq(userBlocks.blockedId, actorId)),
+      and(eq(userBlocks.blockerId, actorId), eq(userBlocks.blockedId, targetId)),
+    ),
   ).limit(1);
   if (blocks[0]) throw new TRPCError({ code: "FORBIDDEN", message: "You cannot message this user." });
 }

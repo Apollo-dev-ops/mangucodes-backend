@@ -528,6 +528,17 @@ export const commonsProfiles = pgTable("commons_profiles", {
   updatedAt: timestamp("updatedAt").defaultNow().notNull(),
 });
 
+/** Shared rate limit counters: one row per key and window (P3-03). */
+export const rateLimitCounters = pgTable(
+  "rate_limit_counters",
+  {
+    key: varchar("key", { length: 200 }).notNull(),
+    windowStart: timestamp("windowStart").notNull(),
+    count: integer("count").default(0).notNull(),
+  },
+  (table) => [uniqueIndex("rate_limit_counters_window_unique").on(table.key, table.windowStart)],
+);
+
 export const commonsCommunities = pgTable("commons_communities", {
   id: serial("id").primaryKey(),
   slug: varchar("slug", { length: 80 }).notNull().unique(),

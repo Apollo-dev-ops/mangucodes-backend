@@ -53,7 +53,7 @@ export async function handleCoachAssistStream(req: Request, res: Response): Prom
   }
   const input = parsed.data;
 
-  const rate = checkRateLimit(user.id);
+  const rate = await checkRateLimit(user.id);
   if (!rate.ok) {
     sendError(res, 429, `Rate limit exceeded. Try again in ${Math.ceil((rate.retryAfterMs ?? 0) / 1000)}s.`);
     return;

@@ -2,12 +2,12 @@ import { createHash, randomBytes } from "node:crypto";
 import type { Express, Request, Response } from "express";
 import { and, eq, gt, isNull } from "drizzle-orm";
 import { getDb, getUserByOpenId } from "../db";
+import { recordAttempt } from "./rateLimit";
 import { authSessions, profiles, users } from "../../drizzle/schema";
 import { currentSessionCookie, getSessionCookieName, getSessionCookieOptions } from "./cookies";
 import { isValidUsername, normalizeUsername, passwordPolicyMessage } from "../../shared/password-policy";
 
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-const limits = new Map<string, { count: number; resetAt: number }>();
 
 type FirebaseError = Error & { firebaseCode?: string };
 type FirebaseResponse = { idToken: string; localId: string; email?: string; displayName?: string; emailVerified?: boolean; providerId?: string };
@@ -16,18 +16,11 @@ function genericError(res: Response, status: number, code: string, message: stri
   res.status(status).json({ code, message });
 }
 
-function limited(req: Request, key: string, max: number, windowMs: number): boolean {
-  const now = Date.now();
+/** Shared counter, so the limit holds across instances and restarts (P3-03). */
+async function limited(req: Request, key: string, max: number, windowMs: number): Promise<boolean> {
   const ip = req.ip || req.socket.remoteAddress || "unknown";
-  for (const [storedKey, entry] of limits) if (entry.resetAt <= now) limits.delete(storedKey);
-  const composite = `${key}:${ip}`;
-  const entry = limits.get(composite);
-  if (!entry || entry.resetAt <= now) {
-    limits.set(composite, { count: 1, resetAt: now + windowMs });
-    return false;
-  }
-  entry.count += 1;
-  return entry.count > max;
+  const result = await recordAttempt(`${key}:${ip}`, max, windowMs);
+  return !result.ok;
 }
 
 function accountKey(value: string) {
@@ -100,7 +93,7 @@ async function issueSession(req: Request, res: Response, userId: number) {
 
 export function registerFirebaseAuthRoutes(app: Express) {
   app.post("/api/auth/register", async (req, res) => {
-    if (limited(req, "register", 6, 15 * 60_000)) return genericError(res, 429, "RATE_LIMITED", "Too many attempts. Try again later.");
+    if (await limited(req, "register", 6, 15 * 60_000)) return genericError(res, 429, "RATE_LIMITED", "Too many attempts. Try again later.");
     const username = typeof req.body?.username === "string" ? normalizeUsername(req.body.username) : "";
     const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
     const password = typeof req.body?.password === "string" ? req.body.password : "";
@@ -109,7 +102,7 @@ export function registerFirebaseAuthRoutes(app: Express) {
     }
     const passwordError = passwordPolicyMessage(password);
     if (passwordError) return genericError(res, 400, "PASSWORD_TOO_WEAK", passwordError);
-    if (limited(req, `register-account-${accountKey(email)}`, 4, 60 * 60_000)) return genericError(res, 429, "RATE_LIMITED", "Too many attempts. Try again later.");
+    if (await limited(req, `register-account-${accountKey(email)}`, 4, 60 * 60_000)) return genericError(res, 429, "RATE_LIMITED", "Too many attempts. Try again later.");
     let firebase: FirebaseResponse | undefined;
     try {
       const db = await getDb();
@@ -149,14 +142,14 @@ export function registerFirebaseAuthRoutes(app: Express) {
     const identifier = typeof req.body?.identifier === "string" ? req.body.identifier.trim() : "";
     const password = typeof req.body?.password === "string" ? req.body.password : "";
     if (!identifier || identifier.length > 320 || !password || password.length > 256) return genericError(res, 400, "INVALID_INPUT", "Enter your username or email and password.");
-    if (limited(req, `login-account-${accountKey(identifier)}`, 10, 15 * 60_000) || limited(req, "login-ip", 30, 15 * 60_000)) return genericError(res, 429, "RATE_LIMITED", "Too many attempts. Try again later.");
+    if (await limited(req, `login-account-${accountKey(identifier)}`, 10, 15 * 60_000) || await limited(req, "login-ip", 30, 15 * 60_000)) return genericError(res, 429, "RATE_LIMITED", "Too many attempts. Try again later.");
     try {
       const email = await resolveEmail(identifier);
       if (!email) return genericError(res, 401, "INVALID_CREDENTIALS", "Username/email or password is incorrect.");
       const result = await firebasePost<FirebaseResponse>("accounts:signInWithPassword", { email, password, returnSecureToken: true });
       const account = await firebasePost<{ users: Array<{ localId: string; email?: string; emailVerified?: boolean; displayName?: string }> }>("accounts:lookup", { idToken: result.idToken });
       if (!account.users?.[0]?.emailVerified) {
-        if (!limited(req, `verify-account-${accountKey(identifier)}`, 3, 60 * 60_000)) {
+        if (!await limited(req, `verify-account-${accountKey(identifier)}`, 3, 60 * 60_000)) {
           try { await firebasePost("accounts:sendOobCode", { requestType: "VERIFY_EMAIL", idToken: result.idToken }); } catch { /* user may retry */ }
         }
         return genericError(res, 403, "EMAIL_NOT_VERIFIED", "Verify your email before signing in. We sent a verification link if available.");
@@ -178,7 +171,7 @@ export function registerFirebaseAuthRoutes(app: Express) {
   });
 
   app.post("/api/auth/google", async (req, res) => {
-    if (limited(req, "google-login-ip", 30, 15 * 60_000)) return genericError(res, 429, "RATE_LIMITED", "Too many attempts. Try again later.");
+    if (await limited(req, "google-login-ip", 30, 15 * 60_000)) return genericError(res, 429, "RATE_LIMITED", "Too many attempts. Try again later.");
     const googleIdToken = typeof req.body?.idToken === "string" ? req.body.idToken : "";
     if (googleIdToken.length < 100 || googleIdToken.length > 12_000) return genericError(res, 400, "INVALID_INPUT", "Google sign-in could not be completed. Try again.");
     try {
@@ -211,7 +204,7 @@ export function registerFirebaseAuthRoutes(app: Express) {
   app.post("/api/auth/forgot-password", async (req, res) => {
     const identifier = typeof req.body?.identifier === "string" ? req.body.identifier.trim().slice(0, 320) : "";
     if (!identifier) return genericError(res, 400, "INVALID_INPUT", "Enter your username or email.");
-    if (limited(req, `reset-account-${accountKey(identifier)}`, 3, 60 * 60_000) || limited(req, "reset-ip", 15, 60 * 60_000)) return genericError(res, 429, "RATE_LIMITED", "Too many attempts. Try again later.");
+    if (await limited(req, `reset-account-${accountKey(identifier)}`, 3, 60 * 60_000) || await limited(req, "reset-ip", 15, 60 * 60_000)) return genericError(res, 429, "RATE_LIMITED", "Too many attempts. Try again later.");
     try {
       const email = await resolveEmail(identifier);
       if (email) await firebasePost("accounts:sendOobCode", { requestType: "PASSWORD_RESET", email });

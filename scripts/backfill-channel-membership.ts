@@ -52,9 +52,11 @@ async function main() {
       if (existing.length) continue;
       missing += 1;
       if (apply) {
+        // H2: a join that lands after the read above must not stop the script.
         await db
           .insert(conversationMembers)
-          .values({ conversationId: conversation.id, userId: member.userId, requestStatus: "accepted" });
+          .values({ conversationId: conversation.id, userId: member.userId, requestStatus: "accepted" })
+          .onConflictDoNothing();
       }
     }
   }

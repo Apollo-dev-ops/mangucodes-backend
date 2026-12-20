@@ -87,6 +87,7 @@ import {
 import { judgeCode, SUPPORTED_LANGUAGES } from "./judge";
 import { getSearchMeta, runSearch } from "./search/engine";
 import { recordAttempt } from "./_core/rateLimit";
+import { setRetryAfterHeader } from "./_core/retryAfter";
 import { storageGetSignedUrl } from "./storage";
 import {
   currentSessionCookie,
@@ -135,14 +136,21 @@ import {
 
 type Db = NonNullable<Awaited<ReturnType<typeof getDb>>>;
 
+/**
+ * M1: a 429 always carries `Retry-After`, in the same shape as the auth routes.
+ * `res` is absent in caller tests, so the header is set only when it exists.
+ */
+function tooManyRequests(res: unknown, retryAfterMs: number, message: string): TRPCError {
+  setRetryAfterHeader(res as { setHeader?: (name: string, value: string) => unknown }, retryAfterMs);
+  return new TRPCError({ code: "TOO_MANY_REQUESTS", message });
+}
+
 /** Shared AI limits: per-minute rate limit plus a daily token budget. */
-async function enforceAiLimits(userId: number) {
+async function enforceAiLimits(userId: number, res?: unknown) {
   const rl = await checkRateLimit(userId);
   if (!rl.ok) {
-    throw new TRPCError({
-      code: "TOO_MANY_REQUESTS",
-      message: `Rate limit exceeded. Try again in ${Math.ceil((rl.retryAfterMs ?? 0) / 1000)}s.`,
-    });
+    const seconds = Math.ceil((rl.retryAfterMs ?? 0) / 1000);
+    throw tooManyRequests(res, rl.retryAfterMs ?? 0, `Rate limit exceeded. Try again in ${seconds}s.`);
   }
   const budget = checkTokenBudget(userId);
   if (!budget.ok) {
@@ -971,7 +979,7 @@ export const appRouter = router({
       )
       .mutation(async ({ ctx, input }) => {
         const db = await requireDb();
-        await enforceAiLimits(ctx.user.id);
+        await enforceAiLimits(ctx.user.id, ctx.res);
         if (!SUPPORTED_LANGUAGES.includes(input.language)) {
           throw new TRPCError({ code: "BAD_REQUEST", message: "That language is not supported." });
         }
@@ -2413,8 +2421,9 @@ export const appRouter = router({
         const [inserted] = await db.insert(channels).values({ name: input.name, slug: input.slug, communityId: input.communityId ?? null, type: input.type, visibility: input.visibility, description: input.description ?? null }).returning();
         const [conv] = await db.insert(conversations).values({ kind: "channel", channelId: inserted.id, title: input.name }).returning();
         // Keep channel and conversation membership in step from the start.
-        await db.insert(channelMembers).values({ channelId: inserted.id, userId: ctx.user.id });
-        await db.insert(conversationMembers).values({ conversationId: conv.id, userId: ctx.user.id, requestStatus: "accepted" });
+        // H2: conflict-safe, so a retry or a race cannot raise the unique index.
+        await db.insert(channelMembers).values({ channelId: inserted.id, userId: ctx.user.id }).onConflictDoNothing();
+        await db.insert(conversationMembers).values({ conversationId: conv.id, userId: ctx.user.id, requestStatus: "accepted" }).onConflictDoNothing();
         return { id: inserted.id };
       }),
       /** Join a channel: writes both membership rows so mute, archive and unread counts work. */
@@ -2623,10 +2632,11 @@ export const appRouter = router({
           // A shared counter stops message spam and holds across instances (P3-03).
           const sending = await recordAttempt(`messages:${ctx.user.id}`, 30, 60_000);
           if (!sending.ok) {
-            throw new TRPCError({
-              code: "TOO_MANY_REQUESTS",
-              message: `You are sending messages too fast. Try again in ${Math.ceil(sending.retryAfterMs / 1000)}s.`,
-            });
+            throw tooManyRequests(
+              ctx.res,
+              sending.retryAfterMs,
+              `You are sending messages too fast. Try again in ${Math.ceil(sending.retryAfterMs / 1000)}s.`,
+            );
           }
           await assertConversationWrite(db, input.conversationId, ctx.user.id, ctx.user.role);
         }
@@ -3187,7 +3197,7 @@ export const appRouter = router({
     chat: protectedProcedure
       .input(z.object({ messages: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().min(1).max(4000) })).min(1).max(20) }))
       .mutation(async ({ ctx, input }) => {
-        await enforceAiLimits(ctx.user.id);
+        await enforceAiLimits(ctx.user.id, ctx.res);
         const cleaned = input.messages.map((m) => ({ ...m, content: sanitizeInput(m.content) }));
         if (cleaned.some((m) => containsInjection(m.content))) {
           throw new TRPCError({ code: "BAD_REQUEST", message: "Request blocked by safety filter." });
@@ -3231,7 +3241,7 @@ export const appRouter = router({
         }),
       )
       .mutation(async ({ ctx, input }) => {
-        await enforceAiLimits(ctx.user.id);
+        await enforceAiLimits(ctx.user.id, ctx.res);
         try {
           const outcome = await generateCodeHelp({
             mode: input.mode ?? "explain",

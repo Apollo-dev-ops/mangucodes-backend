@@ -94,36 +94,42 @@ export async function getChannel(db: Db, channelId: number) {
 /**
  * Keep the two membership models in step. A channel member must also have a
  * conversation row, or mute, archive and unread counts do nothing for them.
- * Both inserts are skipped when the row already exists, so this is safe on
- * create, on join and on backfill.
+ *
+ * H2: both inserts use `on conflict do nothing`, so a repeated join, a double
+ * tap or two instances joining at the same time stay a success instead of
+ * surfacing the unique index (`23505`) introduced by migration `0005`. Both
+ * rows are written in one transaction: a failure leaves neither row behind.
  */
 export async function addChannelMembership(db: Db, channelId: number, userId: number): Promise<void> {
-  if (!(await isChannelMember(db, channelId, userId))) {
-    await db.insert(channelMembers).values({ channelId, userId });
-  }
-  const convRows = await db
-    .select({ id: conversations.id })
-    .from(conversations)
-    .where(and(eq(conversations.channelId, channelId), eq(conversations.kind, "channel")))
-    .limit(1);
-  const conversation = convRows[0];
-  if (conversation && !(await isConversationMember(db, conversation.id, userId))) {
-    await db.insert(conversationMembers).values({ conversationId: conversation.id, userId, requestStatus: "accepted" });
-  }
+  await db.transaction(async (tx) => {
+    await tx.insert(channelMembers).values({ channelId, userId }).onConflictDoNothing();
+    const convRows = await tx
+      .select({ id: conversations.id })
+      .from(conversations)
+      .where(and(eq(conversations.channelId, channelId), eq(conversations.kind, "channel")));
+    for (const conversation of convRows) {
+      await tx
+        .insert(conversationMembers)
+        .values({ conversationId: conversation.id, userId, requestStatus: "accepted" })
+        .onConflictDoNothing();
+    }
+  });
 }
 
 /** Remove both membership rows for a channel. */
 export async function removeChannelMembership(db: Db, channelId: number, userId: number): Promise<void> {
-  await db.delete(channelMembers).where(and(eq(channelMembers.channelId, channelId), eq(channelMembers.userId, userId)));
-  const convRows = await db
-    .select({ id: conversations.id })
-    .from(conversations)
-    .where(and(eq(conversations.channelId, channelId), eq(conversations.kind, "channel")));
-  for (const conversation of convRows) {
-    await db
-      .delete(conversationMembers)
-      .where(and(eq(conversationMembers.conversationId, conversation.id), eq(conversationMembers.userId, userId)));
-  }
+  await db.transaction(async (tx) => {
+    await tx.delete(channelMembers).where(and(eq(channelMembers.channelId, channelId), eq(channelMembers.userId, userId)));
+    const convRows = await tx
+      .select({ id: conversations.id })
+      .from(conversations)
+      .where(and(eq(conversations.channelId, channelId), eq(conversations.kind, "channel")));
+    for (const conversation of convRows) {
+      await tx
+        .delete(conversationMembers)
+        .where(and(eq(conversationMembers.conversationId, conversation.id), eq(conversationMembers.userId, userId)));
+    }
+  });
 }
 
 export async function isConversationMember(db: Db, conversationId: number, userId: number): Promise<boolean> {

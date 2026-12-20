@@ -606,25 +606,28 @@ unread count, own message count, the declined row and the empty inbox.
 ## Phase 3 progress (2026-12-20)
 
 Each item below has its own tests. The full suite (293 tests at the time of the
-P3-04 commit, 302 after this batch) runs against the local test database.
+P3-04 commit, 299 after the Phase 3 batch, 352 after the Phase 3.1 fixes) runs
+against the local test database.
 
 | Item | Status | What changed | Needs production approval |
 |---|---|---|---|
 | P3-02 private profiles | Done, committed `cf26a69` | Directory, search results, profiles and both leaderboards follow one server-side rule | No |
 | P3-04 body limits | Done, committed `d1b69c4` | 1 MB default, 45 MB upload, 5 MB webhook, clear 413 | No |
 | Inbox query count | Done, committed `a311618` | 5 queries instead of 3 per conversation | No |
-| P3-03 shared rate limit | Done in code | `rate_limit_counters` table, used by auth, send and AI; falls back to memory when the table is absent | Yes: apply `0006_shared_rate_limits.sql` |
+| P3-03 shared rate limit | Done, applied to production 2026-12-20 | `rate_limit_counters` table, used by auth, send and AI; falls back to memory when the table is absent | Applied |
 | P3-05 channel join/leave | Done in code | `channels.join` and `channels.leave` keep both membership models in step; backfill script included | Yes: run the backfill |
-| P3-10 unique membership indexes | Ready as a migration | `0005_unique_memberships.sql` skips a table that already holds duplicate rows | Yes: apply |
+| P3-10 unique membership indexes | Done, applied to production 2026-12-20 | `0005_unique_memberships.sql` skips a table that already holds duplicate rows | Applied |
 | P3-11 Realtime replay guard | Done in code | Boot check logs an error when a private table is published again; the applied migration `0003`/`0004` were not rewritten | No |
 | P3-12 own block on direct target | Done in code | `validateDirectTarget` checks blocks in both directions | No |
-| P3-07 / P3-09 CSRF and headers | Done in code | Security headers on `/api` responses only, so the app preview and the Google sign-in popup still load; the existing origin check already rejects a cross-site POST with `403` | No |
+| P3-07 / P3-09 CSRF and headers | Partly done (headers) | Security headers on `/api` responses only, so the app preview and the Google sign-in popup still load. Cross-site POST is refused by the CORS origin allow-list. There is no CSRF token, so the headers alone are not CSRF protection. | No |
 | P3-14 reliability | Done in code | Seed is off when `NODE_ENV=production` (override with `SEED_ON_START=true`); SIGTERM/SIGINT close the server and the pool | No |
 | P3-06 malware scanner | **Not done** | No scanner service is available to this project, and no scanning catalog entry exists | Needs a vendor, a key and a review flow |
 | Security event log | **Not done** | Needs a destination and an alert threshold | Needs an alert channel |
 
-Migrations `0005` and `0006` are written and were applied only to the local test
-database. They are not applied to production.
+Migrations `0005` and `0006` are applied to the production database
+(2026-12-20). No duplicate membership rows were found, so both unique indexes
+were created. The channel membership backfill script has not been run in
+production yet.
 
 Details worth knowing:
 
@@ -637,6 +640,34 @@ Details worth knowing:
   rows, so a former member gets no messages.
 - A former member cannot re-read a private channel after leaving, because
   `assertConversationRead` checks channel membership.
+
+## Phase 3.1 production fixes (2026-12-20)
+
+These fix the defects found in the Phase 3 audit. They are local changes; no
+commit, push or deploy was made, and no production data was written.
+
+| Fix | What changed | Evidence |
+|---|---|---|
+| H1 client IP | `server/_core/clientIp.ts` reads `X-Real-IP` only when `TRUST_RAILWAY_EDGE=true`. `trust proxy` stays off, and `X-Forwarded-For` is never read. Railway does not promise a fixed hop count or a stable proxy range, so a number would pick an intermediary. A production boot without the flag logs a warning. | `tests/client-ip.test.ts` (8 tests): socket address, forged `X-Real-IP` ignored, forged `X-Forwarded-For` ignored in both modes, two clients get different buckets, malformed header falls back, `trust proxy` is false |
+| H2 conflict-safe membership | `addChannelMembership` and `removeChannelMembership` run in one transaction and use `onConflictDoNothing()`. `channels.create` and the backfill script do the same. A repeated or simultaneous join is now a success. `drizzle/schema.ts` gains the two unique indexes from migration `0005` so a local database matches production. | `tests/channel-join.test.ts` (11 tests): repeated join, two simultaneous joins, existing rows, two direct helper calls, both rows in one transaction, no commit when the second insert fails |
+| H3 test database guard | `server/_core/testDatabaseGuard.ts` and `tests/setup.ts`. Loopback hosts only, `ALLOW_REMOTE_TEST_DB=1` to override. Host is named in the error; credentials are never printed. | `tests/test-db-guard.test.ts` (7 tests). A real run with the production URL in the environment stops with `RemoteTestDatabaseError: Refusing to run tests against the remote database host "aws-1-eu-west-1.pooler.supabase.com"` before any query. |
+| H4 limiter fallback | `server/_core/rateLimit.ts` counts every fallback in `getRateLimitStats()`, logs at most once a minute, and separates `missing-table` from `database-error`. Auth routes pass `failClosed`, so a production outage refuses the attempt instead of allowing it. Development keeps the local counter. | `tests/rate-limit-fallback.test.ts` (8 tests): timeout, missing table, fail closed, development, no database handle, recovery, shared count, log throttle |
+| M1 Retry-After | `server/_core/retryAfter.ts`, used by the auth routes, tRPC 429 errors and the coach stream. | `tests/rate-limit-headers.test.ts` (2 tests): auth 429 header and tRPC 429 header, both whole seconds |
+| M6 shutdown | `server/_core/shutdown.ts`. Idle sockets close at once, active requests get a grace period, remaining connections are ended after it, the pool closes, and a forced close exits 0. A second signal or a real close failure exits 1. | `tests/shutdown.test.ts` (6 tests) |
+| M7 seed gate | `server/_core/startupConfig.ts`. Only the exact value `true` seeds production; `1`, `yes`, `TRUE`, `" true "` and an empty value do not. | `tests/startup-config.test.ts` (16 tests) |
+
+Test run after the fixes: `tsc --noEmit` exit 0; full suite 36 files,
+**352 tests passed**; lint 0 errors, 10 pre-existing warnings; production build
+exit 0. The suite ran against `postgresql://mangu:mangu@127.0.0.1:55432/mangucodes_test`.
+
+What the fixes do not cover:
+
+- A CSRF token is still absent. The origin allow-list is the only cross-site
+  control, and the session cookie stays `SameSite=None` in production.
+- `TRUST_RAILWAY_EDGE` cannot tell the public edge from another service in the
+  same Railway environment. That boundary is deployment configuration.
+- P3-06 malware scanning stays deferred. The security event log still has no
+  destination or threshold.
 
 ## C. Architecture changes
 

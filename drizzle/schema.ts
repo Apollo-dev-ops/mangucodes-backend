@@ -572,12 +572,17 @@ export const channels = pgTable("commons_channels", {
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 });
 
-export const channelMembers = pgTable("commons_channel_members", {
-  id: serial("id").primaryKey(),
-  channelId: integer("channelId").notNull(),
-  userId: integer("userId").notNull(),
-  joinedAt: timestamp("joinedAt").defaultNow().notNull(),
-});
+export const channelMembers = pgTable(
+  "commons_channel_members",
+  {
+    id: serial("id").primaryKey(),
+    channelId: integer("channelId").notNull(),
+    userId: integer("userId").notNull(),
+    joinedAt: timestamp("joinedAt").defaultNow().notNull(),
+  },
+  // Matches migration 0005, so a duplicate join is a no-op at the database.
+  (table) => [uniqueIndex("commons_channel_members_member_unique").on(table.channelId, table.userId)],
+);
 
 export const conversations = pgTable("commons_conversations", {
   id: serial("id").primaryKey(),
@@ -587,16 +592,21 @@ export const conversations = pgTable("commons_conversations", {
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 });
 
-export const conversationMembers = pgTable("commons_conversation_members", {
-  id: serial("id").primaryKey(),
-  conversationId: integer("conversationId").notNull(),
-  userId: integer("userId").notNull(),
-  joinedAt: timestamp("joinedAt").defaultNow().notNull(),
-  lastReadAt: timestamp("lastReadAt"),
-  muted: boolean("muted").default(false).notNull(),
-  archived: boolean("archived").default(false).notNull(),
-  requestStatus: text("requestStatus", { enum: ["pending", "accepted", "declined"] }).default("accepted").notNull(),
-});
+export const conversationMembers = pgTable(
+  "commons_conversation_members",
+  {
+    id: serial("id").primaryKey(),
+    conversationId: integer("conversationId").notNull(),
+    userId: integer("userId").notNull(),
+    joinedAt: timestamp("joinedAt").defaultNow().notNull(),
+    lastReadAt: timestamp("lastReadAt"),
+    muted: boolean("muted").default(false).notNull(),
+    archived: boolean("archived").default(false).notNull(),
+    requestStatus: text("requestStatus", { enum: ["pending", "accepted", "declined"] }).default("accepted").notNull(),
+  },
+  // Matches migration 0005, so a duplicate join is a no-op at the database.
+  (table) => [uniqueIndex("commons_conversation_members_member_unique").on(table.conversationId, table.userId)],
+);
 
 export const messages = pgTable("commons_messages", {
   id: serial("id").primaryKey(),

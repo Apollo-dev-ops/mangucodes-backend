@@ -17,6 +17,8 @@ import { clearLegacySessionCookie } from "./cookies";
 import { createSecurityHeaders } from "./securityHeaders";
 import { seedDatabase } from "../seed";
 import { getDb, closeDb } from "../db";
+import { shouldSeed, trustProxySetting, warnsAboutUntrustedEdge } from "./startupConfig";
+import { createShutdownHandler } from "./shutdown";
 
 /**
  * Find the exported page for a URL path. Expo static export writes files like
@@ -83,10 +85,19 @@ async function startServer() {
   const app = express();
   const server = http.createServer(app);
 
+  // H1: never trust a forwarded hop chain. Railway does not promise a fixed hop
+  // count, so the client address comes from `X-Real-IP` (see clientIp.ts) only
+  // when TRUST_RAILWAY_EDGE opts in.
+  app.set("trust proxy", trustProxySetting());
+  if (warnsAboutUntrustedEdge()) {
+    console.warn(
+      "[security] production without TRUST_RAILWAY_EDGE=true: IP rate limits use the proxy socket address and are shared. Set the flag when the public edge is the only path to this service.",
+    );
+  }
+
   // Demo content is for development and previews. Production must only run on
-  // real data, unless someone asks for the seed on purpose.
-  const shouldSeed = process.env.SEED_ON_START === "true" || (process.env.SEED_ON_START !== "false" && process.env.NODE_ENV !== "production");
-  if (shouldSeed) {
+  // real data, and M7 makes the override the exact value "true".
+  if (shouldSeed()) {
     try {
       const seed = await seedDatabase();
       console.log(`[seed] ${seed.seeded ? "applied" : "already current"} (${seed.version})`);
@@ -214,32 +225,26 @@ async function startServer() {
     import("../ecosystem").then(({ processDiscordRelayQueue }) => processDiscordRelayQueue(20)).catch(() => {});
   }, 15000);
 
-  // Stop taking new work, finish open responses, then close the pool. A second
-  // signal exits at once, so a stuck connection cannot block a deploy forever.
-  let shuttingDown = false;
-  const shutdown = (signal: string) => {
-    if (shuttingDown) {
-      console.warn(`[api] second ${signal}, exiting now`);
-      process.exit(1);
-    }
-    shuttingDown = true;
-    console.log(`[api] ${signal} received, finishing open requests`);
+  // Stop taking new work, finish open responses, then close the pool (M6).
+  // Idle sockets close at once, active requests get a grace period, and a
+  // normal deploy exits 0 even when a stream had to be ended.
+  const shutdown = createShutdownHandler({
+    server,
+    closeDatabase: closeDb,
+    exit: (code) => process.exit(code),
+  });
+  const stopWorkers = () => {
     clearInterval(botWorker);
     clearInterval(discordWorker);
-    const forceExit = setTimeout(() => {
-      console.warn("[api] shutdown took too long, exiting");
-      process.exit(1);
-    }, 10_000);
-    forceExit.unref();
-    server.close(() => {
-      void closeDb().finally(() => {
-        console.log("[api] stopped");
-        process.exit(0);
-      });
-    });
   };
-  process.on("SIGTERM", () => shutdown("SIGTERM"));
-  process.on("SIGINT", () => shutdown("SIGINT"));
+  process.on("SIGTERM", () => {
+    stopWorkers();
+    shutdown("SIGTERM");
+  });
+  process.on("SIGINT", () => {
+    stopWorkers();
+    shutdown("SIGINT");
+  });
 }
 
 /** Private conversation tables must never be published to Realtime again. */

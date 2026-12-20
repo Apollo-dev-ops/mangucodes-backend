@@ -1,0 +1,173 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import express from "express";
+import type { Server } from "node:http";
+import { createCorsMiddleware } from "../server/_core/cors";
+import { createCsrfGuard, isSafeMethod, usesBearerToken } from "../server/_core/csrf";
+import type { Request } from "express";
+import { SESSION_COOKIE_SUFFIX } from "../shared/const";
+
+const SESSION_COOKIE = `__Host-mangucodes_session_${SESSION_COOKIE_SUFFIX}`;
+const TRUSTED_ORIGIN = "https://8328-sandbox.example.test";
+
+let server: Server | null = null;
+
+beforeEach(() => {
+  vi.stubEnv("EXPO_PACKAGER_PROXY_URL", "");
+  vi.stubEnv("EXPO_WEB_PREVIEW_URL", "");
+});
+
+afterEach(async () => {
+  vi.unstubAllEnvs();
+  if (!server) return;
+  await new Promise<void>((resolve, reject) => {
+    server?.close((error) => (error ? reject(error) : resolve()));
+  });
+  server = null;
+});
+
+async function testServer(localApi = false): Promise<string> {
+  const app = express();
+  const allowed = new Set([TRUSTED_ORIGIN]);
+  app.use(createCorsMiddleware(allowed, () => localApi));
+  app.use(createCsrfGuard(allowed, () => localApi));
+  app.get("/read", (_req, res) => res.json({ ok: true }));
+  app.post("/write", (_req, res) => res.json({ ok: true }));
+  app.delete("/write", (_req, res) => res.json({ ok: true }));
+  server = app.listen(0);
+  await new Promise<void>((resolve) => server?.once("listening", resolve));
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("missing test port");
+  return `http://127.0.0.1:${address.port}`;
+}
+
+/** A session cookie only counts over HTTPS, so the fake proxy adds the marker. */
+function sessionCookie(): string {
+  return `${SESSION_COOKIE}=session-token-value`;
+}
+
+describe("H5 cookie-authenticated write guard", () => {
+  it("lets a read through with the session cookie and no origin", async () => {
+    const base = await testServer();
+    const response = await fetch(`${base}/read`, {
+      headers: { "X-Forwarded-Proto": "https", Cookie: sessionCookie() },
+    });
+    expect(response.status).toBe(200);
+  });
+
+  it.each(["POST", "DELETE"])(
+    "refuses a %s with the session cookie and no browser origin signal",
+    async (method) => {
+      const base = await testServer();
+      const response = await fetch(`${base}/write`, {
+        method,
+        headers: { "X-Forwarded-Proto": "https", Cookie: sessionCookie() },
+      });
+      expect(response.status).toBe(403);
+      expect(await response.json()).toEqual({ error: "csrf_rejected" });
+    },
+  );
+
+  it("refuses a write from a foreign origin", async () => {
+    const base = await testServer();
+    const response = await fetch(`${base}/write`, {
+      method: "POST",
+      headers: {
+        "X-Forwarded-Proto": "https",
+        Cookie: sessionCookie(),
+        Origin: "https://evil.example.test",
+      },
+    });
+    expect(response.status).toBe(403);
+  });
+
+  it("accepts a write from the trusted origin", async () => {
+    const base = await testServer();
+    const response = await fetch(`${base}/write`, {
+      method: "POST",
+      headers: {
+        "X-Forwarded-Proto": "https",
+        Cookie: sessionCookie(),
+        Origin: TRUSTED_ORIGIN,
+      },
+    });
+    expect(response.status).toBe(200);
+  });
+
+  it("accepts a same-origin write that sends no origin header", async () => {
+    const base = await testServer();
+    const response = await fetch(`${base}/write`, {
+      method: "POST",
+      headers: {
+        "X-Forwarded-Proto": "https",
+        Cookie: sessionCookie(),
+        "Sec-Fetch-Site": "same-origin",
+      },
+    });
+    expect(response.status).toBe(200);
+  });
+
+  it("accepts a user-initiated write that reports no site", async () => {
+    const base = await testServer();
+    const response = await fetch(`${base}/write`, {
+      method: "POST",
+      headers: {
+        "X-Forwarded-Proto": "https",
+        Cookie: sessionCookie(),
+        "Sec-Fetch-Site": "none",
+      },
+    });
+    expect(response.status).toBe(200);
+  });
+
+  it.each(["same-site", "cross-site"])(
+    "refuses a write the browser marks %s",
+    async (fetchSite) => {
+      const base = await testServer();
+      const response = await fetch(`${base}/write`, {
+        method: "POST",
+        headers: {
+          "X-Forwarded-Proto": "https",
+          Cookie: sessionCookie(),
+          "Sec-Fetch-Site": fetchSite,
+        },
+      });
+      expect(response.status).toBe(403);
+    },
+  );
+
+  it("keeps native Bearer writes working without an origin", async () => {
+    const base = await testServer();
+    const response = await fetch(`${base}/write`, {
+      method: "POST",
+      headers: { Authorization: "Bearer native-token" },
+    });
+    expect(response.status).toBe(200);
+  });
+
+  it("keeps unauthenticated and Bearer-preferred writes working", async () => {
+    const base = await testServer();
+    const anonymous = await fetch(`${base}/write`, { method: "POST" });
+    expect(anonymous.status).toBe(200);
+    const both = await fetch(`${base}/write`, {
+      method: "POST",
+      headers: {
+        "X-Forwarded-Proto": "https",
+        Cookie: sessionCookie(),
+        Authorization: "Bearer native-token",
+      },
+    });
+    expect(both.status).toBe(200);
+  });
+
+  it("classifies methods and credentials", () => {
+    expect(isSafeMethod("GET")).toBe(true);
+    expect(isSafeMethod("head")).toBe(true);
+    expect(isSafeMethod("OPTIONS")).toBe(true);
+    expect(isSafeMethod("POST")).toBe(false);
+    expect(isSafeMethod("PATCH")).toBe(false);
+    expect(usesBearerToken({ headers: { authorization: "Bearer abc" } } as Request)).toBe(true);
+    expect(usesBearerToken({ headers: { authorization: "bearer abc" } } as Request)).toBe(true);
+    expect(usesBearerToken({ headers: { authorization: "Basic abc" } } as Request)).toBe(false);
+    expect(usesBearerToken({ headers: {} } as Request)).toBe(false);
+  });
+});

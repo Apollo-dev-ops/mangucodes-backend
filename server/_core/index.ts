@@ -13,6 +13,7 @@ import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { handleCoachAssistStream } from "./coachStream";
 import { createCorsMiddleware } from "./cors";
+import { createCsrfGuard } from "./csrf";
 import { clearLegacySessionCookie } from "./cookies";
 import { createSecurityHeaders } from "./securityHeaders";
 import { seedDatabase } from "../seed";
@@ -115,6 +116,10 @@ async function startServer() {
   // X-Frame-Options break the popup), so the page routes stay untouched.
   app.use("/api", createSecurityHeaders(process.env.NODE_ENV === "production"));
   app.use(createCorsMiddleware());
+  // H5: the session cookie is SameSite=None for the embedded preview, so a
+  // cookie-authenticated write must also pass a browser origin check here.
+  // This runs before body parsing to refuse a forged request cheaply.
+  app.use(createCsrfGuard());
   app.use(clearLegacySessionCookie());
 
   // Keep the raw body so the GitHub webhook can verify its HMAC signature.

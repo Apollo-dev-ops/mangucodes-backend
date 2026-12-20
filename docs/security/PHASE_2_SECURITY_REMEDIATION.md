@@ -606,7 +606,8 @@ unread count, own message count, the declined row and the empty inbox.
 ## Phase 3 progress (2026-12-20)
 
 Each item below has its own tests. The full suite (293 tests at the time of the
-P3-04 commit, 299 after the Phase 3 batch, 352 after the Phase 3.1 fixes) runs
+P3-04 commit, 299 after the Phase 3 batch, 364 after the Phase 3.1 fixes and
+the CSRF guard) runs
 against the local test database.
 
 | Item | Status | What changed | Needs production approval |
@@ -619,7 +620,7 @@ against the local test database.
 | P3-10 unique membership indexes | Done, applied to production 2026-12-20 | `0005_unique_memberships.sql` skips a table that already holds duplicate rows | Applied |
 | P3-11 Realtime replay guard | Done in code | Boot check logs an error when a private table is published again; the applied migration `0003`/`0004` were not rewritten | No |
 | P3-12 own block on direct target | Done in code | `validateDirectTarget` checks blocks in both directions | No |
-| P3-07 / P3-09 CSRF and headers | Partly done (headers) | Security headers on `/api` responses only, so the app preview and the Google sign-in popup still load. Cross-site POST is refused by the CORS origin allow-list. There is no CSRF token, so the headers alone are not CSRF protection. | No |
+| P3-07 / P3-09 CSRF and headers | Done in code | Security headers on `/api` responses only, so the app preview and the Google sign-in popup still load. A cookie-authenticated write must also pass the CSRF guard, which shares the CORS allow-list and refuses a cross-site fetch. There is still no per-request CSRF token. | No |
 | P3-14 reliability | Done in code | Seed is off when `NODE_ENV=production` (override with `SEED_ON_START=true`); SIGTERM/SIGINT close the server and the pool | No |
 | P3-06 malware scanner | **Not done** | No scanner service is available to this project, and no scanning catalog entry exists | Needs a vendor, a key and a review flow |
 | Security event log | **Not done** | Needs a destination and an alert threshold | Needs an alert channel |
@@ -655,15 +656,17 @@ commit, push or deploy was made, and no production data was written.
 | M1 Retry-After | `server/_core/retryAfter.ts`, used by the auth routes, tRPC 429 errors and the coach stream. | `tests/rate-limit-headers.test.ts` (2 tests): auth 429 header and tRPC 429 header, both whole seconds |
 | M6 shutdown | `server/_core/shutdown.ts`. Idle sockets close at once, active requests get a grace period, remaining connections are ended after it, the pool closes, and a forced close exits 0. A second signal or a real close failure exits 1. | `tests/shutdown.test.ts` (6 tests) |
 | M7 seed gate | `server/_core/startupConfig.ts`. Only the exact value `true` seeds production; `1`, `yes`, `TRUE`, `" true "` and an empty value do not. | `tests/startup-config.test.ts` (16 tests) |
+| H5 CSRF on the session cookie | The cookie stays `SameSite=None` in production because the hosted Expo preview embeds the app on another host. `server/_core/csrf.ts` therefore refuses every state-changing request that carries the session cookie and no Bearer token unless the browser sends a trusted `Origin` (the same allow-list as CORS) or reports `Sec-Fetch-Site: same-origin` / `none`. `same-site`, `cross-site` and a missing signal are refused with 403 `csrf_rejected`. The guard runs before body parsing. | `tests/csrf.test.ts` (12 tests): read with cookie, forged write without a signal, foreign origin, trusted origin, same-origin fetch, `none`, `same-site`, `cross-site`, Bearer write, anonymous write, method and credential checks |
 
-Test run after the fixes: `tsc --noEmit` exit 0; full suite 36 files,
-**352 tests passed**; lint 0 errors, 10 pre-existing warnings; production build
+Test run after the fixes: `tsc --noEmit` exit 0; full suite 37 files,
+**364 tests passed**; lint 0 errors, 10 pre-existing warnings; production build
 exit 0. The suite ran against `postgresql://mangu:mangu@127.0.0.1:55432/mangucodes_test`.
 
 What the fixes do not cover:
 
-- A CSRF token is still absent. The origin allow-list is the only cross-site
-  control, and the session cookie stays `SameSite=None` in production.
+- A per-request CSRF token is still absent. The origin and fetch-metadata
+  guard is the cross-site control, and the session cookie stays `SameSite=None`
+  in production. A token would add a second check, and needs a client change.
 - `TRUST_RAILWAY_EDGE` cannot tell the public edge from another service in the
   same Railway environment. That boundary is deployment configuration.
 - P3-06 malware scanning stays deferred. The security event log still has no

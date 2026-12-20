@@ -90,10 +90,13 @@ export async function getConversation(db: Db, conversationId: number) {
 
 /**
  * Enforce that a user can read a conversation.
- * - Direct/group: must be a member.
+ * - Direct/group: must be a member, and a message request must be accepted.
  * - Channel: public channels readable by any authenticated user; private channels require channel membership or community manage role.
+ *
+ * `allowPendingRequest` is for the recipient acting on their own request
+ * (accept, decline); it does not open the conversation to reading.
  */
-export async function assertConversationRead(db: Db, conversationId: number, userId: number, platformRole?: string): Promise<void> {
+export async function assertConversationRead(db: Db, conversationId: number, userId: number, platformRole?: string, options: { allowPendingRequest?: boolean } = {}): Promise<void> {
   const conv = await getConversation(db, conversationId);
   if (!conv) throw new TRPCError({ code: "NOT_FOUND", message: "Conversation not found." });
   if (conv.kind === "channel" && conv.channelId) {
@@ -105,8 +108,19 @@ export async function assertConversationRead(db: Db, conversationId: number, use
     if (ch.communityId && (await canManageCommunity(db, ch.communityId, userId, platformRole))) return;
     throw new TRPCError({ code: "FORBIDDEN", message: "You do not have access to this conversation." });
   }
-  const member = await isConversationMember(db, conversationId, userId);
-  if (!member) throw new TRPCError({ code: "FORBIDDEN", message: "You do not have access to this conversation." });
+  const rows = await db
+    .select({ requestStatus: conversationMembers.requestStatus })
+    .from(conversationMembers)
+    .where(and(eq(conversationMembers.conversationId, conversationId), eq(conversationMembers.userId, userId)))
+    .limit(1);
+  const membership = rows[0];
+  if (!membership) throw new TRPCError({ code: "FORBIDDEN", message: "You do not have access to this conversation." });
+  if (membership.requestStatus === "declined") {
+    throw new TRPCError({ code: "FORBIDDEN", message: "This message request was declined." });
+  }
+  if (membership.requestStatus === "pending" && !options.allowPendingRequest) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Accept this message request to read the conversation." });
+  }
 }
 
 export async function assertConversationWrite(db: Db, conversationId: number, userId: number, platformRole?: string): Promise<void> {

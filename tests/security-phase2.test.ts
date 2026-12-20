@@ -56,6 +56,7 @@ let publicCommunityId = 0;
 let privateCommunityId = 0;
 let inviteCommunityId = 0;
 let directConversationId = 0;
+let pendingConversationId = 0;
 let privateMessageId = 0;
 let legacyCommunityId = 0;
 
@@ -152,6 +153,19 @@ beforeAll(async () => {
     { conversationId: directConversationId, userId: ownerId, requestStatus: "accepted" },
     { conversationId: directConversationId, userId: memberId, requestStatus: "accepted" },
   ]);
+
+  const [pendingConv] = await db.insert(conversations).values({ kind: "direct", title: null }).returning();
+  pendingConversationId = pendingConv.id;
+  conversationIds.push(pendingConv.id);
+  await db.insert(conversationMembers).values([
+    { conversationId: pendingConversationId, userId: ownerId, requestStatus: "accepted" },
+    { conversationId: pendingConversationId, userId: memberId, requestStatus: "pending" },
+  ]);
+  const [requestMessage] = await db
+    .insert(messages)
+    .values({ conversationId: pendingConversationId, authorId: ownerId, content: "message request hello" })
+    .returning();
+  messageIds.push(requestMessage.id);
 
   const [message] = await db
     .insert(messages)
@@ -377,6 +391,31 @@ describe("F-08 channel conversation membership", () => {
       .from(conversationMembers)
       .where(and(eq(conversationMembers.conversationId, conv.id), eq(conversationMembers.userId, ownerId)));
     expect(convMemberRows).toHaveLength(1);
+  });
+});
+
+describe("R-08 message request readability", () => {
+  const listPending = () => callerFor(memberCtx).commons.messages.list({ conversationId: pendingConversationId, limit: 50 });
+
+  it("blocks the recipient while the request is pending", async () => {
+    await expect(listPending()).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("does not let the sender's pending request widen read access for others", async () => {
+    await expect(
+      callerFor(outsiderCtx).commons.messages.list({ conversationId: pendingConversationId, limit: 50 }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("lets the recipient read the conversation after accepting", async () => {
+    await callerFor(memberCtx).commons.conversations.acceptRequest({ conversationId: pendingConversationId });
+    const rows = await listPending();
+    expect(rows.map((row) => row.content)).toContain("message request hello");
+  });
+
+  it("blocks reading again after the request is declined", async () => {
+    await callerFor(memberCtx).commons.conversations.declineRequest({ conversationId: pendingConversationId });
+    await expect(listPending()).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 });
 

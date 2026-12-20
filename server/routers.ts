@@ -2458,13 +2458,13 @@ export const appRouter = router({
       }),
       acceptRequest: protectedProcedure.input(z.object({ conversationId: z.number().int() })).mutation(async ({ ctx, input }) => {
         const db = await requireDb();
-        await assertConversationRead(db, input.conversationId, ctx.user.id, ctx.user.role);
+        await assertConversationRead(db, input.conversationId, ctx.user.id, ctx.user.role, { allowPendingRequest: true });
         await db.update(conversationMembers).set({ requestStatus: "accepted" }).where(and(eq(conversationMembers.conversationId, input.conversationId), eq(conversationMembers.userId, ctx.user.id)));
         return { ok: true };
       }),
       declineRequest: protectedProcedure.input(z.object({ conversationId: z.number().int() })).mutation(async ({ ctx, input }) => {
         const db = await requireDb();
-        await assertConversationRead(db, input.conversationId, ctx.user.id, ctx.user.role);
+        await assertConversationRead(db, input.conversationId, ctx.user.id, ctx.user.role, { allowPendingRequest: true });
         await db.update(conversationMembers).set({ requestStatus: "declined", archived: true }).where(and(eq(conversationMembers.conversationId, input.conversationId), eq(conversationMembers.userId, ctx.user.id)));
         return { ok: true };
       }),

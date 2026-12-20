@@ -27,7 +27,8 @@ export default function MessagesScreen() {
 
   const toggleMute = (id: number, current: boolean) => setMutedMut.mutate({ conversationId: id, muted: !current });
   const toggleArchive = (id: number, current: boolean) => setArchivedMut.mutate({ conversationId: id, archived: !current });
-  const acceptRequest = (id: number) => acceptReqMut.mutate({ conversationId: id });
+  // A pending request is not readable until it is accepted, so open the chat only after the accept succeeds.
+  const acceptRequest = (id: number, open?: () => void) => acceptReqMut.mutate({ conversationId: id }, { onSuccess: () => { utils.commons.conversations.list.invalidate(); open?.(); } });
   const declineRequest = (id: number) => declineReqMut.mutate({ conversationId: id });
   const gutter = responsive.isMobile ? 16 : 24;
 
@@ -120,7 +121,7 @@ export default function MessagesScreen() {
                         {(conv as any).unreadCount > 0 ? <Badge label={String((conv as any).unreadCount)} tone="info" /> : null}
                         {isRequestConv(conv) ? (
                           <>
-                            <Pressable accessibilityRole="button" accessibilityLabel="Accept request" onPress={() => { acceptRequest(conv.id); if (responsive.isTablet || responsive.isDesktop) setSelectedId(conv.id); else router.push(`/chat?id=${conv.id}`); }} hitSlop={6}>
+                            <Pressable accessibilityRole="button" accessibilityLabel="Accept request" onPress={() => acceptRequest(conv.id, () => { if (responsive.isTablet || responsive.isDesktop) setSelectedId(conv.id); else router.push(`/chat?id=${conv.id}`); })} hitSlop={6}>
                               <Feather name="check" size={14} color={C.green ?? C.cobalt} />
                             </Pressable>
                             <Pressable accessibilityRole="button" accessibilityLabel="Decline request" onPress={() => declineRequest(conv.id)} hitSlop={6}>

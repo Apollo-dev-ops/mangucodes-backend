@@ -407,10 +407,19 @@ describe("R-08 message request readability", () => {
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 
-  it("lets the recipient read the conversation after accepting", async () => {
+  it("blocks the recipient from sending while the request is pending", async () => {
+    await expect(
+      callerFor(memberCtx).commons.messages.send({ conversationId: pendingConversationId, content: "pending reply" }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("lets the recipient read and send after accepting", async () => {
     await callerFor(memberCtx).commons.conversations.acceptRequest({ conversationId: pendingConversationId });
     const rows = await listPending();
     expect(rows.map((row) => row.content)).toContain("message request hello");
+    await expect(
+      callerFor(memberCtx).commons.messages.send({ conversationId: pendingConversationId, content: "accepted reply" }),
+    ).resolves.toBeTruthy();
   });
 
   it("blocks reading again after the request is declined", async () => {

@@ -492,10 +492,11 @@ made visible to reviewers (ClamAV sidecar, or a hosted scanning API), and set
   `hasCommunityRole` now requires an active membership; community visibility,
   project/post community existence, ownership transfer, last-owner protection and
   attachment target access are all enforced on the server.
-- **Message requests:** `assertConversationRead` now requires `requestStatus`
-  `accepted` for direct and group conversations. A pending or declined recipient
-  gets `FORBIDDEN` before any message is read. The sender's own row is `accepted`,
-  so sending still works. `acceptRequest` and `declineRequest` pass
+- **Message requests:** `assertConversationRead` and `assertConversationWrite`
+  now require `requestStatus` `accepted` for direct and group conversations, via
+  the shared `assertAcceptedMembership` check. A pending or declined recipient
+  gets `FORBIDDEN` before any message is read or sent. The sender's own row is
+  `accepted`, so sending still works. `acceptRequest` and `declineRequest` pass
   `allowPendingRequest`, so the recipient can act on their own request without
   gaining read access. The messages list opens a chat only after the accept
   mutation succeeds, so the app does not land on a blocked screen.
@@ -538,7 +539,7 @@ is not on PATH in this environment, so the pinned package manager was used throu
 | 13 | `npx -y pnpm@9.12.0 check` (review pass) | exit code 0 |
 | 14 | `npx -y pnpm@9.12.0 exec vitest run tests/security-phase2.test.ts tests/commons-permissions.test.ts --fileParallelism=false` (review pass) | exit code 0 — `Test Files 2 passed (2)`, `Tests 44 passed (44)` |
 | 15 | `npx -y pnpm@9.12.0 build:web`, then grep `web-build` for `sb_publishable` and `supabase` | export exit code 0; no `sb_publishable` match; only the `supabase` skill keyword in the taxonomy data matches |
-| 16 | `npx -y pnpm@9.12.0 check` and `vitest run tests/security-phase2.test.ts tests/commons-mute-archive-requests.test.ts tests/commons-permissions.test.ts --fileParallelism=false` (after the R-08 fix) | typecheck exit code 0; `Test Files 3 passed (3)`, `Tests 64 passed (64)` |
+| 16 | `npx -y pnpm@9.12.0 check` and `vitest run tests/security-phase2.test.ts tests/commons-mute-archive-requests.test.ts tests/commons-permissions.test.ts --fileParallelism=false` (after the R-08 read and write fixes) | typecheck exit code 0; `Test Files 3 passed (3)`, `Tests 65 passed (65)` |
 
 The two `scripts/tmp-*.mjs` files were temporary verification helpers and were
 deleted after use; they are not part of the change.
@@ -610,7 +611,7 @@ with the anon key.
 | R-05 | ~~The public anon key is still configured in the client.~~ **Closed**: the Supabase client module, its dependency and the client-side key values were removed, and a fresh web build contains no `sb_publishable` string. | **Closed** | Re-check the web export after any change to `app.config.ts`. |
 | R-06 | Two community models: legacy `communities` has no roles or visibility while `commons_communities` does, so "community permission" means different things in projects and Commons. | LOW | Unify the models or document the label-only role of legacy communities. |
 | R-07 | Channel membership has no join endpoint; only the creator and seed data produce membership rows, so mute and archive on channel conversations remain a no-op for other members. | LOW | Build a join/leave flow that also writes the conversation membership row. |
-| R-08 | ~~A direct-conversation recipient with `requestStatus = "pending"` could read the conversation.~~ **Closed**: `assertConversationRead` now requires an accepted membership, so a pending or declined recipient gets `FORBIDDEN` until they accept. | **Closed** | None. `acceptRequest` and `declineRequest` keep their own pending-aware check. |
+| R-08 | ~~A direct-conversation recipient with `requestStatus = "pending"` could read the conversation.~~ **Closed**: `assertConversationRead` now requires an accepted membership, so a pending or declined recipient gets `FORBIDDEN` until they accept. The same rule now covers writes, so a pending recipient cannot send either. | **Closed** | None. `acceptRequest` and `declineRequest` keep their own pending-aware check. |
 | R-09 | No device or browser end-to-end run was possible. Live Realtime and PostgREST behaviour was verified with synthetic rows only. | LOW | Run a device pass on chat send and history after the change. |
 
 ---

@@ -108,6 +108,21 @@ export async function assertConversationRead(db: Db, conversationId: number, use
     if (ch.communityId && (await canManageCommunity(db, ch.communityId, userId, platformRole))) return;
     throw new TRPCError({ code: "FORBIDDEN", message: "You do not have access to this conversation." });
   }
+  await assertAcceptedMembership(db, conversationId, userId, "read", options);
+}
+
+/**
+ * Enforce that the user's conversation membership is accepted.
+ * A pending or declined request grants no access until it is accepted.
+ * `allowPendingRequest` is for the recipient acting on their own request.
+ */
+async function assertAcceptedMembership(
+  db: Db,
+  conversationId: number,
+  userId: number,
+  action: "read" | "write",
+  options: { allowPendingRequest?: boolean } = {},
+): Promise<void> {
   const rows = await db
     .select({ requestStatus: conversationMembers.requestStatus })
     .from(conversationMembers)
@@ -119,12 +134,16 @@ export async function assertConversationRead(db: Db, conversationId: number, use
     throw new TRPCError({ code: "FORBIDDEN", message: "This message request was declined." });
   }
   if (membership.requestStatus === "pending" && !options.allowPendingRequest) {
-    throw new TRPCError({ code: "FORBIDDEN", message: "Accept this message request to read the conversation." });
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: action === "write" ? "Accept this message request to send a message." : "Accept this message request to read the conversation.",
+    });
   }
 }
 
 export async function assertConversationWrite(db: Db, conversationId: number, userId: number, platformRole?: string): Promise<void> {
   // Same rule as read for now; write additionally requires membership for channels.
+  // Direct/group members must also have an accepted message request.
   const conv = await getConversation(db, conversationId);
   if (!conv) throw new TRPCError({ code: "NOT_FOUND", message: "Conversation not found." });
   if (conv.kind === "channel" && conv.channelId) {
@@ -139,8 +158,7 @@ export async function assertConversationWrite(db: Db, conversationId: number, us
     if (ch.communityId && (await canModerateCommunity(db, ch.communityId, userId, platformRole))) return;
     throw new TRPCError({ code: "FORBIDDEN", message: "You do not have access to this conversation." });
   }
-  const member = await isConversationMember(db, conversationId, userId);
-  if (!member) throw new TRPCError({ code: "FORBIDDEN", message: "You do not have access to this conversation." });
+  await assertAcceptedMembership(db, conversationId, userId, "write");
 }
 
 export async function assertMessageAccess(db: Db, messageId: number, userId: number, platformRole?: string): Promise<{ conversationId: number }> {

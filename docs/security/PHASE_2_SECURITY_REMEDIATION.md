@@ -603,6 +603,41 @@ of conversations.
 **Tests:** `tests/inbox-list.test.ts`, 4 database-backed tests for preview,
 unread count, own message count, the declined row and the empty inbox.
 
+## Phase 3 progress (2026-12-20)
+
+Each item below has its own tests. The full suite (293 tests at the time of the
+P3-04 commit, 302 after this batch) runs against the local test database.
+
+| Item | Status | What changed | Needs production approval |
+|---|---|---|---|
+| P3-02 private profiles | Done, committed `cf26a69` | Directory, search results, profiles and both leaderboards follow one server-side rule | No |
+| P3-04 body limits | Done, committed `d1b69c4` | 1 MB default, 45 MB upload, 5 MB webhook, clear 413 | No |
+| Inbox query count | Done, committed `a311618` | 5 queries instead of 3 per conversation | No |
+| P3-03 shared rate limit | Done in code | `rate_limit_counters` table, used by auth, send and AI; falls back to memory when the table is absent | Yes: apply `0006_shared_rate_limits.sql` |
+| P3-05 channel join/leave | Done in code | `channels.join` and `channels.leave` keep both membership models in step; backfill script included | Yes: run the backfill |
+| P3-10 unique membership indexes | Ready as a migration | `0005_unique_memberships.sql` skips a table that already holds duplicate rows | Yes: apply |
+| P3-11 Realtime replay guard | Done in code | Boot check logs an error when a private table is published again; the applied migration `0003`/`0004` were not rewritten | No |
+| P3-12 own block on direct target | Done in code | `validateDirectTarget` checks blocks in both directions | No |
+| P3-07 / P3-09 CSRF and headers | Done in code | Security headers on `/api` responses only, so the app preview and the Google sign-in popup still load; the existing origin check already rejects a cross-site POST with `403` | No |
+| P3-14 reliability | Done in code | Seed is off when `NODE_ENV=production` (override with `SEED_ON_START=true`); SIGTERM/SIGINT close the server and the pool | No |
+| P3-06 malware scanner | **Not done** | No scanner service is available to this project, and no scanning catalog entry exists | Needs a vendor, a key and a review flow |
+| Security event log | **Not done** | Needs a destination and an alert threshold | Needs an alert channel |
+
+Migrations `0005` and `0006` are written and were applied only to the local test
+database. They are not applied to production.
+
+Details worth knowing:
+
+- The shared limiter counts `key:window` rows. Two processes increment the same
+  row, and a restart keeps the count. If the table is missing, the limiter logs
+  nothing and keeps a per-process count, so a database problem never removes the
+  limit completely.
+- `channels.join` refuses a private channel to an outsider, and allows its
+  community staff and active community members. `channels.leave` removes both
+  rows, so a former member gets no messages.
+- A former member cannot re-read a private channel after leaving, because
+  `assertConversationRead` checks channel membership.
+
 ## C. Architecture changes
 
 - **Realtime:** the app no longer opens a Supabase Realtime subscription for
@@ -750,10 +785,10 @@ with the anon key.
 | R-01 | ~~Live DB still has `public read` on the private message tables and publishes them to Realtime.~~ **Closed** by migration `0004`; before/after proof is in F-01. | **Closed** | None. Re-check after any future `db:push`. |
 | R-02 | Presigned attachment URL lifetime is controlled by Forge and could not be measured here (Forge keys are not set); an issued URL is not caller-bound. | MEDIUM | Measure the TTL in a configured environment; if long, add a short-lived server token redirect. |
 | R-03 | No malware scanner. Uploads are quarantined for human review only. | MEDIUM | Add a scanner step before review; keep the "not scanned" UI notice until then. |
-| R-04 | Rate limits are process-local and reset on restart; multiple replicas multiply the allowance. | MEDIUM | Shared counter (Redis/managed) or edge limiter before horizontal scaling. |
+| R-04 | ~~Rate limits are process-local and reset on restart.~~ **Closed in code (P3-03)**: the counter is a row in the shared database, used by auth, message send and AI. Apply migration `0006` to production. | LOW | Apply `0006_shared_rate_limits.sql`; the limiter falls back to a per-process count if the table is missing. |
 | R-05 | ~~The public anon key is still configured in the client.~~ **Closed**: the Supabase client module, its dependency and the client-side key values were removed, and a fresh web build contains no `sb_publishable` string. | **Closed** | Re-check the web export after any change to `app.config.ts`. |
 | R-06 | Two community models: legacy `communities` has no roles or visibility while `commons_communities` does, so "community permission" means different things in projects and Commons. | LOW | Unify the models or document the label-only role of legacy communities. |
-| R-07 | Channel membership has no join endpoint; only the creator and seed data produce membership rows, so mute and archive on channel conversations remain a no-op for other members. | LOW | Build a join/leave flow that also writes the conversation membership row. |
+| R-07 | ~~Channel membership has no join endpoint.~~ **Closed in code (P3-05)**: `channels.join` and `channels.leave` write both membership rows. Run `scripts/backfill-channel-membership.ts` (dry run by default, `--apply` to write) once for old members. | LOW | Run the backfill on approval. |
 | R-08 | ~~A direct-conversation recipient with `requestStatus = "pending"` could read the conversation.~~ **Closed**: `assertConversationRead` now requires an accepted membership, so a pending or declined recipient gets `FORBIDDEN` until they accept. The same rule now covers writes, so a pending recipient cannot send either. | **Closed** | None. `acceptRequest` and `declineRequest` keep their own pending-aware check. |
 | R-09 | No device or browser end-to-end run was possible. Live Realtime and PostgREST behaviour was verified with synthetic rows only. | LOW | Run a device pass on chat send and history after the change. |
 | R-10 | ~~The sender could still write into a direct conversation after the recipient declined, and the declined conversation stayed in the recipient's list.~~ **Closed (P3-01)**: the write check refuses the sender, the list skips the declined row, and the chat screen shows a decline notice. Verified by a database-free suite; the database-backed block was not run. | **Closed** | Run the database-backed P3-01 block when a test database exists. |

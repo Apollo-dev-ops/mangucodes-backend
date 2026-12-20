@@ -22,6 +22,19 @@ function createPool() {
   return pool;
 }
 
+/** Close the pool so a shutdown does not leave connections open. */
+export async function closeDb(): Promise<void> {
+  if (!_pool) return;
+  const pool = _pool;
+  _pool = null;
+  _db = null;
+  try {
+    await pool.end();
+  } catch (error) {
+    console.error("[Database] Pool close failed:", error instanceof Error ? error.message : error);
+  }
+}
+
 export async function getDb() {
   if (!_db) {
     try {

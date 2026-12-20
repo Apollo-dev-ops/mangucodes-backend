@@ -14,7 +14,9 @@ import { createContext } from "./context";
 import { handleCoachAssistStream } from "./coachStream";
 import { createCorsMiddleware } from "./cors";
 import { clearLegacySessionCookie } from "./cookies";
+import { createSecurityHeaders } from "./securityHeaders";
 import { seedDatabase } from "../seed";
+import { getDb, closeDb } from "../db";
 
 /**
  * Find the exported page for a URL path. Expo static export writes files like
@@ -81,13 +83,26 @@ async function startServer() {
   const app = express();
   const server = http.createServer(app);
 
-  try {
-    const seed = await seedDatabase();
-    console.log(`[seed] ${seed.seeded ? "applied" : "already current"} (${seed.version})`);
-  } catch (error) {
-    console.error("[seed] failed", error instanceof Error ? error.message : error);
+  // Demo content is for development and previews. Production must only run on
+  // real data, unless someone asks for the seed on purpose.
+  const shouldSeed = process.env.SEED_ON_START === "true" || (process.env.SEED_ON_START !== "false" && process.env.NODE_ENV !== "production");
+  if (shouldSeed) {
+    try {
+      const seed = await seedDatabase();
+      console.log(`[seed] ${seed.seeded ? "applied" : "already current"} (${seed.version})`);
+    } catch (error) {
+      console.error("[seed] failed", error instanceof Error ? error.message : error);
+    }
+  } else {
+    console.log("[seed] skipped (SEED_ON_START is off for this environment)");
   }
 
+  await warnIfPrivateTablesArePublished();
+
+  // Only API responses get these headers. The app preview and the Google
+  // sign-in popup need their own headers (Cross-Origin-Opener-Policy and
+  // X-Frame-Options break the popup), so the page routes stay untouched.
+  app.use("/api", createSecurityHeaders(process.env.NODE_ENV === "production"));
   app.use(createCorsMiddleware());
   app.use(clearLegacySessionCookie());
 
@@ -190,14 +205,61 @@ async function startServer() {
   });
 
   // Background bot event worker.
-  setInterval(() => {
+  const botWorker = setInterval(() => {
     import("../bots").then(({ processPendingEvents }) => processPendingEvents(50)).catch(() => {});
   }, 10000);
 
   // Outgoing Discord bridge worker. It does nothing until DISCORD_BOT_TOKEN is set.
-  setInterval(() => {
+  const discordWorker = setInterval(() => {
     import("../ecosystem").then(({ processDiscordRelayQueue }) => processDiscordRelayQueue(20)).catch(() => {});
   }, 15000);
+
+  // Stop taking new work, finish open responses, then close the pool. A second
+  // signal exits at once, so a stuck connection cannot block a deploy forever.
+  let shuttingDown = false;
+  const shutdown = (signal: string) => {
+    if (shuttingDown) {
+      console.warn(`[api] second ${signal}, exiting now`);
+      process.exit(1);
+    }
+    shuttingDown = true;
+    console.log(`[api] ${signal} received, finishing open requests`);
+    clearInterval(botWorker);
+    clearInterval(discordWorker);
+    const forceExit = setTimeout(() => {
+      console.warn("[api] shutdown took too long, exiting");
+      process.exit(1);
+    }, 10_000);
+    forceExit.unref();
+    server.close(() => {
+      void closeDb().finally(() => {
+        console.log("[api] stopped");
+        process.exit(0);
+      });
+    });
+  };
+  process.on("SIGTERM", () => shutdown("SIGTERM"));
+  process.on("SIGINT", () => shutdown("SIGINT"));
+}
+
+/** Private conversation tables must never be published to Realtime again. */
+async function warnIfPrivateTablesArePublished() {
+  const PRIVATE_TABLES = ["commons_messages", "commons_conversations", "commons_conversation_members"];
+  try {
+    const db = await getDb();
+    if (!db) return;
+    const { sql } = await import("drizzle-orm");
+    const result = (await db.execute(
+      sql`select tablename from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public'`,
+    )) as unknown as { rows?: { tablename: string }[] };
+    const published = (result.rows ?? []).map((row) => row.tablename).filter((name) => PRIVATE_TABLES.includes(name));
+    if (published.length) {
+      console.error(`[security] private tables are published to Realtime: ${published.join(", ")}. Apply drizzle/migrations/0004_phase2_private_realtime.sql.`);
+    }
+  } catch {
+    // No publication on this database (for example a local PostgreSQL), so
+    // there is nothing to check.
+  }
 }
 
 startServer().catch(() => {

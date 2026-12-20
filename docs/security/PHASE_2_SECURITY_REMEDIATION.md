@@ -17,6 +17,7 @@ database policy, migration, deployment or credential was changed.
 | Findings fixed in application code | 7 (F-02, F-04, F-05, F-06, F-07, F-08, part of F-03) |
 | Findings whose fix also needed a database change | 1 (F-01) — migration `0004` applied and verified |
 | Findings reclassified with evidence | 1 (F-03, MEDIUM → LOW) |
+| Follow-up findings closed after review | 1 (P3-01, see the last entry in section B) |
 | Informational findings reviewed, documented only | 3 (RLS posture, rate limiting, malware scanning) |
 | Findings with no application change needed | F-09 (RLS posture is by design), F-10 and F-11 (documented) |
 
@@ -477,6 +478,64 @@ No scanner was added. Recommended integration: scan on upload before the row is
 made visible to reviewers (ClamAV sidecar, or a hosted scanning API), and set
 `status` to `blocked` on a positive result. Do not claim files are scanned.
 
+### P3-01 — Declined message request stayed writable (follow-up, MEDIUM)
+
+**Verification: confirmed.** The R-08 fix stopped the declined recipient from
+reading, but the sender of a direct conversation could still send into it. The
+message looked delivered, while the recipient could not see it and did not see
+the conversation in their list.
+
+**Root cause:** the write check looked only at the caller's own membership row,
+and the recipient list returned every conversation the caller belongs to.
+
+**Files changed:** `server/commons/permissions.ts`, `server/routers.ts`,
+`app/chat.tsx`.
+
+**Remediation**
+
+- New helper `hasDeclinedParticipant(db, conversationId, userId)` returns true
+  when another member of the conversation has `requestStatus = 'declined'`. It
+  filters in SQL and uses `limit(1)`, so it does not load the member rows.
+- `assertConversationWrite` runs the helper for `kind = 'direct'` only and throws
+  `FORBIDDEN` with the exact message "This person declined your message request."
+  Group and channel conversations are unchanged, and the idempotency, block and
+  accepted-request rules are untouched.
+- `conversations.list` skips the caller's own `declined` rows, so the declined
+  conversation has no list entry, preview or unread count for that user. The
+  sender still sees the conversation and gets the error when they send.
+- New `conversations.requestState` query runs the normal read check, then returns
+  `{ declinedByOther: hasDeclinedParticipant(...) }` for a direct conversation
+  and `{ declinedByOther: false }` for any other kind.
+- The chat screen uses that query. When the other person declined, it shows an
+  alert banner and hides the formatting toolbar, the preview and the composer
+  behind one condition. `handleSend` and the typing indicator also stop.
+
+**Tests added**
+
+- `tests/declined-request-send.test.ts` is database-free. It mocks
+  `server/db` with a fake Drizzle client that answers `select` from per-table
+  queues, then drives the real `messages.send` and
+  `conversations.requestState` procedures. 5 tests: sender refused on a declined
+  direct request with no message written; sender allowed when the other member
+  accepted; group stays writable when a member declined; `requestState` reports
+  the decline for a direct conversation and not for a group; the declined
+  recipient is still refused. This suite needs no database and can run anywhere.
+- `tests/security-phase2.test.ts` gained a `P3-01 declined message request`
+  block with 7 tests over database fixtures: declined sender refused, declined
+  conversation hidden from the recipient list, `requestState` true for the sender
+  and false for an accepted conversation, declined recipient refused, sender
+  still lists the conversation, accepted direct conversations stay readable and
+  writable, and group and channel sending is unchanged.
+
+**Test results:** the database-free suite passes 5/5. The database-backed block
+was added but **not run**, because no dedicated test database is available and
+the configured `SUPABASE_DATABASE_URL` points at the live Supabase host. See
+section D.
+
+**Remaining risk:** the decline is final. There is no reopen flow, so a sender
+cannot ask again in the same conversation. A future reopen or retry flow must
+reset `requestStatus` for both members, otherwise the sender stays blocked.
+
 ---
 
 ## C. Architecture changes
@@ -500,6 +559,14 @@ made visible to reviewers (ClamAV sidecar, or a hosted scanning API), and set
   `allowPendingRequest`, so the recipient can act on their own request without
   gaining read access. The messages list opens a chat only after the accept
   mutation succeeds, so the app does not land on a blocked screen.
+- **Declined requests (P3-01):** a decline now closes the direct conversation for
+  the sender too. `assertConversationWrite` refuses the sender with `FORBIDDEN`
+  and the message "This person declined your message request.",
+  `conversations.list` leaves the declined member's row out entirely (no entry,
+  preview or unread count), and the new `conversations.requestState` query
+  returns `{ declinedByOther }` so the chat screen shows a decline notice in
+  place of the composer. The query returns `false` for every kind except
+  `direct`, so group and channel sending does not change.
 - **Database access:** unchanged. The API still connects with the BYPASSRLS role,
   so RLS is not the control plane. The proposed migration only removes direct
   client access.
@@ -540,6 +607,9 @@ is not on PATH in this environment, so the pinned package manager was used throu
 | 14 | `npx -y pnpm@9.12.0 exec vitest run tests/security-phase2.test.ts tests/commons-permissions.test.ts --fileParallelism=false` (review pass) | exit code 0 — `Test Files 2 passed (2)`, `Tests 44 passed (44)` |
 | 15 | `npx -y pnpm@9.12.0 build:web`, then grep `web-build` for `sb_publishable` and `supabase` | export exit code 0; no `sb_publishable` match; only the `supabase` skill keyword in the taxonomy data matches |
 | 16 | `npx -y pnpm@9.12.0 check` and `vitest run tests/security-phase2.test.ts tests/commons-mute-archive-requests.test.ts tests/commons-permissions.test.ts --fileParallelism=false` (after the R-08 read and write fixes) | typecheck exit code 0; `Test Files 3 passed (3)`, `Tests 65 passed (65)` |
+| 17 | `npx -y pnpm@9.12.0 check` (after P3-01) | exit code 0 |
+| 18 | `npx -y pnpm@9.12.0 exec vitest run tests/declined-request-send.test.ts` (after P3-01) | exit code 0 — `Test Files 1 passed (1)`, `Tests 5 passed (5)`; no database connection |
+| 19 | `npx -y pnpm@9.12.0 lint` (after P3-01) | exit code 0 — 10 warnings, 0 errors |
 
 The two `scripts/tmp-*.mjs` files were temporary verification helpers and were
 deleted after use; they are not part of the change.
@@ -613,6 +683,7 @@ with the anon key.
 | R-07 | Channel membership has no join endpoint; only the creator and seed data produce membership rows, so mute and archive on channel conversations remain a no-op for other members. | LOW | Build a join/leave flow that also writes the conversation membership row. |
 | R-08 | ~~A direct-conversation recipient with `requestStatus = "pending"` could read the conversation.~~ **Closed**: `assertConversationRead` now requires an accepted membership, so a pending or declined recipient gets `FORBIDDEN` until they accept. The same rule now covers writes, so a pending recipient cannot send either. | **Closed** | None. `acceptRequest` and `declineRequest` keep their own pending-aware check. |
 | R-09 | No device or browser end-to-end run was possible. Live Realtime and PostgREST behaviour was verified with synthetic rows only. | LOW | Run a device pass on chat send and history after the change. |
+| R-10 | ~~The sender could still write into a direct conversation after the recipient declined, and the declined conversation stayed in the recipient's list.~~ **Closed (P3-01)**: the write check refuses the sender, the list skips the declined row, and the chat screen shows a decline notice. Verified by a database-free suite; the database-backed block was not run. | **Closed** | Run the database-backed P3-01 block when a test database exists. |
 
 ---
 
@@ -621,12 +692,12 @@ with the anon key.
 - Repository: `mangucodes`
 - Branch: `security/phase-2-remediation` (created from `qa/production-readiness`)
 - Starting commit: `cb93520bb88cc2aa20be07f702ed781fb96ab217`
-- Final commits: three on this branch — the remediation commit, the review
-  commit that removed the client Supabase module and trimmed the F-08 change, and
-  the R-08 message-request commit (`git log --oneline -3`); the last hash is in
-  the final response.
+- Final commits: four on this branch — the remediation commit, the review
+  commit that removed the client Supabase module and trimmed the F-08 change, the
+  R-08 message-request commit, and the P3-01 declined-request commit
+  (`git log --oneline -4`); the last hash is in the final response.
 - Pushed: **no**. Deployed: **no**.
-- Total diff against `cb93520`: 13 modified files, 1 deleted file, 4 new files.
+- Total diff against `cb93520`: 13 modified files, 1 deleted file, 5 new files.
 
 Modified files:
 

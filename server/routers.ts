@@ -71,7 +71,9 @@ import {
   assertConversationRead,
   assertConversationWrite,
   assertMessageAccess,
+  getConversation,
   validateDirectTarget,
+  hasDeclinedParticipant,
   canManageCommunity,
   canModerateCommunity,
   activeCommunityIds,
@@ -2409,6 +2411,9 @@ export const appRouter = router({
         const out = [];
         for (const conv of convs) {
           const membership = memberships.find((m) => m.conversationId === conv.id);
+          // A declined request is closed for this member: no list entry, preview
+          // or unread count. The sender still sees the conversation.
+          if (membership?.requestStatus === "declined") continue;
           const lastRead = membership?.lastReadAt ?? null;
           const lastMsgRows = await db.select().from(messages).where(eq(messages.conversationId, conv.id)).orderBy(desc(messages.id)).limit(1);
           const last = lastMsgRows[0] ?? null;
@@ -2437,6 +2442,15 @@ export const appRouter = router({
         const db = await requireDb();
         await assertConversationRead(db, input.conversationId, ctx.user.id, ctx.user.role);
         return db.select().from(conversationMembers).where(eq(conversationMembers.conversationId, input.conversationId));
+      }),
+      /** True when another member declined, so the chat screen can show a decline state. */
+      requestState: protectedProcedure.input(z.object({ conversationId: z.number().int() })).query(async ({ ctx, input }) => {
+        const db = await requireDb();
+        await assertConversationRead(db, input.conversationId, ctx.user.id, ctx.user.role);
+        // Only a direct request closes for the sender; groups and channels stay open.
+        const conv = await getConversation(db, input.conversationId);
+        if (conv?.kind !== "direct") return { declinedByOther: false };
+        return { declinedByOther: await hasDeclinedParticipant(db, input.conversationId, ctx.user.id) };
       }),
       markRead: protectedProcedure.input(z.object({ conversationId: z.number().int() })).mutation(async ({ ctx, input }) => {
         const db = await requireDb();

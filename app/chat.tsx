@@ -40,6 +40,9 @@ export default function ChatScreen() {
   const [readReceipts, setReadReceipts] = useState(false);
 
   const messages = trpc.commons.messages.list.useQuery({ conversationId, limit: 50, q: q.trim() || undefined }, { enabled: Boolean(user) && Number.isFinite(conversationId), refetchInterval: 4000 });
+  // A direct request the other person declined is closed for both sides.
+  const requestState = trpc.commons.conversations.requestState.useQuery({ conversationId }, { enabled: Boolean(user) && Number.isFinite(conversationId) });
+  const declinedByOther = Boolean(requestState.data?.declinedByOther);
   const send = trpc.commons.messages.send.useMutation({ onSuccess: () => { setText(""); setReplyTo(null); setAttachment(null); AsyncStorage.removeItem(`draft:${conversationId}`).catch(() => {}); AsyncStorage.getItem("acceptedRequests").then((v) => { const arr = v ? JSON.parse(v) : []; if (!arr.includes(conversationId)) { arr.push(conversationId); AsyncStorage.setItem("acceptedRequests", JSON.stringify(arr)).catch(() => {}); } }).catch(() => {}); messages.refetch(); } });
   const edit = trpc.commons.messages.edit.useMutation({ onSuccess: () => messages.refetch() });
   const del = trpc.commons.messages.delete.useMutation({ onSuccess: () => messages.refetch() });
@@ -75,7 +78,7 @@ export default function ChatScreen() {
 
   // Typing indicator signaling
   useEffect(() => {
-    if (!Number.isFinite(conversationId) || !user) return;
+    if (!Number.isFinite(conversationId) || !user || declinedByOther) return;
     if (text.trim()) {
       const t = setTimeout(() => { typingStart.mutate({ conversationId }); }, 300);
       return () => clearTimeout(t);
@@ -105,6 +108,7 @@ export default function ChatScreen() {
   }, []);
 
   const handleSend = useCallback(async () => {
+    if (declinedByOther) return;
     if (!text.trim() && !attachment) return;
     const content = text.trim() || (attachment ? `Attachment: ${attachment.name}` : "");
     try {
@@ -139,7 +143,7 @@ export default function ChatScreen() {
     } catch {
       // send failed
     }
-  }, [text, attachment, conversationId, replyTo, send, uploadAtt]);
+  }, [text, attachment, conversationId, replyTo, send, uploadAtt, declinedByOther]);
 
   if (!user) {
     return <Screen responsive={responsive}><BackBar /><EmptyState icon="lock" title="Sign in to chat" action="Sign in" onAction={() => router.push("/welcome")} /></Screen>;
@@ -277,59 +281,77 @@ export default function ChatScreen() {
           );
         })()}
 
-        <View style={{ flexDirection: "row", gap: 6, alignItems: "center", maxWidth: 820, width: "100%", alignSelf: "center", marginBottom: 6, flexWrap: "wrap" }}>
-          {[
-            { label: "B", insert: "**text**" },
-            { label: "I", insert: "*text*" },
-            { label: "`code`", insert: "`code`" },
-            { label: "```", insert: "```\ncode\n```" },
-            { label: "#", insert: "# heading" },
-            { label: "- list", insert: "- item" },
-            { label: "quote", insert: "> quote" },
-            { label: "link", insert: "[text](url)" },
-          ].map((tool) => (
-            <Pressable key={tool.label} accessibilityRole="button" accessibilityLabel={`Insert ${tool.label}`} onPress={() => setText((prev) => (prev ? `${prev}\n${tool.insert}` : tool.insert))} style={({ pressed }) => [{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: C.subtle }, pressed && { backgroundColor: C.hover }]}>
-              <Txt variant="caption" color={C.ink} style={{ fontFamily: F.mono }}>{tool.label}</Txt>
-            </Pressable>
-          ))}
-          <Pressable accessibilityRole="button" accessibilityLabel={preview ? "Hide preview" : "Show preview"} onPress={() => setPreview((v) => !v)} style={({ pressed }) => [{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: preview ? C.accentSurface : C.subtle }, pressed && { backgroundColor: C.hover }]}>
-            <Txt variant="caption" color={preview ? C.cobalt : C.ink}>{preview ? "Preview on" : "Preview"}</Txt>
-          </Pressable>
-        </View>
-        {preview ? (
-          <View style={{ maxWidth: 820, width: "100%", alignSelf: "center", padding: 10, backgroundColor: C.subtle, borderRadius: 8, marginBottom: 6 }}>
-            <Markdown content={text || "_Nothing to preview_"} />
+        {declinedByOther ? (
+          <View
+            accessibilityRole="alert"
+            accessibilityLabel="Message request declined"
+            style={{ flexDirection: "row", gap: 8, alignItems: "center", maxWidth: 820, width: "100%", alignSelf: "center", paddingHorizontal: 10, paddingVertical: 10, backgroundColor: C.subtle, borderWidth: 1, borderColor: C.line, borderRadius: RADIUS.md, marginBottom: 6 }}
+          >
+            <Feather name="slash" size={16} color={C.red} />
+            <Txt variant="caption" color={C.inkSoft} style={{ flex: 1 }}>
+              This person declined your message request. You cannot send new messages in this conversation.
+            </Txt>
           </View>
         ) : null}
-        <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-end", maxWidth: 820, width: "100%", alignSelf: "center" }}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Attach file" onPress={pickAttachment} style={({ pressed }) => [{ width: 44, height: 44, borderRadius: RADIUS.md, backgroundColor: C.subtle, alignItems: "center", justifyContent: "center" }, pressed && { backgroundColor: C.hover }]}>
-            <Feather name="paperclip" size={18} color={C.muted} />
-          </Pressable>
-          <TextInput
-            value={text}
-            onChangeText={setText}
-            placeholder="Write a message…"
-            placeholderTextColor={C.muted}
-            accessibilityLabel="Message"
-            style={{
-              flex: 1,
-              minHeight: 44,
-              maxHeight: 120,
-              borderWidth: 1,
-              borderColor: C.line,
-              borderRadius: RADIUS.md,
-              paddingHorizontal: 12,
-              paddingVertical: 10,
-              color: C.foreground,
-              backgroundColor: C.surface,
-              fontFamily: F.sansRegular,
-              fontSize: 14,
-              lineHeight: 22,
-            }}
-            multiline
-          />
-          <Button title="Send" small icon="send" onPress={handleSend} loading={send.isPending || uploadAtt.isPending} />
-        </View>
+
+        {declinedByOther ? null : (
+          <View>
+            <View style={{ flexDirection: "row", gap: 6, alignItems: "center", maxWidth: 820, width: "100%", alignSelf: "center", marginBottom: 6, flexWrap: "wrap" }}>
+              {[
+                { label: "B", insert: "**text**" },
+                { label: "I", insert: "*text*" },
+                { label: "`code`", insert: "`code`" },
+                { label: "```", insert: "```\ncode\n```" },
+                { label: "#", insert: "# heading" },
+                { label: "- list", insert: "- item" },
+                { label: "quote", insert: "> quote" },
+                { label: "link", insert: "[text](url)" },
+              ].map((tool) => (
+                <Pressable key={tool.label} accessibilityRole="button" accessibilityLabel={`Insert ${tool.label}`} onPress={() => setText((prev) => (prev ? `${prev}\n${tool.insert}` : tool.insert))} style={({ pressed }) => [{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: C.subtle }, pressed && { backgroundColor: C.hover }]}>
+                  <Txt variant="caption" color={C.ink} style={{ fontFamily: F.mono }}>{tool.label}</Txt>
+                </Pressable>
+              ))}
+              <Pressable accessibilityRole="button" accessibilityLabel={preview ? "Hide preview" : "Show preview"} onPress={() => setPreview((v) => !v)} style={({ pressed }) => [{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: preview ? C.accentSurface : C.subtle }, pressed && { backgroundColor: C.hover }]}>
+                <Txt variant="caption" color={preview ? C.cobalt : C.ink}>{preview ? "Preview on" : "Preview"}</Txt>
+              </Pressable>
+            </View>
+            {preview ? (
+              <View style={{ maxWidth: 820, width: "100%", alignSelf: "center", padding: 10, backgroundColor: C.subtle, borderRadius: 8, marginBottom: 6 }}>
+                <Markdown content={text || "_Nothing to preview_"} />
+              </View>
+            ) : null}
+
+            <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-end", maxWidth: 820, width: "100%", alignSelf: "center" }}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Attach file" onPress={pickAttachment} style={({ pressed }) => [{ width: 44, height: 44, borderRadius: RADIUS.md, backgroundColor: C.subtle, alignItems: "center", justifyContent: "center" }, pressed && { backgroundColor: C.hover }]}>
+                <Feather name="paperclip" size={18} color={C.muted} />
+              </Pressable>
+              <TextInput
+                value={text}
+                onChangeText={setText}
+                placeholder="Write a message…"
+                placeholderTextColor={C.muted}
+                accessibilityLabel="Message"
+                style={{
+                  flex: 1,
+                  minHeight: 44,
+                  maxHeight: 120,
+                  borderWidth: 1,
+                  borderColor: C.line,
+                  borderRadius: RADIUS.md,
+                  paddingHorizontal: 12,
+                  paddingVertical: 10,
+                  color: C.foreground,
+                  backgroundColor: C.surface,
+                  fontFamily: F.sansRegular,
+                  fontSize: 14,
+                  lineHeight: 22,
+                }}
+                multiline
+              />
+              <Button title="Send" small icon="send" onPress={handleSend} loading={send.isPending || uploadAtt.isPending} />
+            </View>
+          </View>
+        )}
       </View>
 
       <Dialog

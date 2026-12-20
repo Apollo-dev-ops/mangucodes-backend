@@ -57,6 +57,9 @@ let privateCommunityId = 0;
 let inviteCommunityId = 0;
 let directConversationId = 0;
 let pendingConversationId = 0;
+let declinedConversationId = 0;
+let groupConversationId = 0;
+let channelConversationId = 0;
 let privateMessageId = 0;
 let legacyCommunityId = 0;
 
@@ -145,6 +148,7 @@ beforeAll(async () => {
     .values({ kind: "channel", channelId: channel.id, title: "p2-channel" })
     .returning();
   conversationIds.push(channelConv.id);
+  channelConversationId = channelConv.id;
 
   const [directConv] = await db.insert(conversations).values({ kind: "direct", title: null }).returning();
   directConversationId = directConv.id;
@@ -166,6 +170,27 @@ beforeAll(async () => {
     .values({ conversationId: pendingConversationId, authorId: ownerId, content: "message request hello" })
     .returning();
   messageIds.push(requestMessage.id);
+
+  const [declinedConv] = await db.insert(conversations).values({ kind: "direct", title: null }).returning();
+  declinedConversationId = declinedConv.id;
+  conversationIds.push(declinedConv.id);
+  await db.insert(conversationMembers).values([
+    { conversationId: declinedConversationId, userId: ownerId, requestStatus: "accepted" },
+    { conversationId: declinedConversationId, userId: memberId, requestStatus: "declined" },
+  ]);
+  const [declinedMessage] = await db
+    .insert(messages)
+    .values({ conversationId: declinedConversationId, authorId: ownerId, content: "declined request hello" })
+    .returning();
+  messageIds.push(declinedMessage.id);
+
+  const [groupConv] = await db.insert(conversations).values({ kind: "group", title: "p2 group" }).returning();
+  groupConversationId = groupConv.id;
+  conversationIds.push(groupConv.id);
+  await db.insert(conversationMembers).values([
+    { conversationId: groupConversationId, userId: ownerId, requestStatus: "accepted" },
+    { conversationId: groupConversationId, userId: memberId, requestStatus: "accepted" },
+  ]);
 
   const [message] = await db
     .insert(messages)
@@ -425,6 +450,57 @@ describe("R-08 message request readability", () => {
   it("blocks reading again after the request is declined", async () => {
     await callerFor(memberCtx).commons.conversations.declineRequest({ conversationId: pendingConversationId });
     await expect(listPending()).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+});
+
+describe("P3-01 declined message request", () => {
+  it("blocks the sender after the recipient declines", async () => {
+    await expect(
+      callerFor(ownerCtx).commons.messages.send({ conversationId: declinedConversationId, content: "after decline" }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN", message: "This person declined your message request." });
+  });
+
+  it("keeps the declined conversation out of the recipient's list", async () => {
+    const rows = await callerFor(memberCtx).commons.conversations.list();
+    expect(rows.map((row) => row.id)).not.toContain(declinedConversationId);
+    expect(JSON.stringify(rows)).not.toContain("declined request hello");
+  });
+
+  it("reports the decline to the sender's chat screen", async () => {
+    const declined = await callerFor(ownerCtx).commons.conversations.requestState({ conversationId: declinedConversationId });
+    expect(declined).toEqual({ declinedByOther: true });
+    const accepted = await callerFor(ownerCtx).commons.conversations.requestState({ conversationId: directConversationId });
+    expect(accepted).toEqual({ declinedByOther: false });
+  });
+
+  it("blocks a declined recipient from reading request state", async () => {
+    await expect(
+      callerFor(memberCtx).commons.conversations.requestState({ conversationId: declinedConversationId }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("still lists the conversation for the sender", async () => {
+    const rows = await callerFor(ownerCtx).commons.conversations.list();
+    expect(rows.map((row) => row.id)).toContain(declinedConversationId);
+  });
+
+  it("keeps accepted direct conversations readable and writable", async () => {
+    await expect(
+      callerFor(memberCtx).commons.messages.send({ conversationId: directConversationId, content: "accepted reply" }),
+    ).resolves.toBeTruthy();
+    const ownerRows = await callerFor(ownerCtx).commons.conversations.list();
+    const memberRows = await callerFor(memberCtx).commons.conversations.list();
+    expect(ownerRows.map((row) => row.id)).toContain(directConversationId);
+    expect(memberRows.map((row) => row.id)).toContain(directConversationId);
+  });
+
+  it("does not change group or channel sending", async () => {
+    await expect(
+      callerFor(memberCtx).commons.messages.send({ conversationId: groupConversationId, content: "group reply" }),
+    ).resolves.toBeTruthy();
+    await expect(
+      callerFor(adminCtx).commons.messages.send({ conversationId: channelConversationId, content: "channel reply" }),
+    ).resolves.toBeTruthy();
   });
 });
 

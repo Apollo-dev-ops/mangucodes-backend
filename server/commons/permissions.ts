@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, ne } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 
 import { getDb } from "../db";
@@ -159,6 +159,27 @@ export async function assertConversationWrite(db: Db, conversationId: number, us
     throw new TRPCError({ code: "FORBIDDEN", message: "You do not have access to this conversation." });
   }
   await assertAcceptedMembership(db, conversationId, userId, "write");
+  // A declined request closes a direct conversation for the sender too. The
+  // recipient cannot read it, so the sender must not keep writing into it.
+  if (conv.kind === "direct" && (await hasDeclinedParticipant(db, conversationId, userId))) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "This person declined your message request." });
+  }
+}
+
+/** True when another member of this conversation declined their request. */
+export async function hasDeclinedParticipant(db: Db, conversationId: number, userId: number): Promise<boolean> {
+  const rows = await db
+    .select({ id: conversationMembers.id })
+    .from(conversationMembers)
+    .where(
+      and(
+        eq(conversationMembers.conversationId, conversationId),
+        ne(conversationMembers.userId, userId),
+        eq(conversationMembers.requestStatus, "declined"),
+      ),
+    )
+    .limit(1);
+  return rows.length > 0;
 }
 
 export async function assertMessageAccess(db: Db, messageId: number, userId: number, platformRole?: string): Promise<{ conversationId: number }> {

@@ -26,7 +26,7 @@ The server-side authorization layer was the real control plane in Phase 1, and i
 still is. Phase 2 closed the gaps that existed on top of it:
 
 - Private conversation tables no longer have a client-side Realtime path in the
-  app, and a migration proposes to remove their `public read` policy and their
+  app, and migration `0004` removes their `public read` policy and their
   Realtime publication membership.
 - Private and invite-only community metadata is now filtered in `list`,
   `discover` and `search`.
@@ -35,6 +35,8 @@ still is. Phase 2 closed the gaps that existed on top of it:
 - Attachment download now follows the target's own access rules, and the generic
   storage redirect refuses `attachments/` keys.
 - Commons profile `invisible` presence is no longer revealed to other users.
+- The client no longer contains a Supabase client module, and the public anon key
+  is no longer written into the client build.
 - Channel conversation mute/archive settings now persist instead of silently
   doing nothing.
 
@@ -73,11 +75,12 @@ synthetic rows only (see F-01 and section D).
   - Live DB has `public read` (`FOR SELECT USING (true)`) on
     `commons_messages`, `commons_conversations` and `commons_conversation_members`.
   - All three are members of the `supabase_realtime` publication.
-  - The client ships the public anon key (`lib/supabase.ts`), and there are no
+  - The client shipped the public anon key (`lib/supabase.ts`), and there are no
     Supabase Auth users, so `auth.uid()` is null and the permissive policy matches
-    the `anon` role. Any holder of that key can read those tables through
-    PostgREST, and any Realtime client that names the correct table receives
-    row payloads.
+    the `anon` role. Any holder of that key could read those tables through
+    PostgREST, and any Realtime client that names the correct table received
+    row payloads. The key is public by design, so the fix is the policy and
+    publication change, not key rotation.
 
 **Root cause:** permissive `SELECT` policies and Realtime publication membership
 on tables that hold private communications, combined with a client that has a
@@ -132,9 +135,11 @@ claim.
 **Test results:** 3/3 pass. They are source and migration assertions. The live
 delivery test above was a manual verification, not part of the suite.
 
-**Remaining risk:** `lib/supabase.ts` is now unused but still configured with the
-anon key through `expoConfig.extra`. Removing the client module and the key from
-the build is a recommended follow-up.
+**Client cleanup:** `lib/supabase.ts`, the `@supabase/supabase-js` dependency and
+the client-side `supabaseUrl` / `supabaseAnonKey` values were removed from
+`app.config.ts`, `eas.json`, `Dockerfile` and `scripts/load-env.js`. A fresh
+`build:web` contains no `sb_publishable` string. The server still reaches the
+database through `SUPABASE_DATABASE_URL`; nothing on the server used the anon key.
 
 ---
 
@@ -403,18 +408,20 @@ were never synchronized.
 **Remediation**
 
 - `channels.create` now adds the creator as a channel member and as a
-  conversation member, so the new channel works for its creator.
-- New `ensureConversationMembership` creates the conversation membership row on
-  demand for channel conversations before a per-conversation setting is written.
-  It does nothing for direct and group conversations, so those models do not
-  change.
+  conversation member in the same mutation, so the new channel is usable for its
+  creator and the two membership models start in step.
 - Access checks are unchanged: non-members still get `FORBIDDEN` before any row
   is created.
+- A draft on-demand backfill (`ensureConversationMembership`) was written and
+  then removed in review. It repaired mute and archive for older channel
+  conversations, but that is a feature fix, not a security fix, and it wrote
+  membership rows from a settings mutation. Per-conversation settings on channel
+  conversations still behave as they did before Phase 2.
 
-**Tests added:** mute persists for a channel member; archive persists; a
-non-member is refused and no row is created. 3 tests.
+**Tests added:** one test asserts that `channels.create` writes the creator row
+in both `channels` and `conversations` membership tables.
 
-**Test results:** 3/3 pass.
+**Test results:** 1/1 pass.
 
 **Remaining risk:** there is still no channel join flow, so channel membership
 for other users cannot be created through the API. When such a flow is added, it
@@ -488,6 +495,10 @@ made visible to reviewers (ClamAV sidecar, or a hosted scanning API), and set
 - **Database access:** unchanged. The API still connects with the BYPASSRLS role,
   so RLS is not the control plane. The proposed migration only removes direct
   client access.
+- **Client build:** the Supabase client module and the public anon key are
+  removed from the app. The app has no direct database path; it talks to the API
+  only. This reduces the attack surface and prevents an accidental return to
+  client-side table reads.
 - **Storage:** the generic `/manus-storage/*` redirect no longer serves
   `attachments/` keys. Attachment metadata and bytes now pass an approval check
   and a target-visibility check.
@@ -516,6 +527,10 @@ is not on PATH in this environment, so the pinned package manager was used throu
 | 9 | `npx -y pnpm@9.12.0 exec vitest run tests/security-phase2.test.ts tests/commons-permissions.test.ts tests/commons-mute-archive-requests.test.ts --fileParallelism=false` (after the migration) | exit code 0 — `Test Files 3 passed (3)`, `Tests 62 passed (62)` |
 | 10 | `npx -y pnpm@9.12.0 check` (after the migration) | exit code 0 |
 | 11 | `git status --short`, `git diff --stat` | 6 modified files and 3 new files (see G) |
+| 12 | `npx -y pnpm@9.12.0 install --lockfile-only`, then `npx -y pnpm@9.12.0 install --frozen-lockfile` (after removing the Supabase client) | lockfile contains 0 `@supabase/supabase-js` entries; frozen install exit code 0 |
+| 13 | `npx -y pnpm@9.12.0 check` (review pass) | exit code 0 |
+| 14 | `npx -y pnpm@9.12.0 exec vitest run tests/security-phase2.test.ts tests/commons-permissions.test.ts --fileParallelism=false` (review pass) | exit code 0 — `Test Files 2 passed (2)`, `Tests 44 passed (44)` |
+| 15 | `npx -y pnpm@9.12.0 build:web`, then grep `web-build` for `sb_publishable` and `supabase` | export exit code 0; no `sb_publishable` match; only the `supabase` skill keyword in the taxonomy data matches |
 
 The two `scripts/tmp-*.mjs` files were temporary verification helpers and were
 deleted after use; they are not part of the change.
@@ -584,9 +599,9 @@ with the anon key.
 | R-02 | Presigned attachment URL lifetime is controlled by Forge and could not be measured here (Forge keys are not set); an issued URL is not caller-bound. | MEDIUM | Measure the TTL in a configured environment; if long, add a short-lived server token redirect. |
 | R-03 | No malware scanner. Uploads are quarantined for human review only. | MEDIUM | Add a scanner step before review; keep the "not scanned" UI notice until then. |
 | R-04 | Rate limits are process-local and reset on restart; multiple replicas multiply the allowance. | MEDIUM | Shared counter (Redis/managed) or edge limiter before horizontal scaling. |
-| R-05 | The public anon key is still configured in the client (`expoConfig.extra`) and `lib/supabase.ts` is now unused. | LOW | Remove the Supabase client module and the anon key from the client build. |
+| R-05 | ~~The public anon key is still configured in the client.~~ **Closed**: the Supabase client module, its dependency and the client-side key values were removed, and a fresh web build contains no `sb_publishable` string. | **Closed** | Re-check the web export after any change to `app.config.ts`. |
 | R-06 | Two community models: legacy `communities` has no roles or visibility while `commons_communities` does, so "community permission" means different things in projects and Commons. | LOW | Unify the models or document the label-only role of legacy communities. |
-| R-07 | Channel membership has no join endpoint; channel conversations rely on membership rows that only the creator and seed data produce. | LOW | Build a join/leave flow that also writes the conversation membership row. |
+| R-07 | Channel membership has no join endpoint; only the creator and seed data produce membership rows, so mute and archive on channel conversations remain a no-op for other members. | LOW | Build a join/leave flow that also writes the conversation membership row. |
 | R-08 | Message requests: a direct-conversation recipient with `requestStatus = "pending"` can already read the conversation, because `assertConversationRead` checks membership only. | LOW | Decide whether pending requests should be readable before acceptance. |
 | R-09 | No device or browser end-to-end run was possible. Live Realtime and PostgREST behaviour was verified with synthetic rows only. | LOW | Run a device pass on chat send and history after the change. |
 
@@ -597,28 +612,38 @@ with the anon key.
 - Repository: `mangucodes`
 - Branch: `security/phase-2-remediation` (created from `qa/production-readiness`)
 - Starting commit: `cb93520bb88cc2aa20be07f702ed781fb96ab217`
-- Final commits: see the two commits on this branch (`git log --oneline -2`);
-  the hash is repeated in the final response.
+- Final commits: two on this branch — the remediation commit and the review
+  commit that removed the client Supabase module and trimmed the F-08 change
+  (`git log --oneline -2`); the hashes are repeated in the final response.
 - Pushed: **no**. Deployed: **no**.
-- Total diff: 6 modified files, 3 new files.
+- Total diff against `cb93520`: 12 modified files, 1 deleted file, 4 new files.
 
 Modified files:
 
 - `app/chat.tsx`
+- `app.config.ts`
+- `Dockerfile`
+- `eas.json`
+- `package.json`
+- `pnpm-lock.yaml`
 - `scripts/apply-rls.mjs`
+- `scripts/load-env.js`
 - `server/_core/storageProxy.ts`
 - `server/commons/permissions.ts`
 - `server/ecosystem.ts`
 - `server/routers.ts`
+
+Deleted files:
+
+- `lib/supabase.ts` (unused after the Realtime removal)
 
 New files:
 
 - `drizzle/migrations/0004_phase2_private_realtime.sql`
 - `tests/security-phase2.test.ts`
 - `docs/security/PHASE_2_SECURITY_REMEDIATION.md` (this report)
-
-`docs/security/` is untracked as a directory; it also holds the Phase 1 report
-from the previous phase, which was left unchanged.
+- `docs/security/PHASE_1_DATABASE_SECURITY_AUDIT.md` (from the previous phase,
+  committed unchanged so the evidence lives with the fix)
 
 ---
 

@@ -137,24 +137,6 @@ export async function assertMessageAccess(db: Db, messageId: number, userId: num
   return { conversationId };
 }
 
-/**
- * Channel conversations carry their membership on the channel, not on the
- * conversation. Settings that live on the conversation membership row (mute,
- * archive, read marker) need that row to exist, so create it on demand.
- */
-export async function ensureConversationMembership(db: Db, conversationId: number, userId: number): Promise<void> {
-  const conv = await getConversation(db, conversationId);
-  if (!conv) throw new TRPCError({ code: "NOT_FOUND", message: "Conversation not found." });
-  if (conv.kind !== "channel") return;
-  const rows = await db
-    .select({ id: conversationMembers.id })
-    .from(conversationMembers)
-    .where(and(eq(conversationMembers.conversationId, conversationId), eq(conversationMembers.userId, userId)))
-    .limit(1);
-  if (rows.length > 0) return;
-  await db.insert(conversationMembers).values({ conversationId, userId, requestStatus: "accepted" });
-}
-
 export async function assertChannelAccess(db: Db, channelId: number, userId: number, platformRole?: string, requireMember = false): Promise<void> {
   const ch = await getChannel(db, channelId);
   if (!ch) throw new TRPCError({ code: "NOT_FOUND", message: "Channel not found." });

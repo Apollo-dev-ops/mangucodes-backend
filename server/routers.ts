@@ -75,7 +75,6 @@ import {
   canManageCommunity,
   canModerateCommunity,
   activeCommunityIds,
-  ensureConversationMembership,
 } from "./commons/permissions";
 import { judgeCode, SUPPORTED_LANGUAGES } from "./judge";
 import { getSearchMeta, runSearch } from "./search/engine";
@@ -2448,16 +2447,12 @@ export const appRouter = router({
       setMuted: protectedProcedure.input(z.object({ conversationId: z.number().int(), muted: z.boolean() })).mutation(async ({ ctx, input }) => {
         const db = await requireDb();
         await assertConversationRead(db, input.conversationId, ctx.user.id, ctx.user.role);
-        // Channel conversations have no membership row until a member uses a
-        // per-conversation setting. Create it so the setting is not a no-op.
-        await ensureConversationMembership(db, input.conversationId, ctx.user.id);
         await db.update(conversationMembers).set({ muted: input.muted }).where(and(eq(conversationMembers.conversationId, input.conversationId), eq(conversationMembers.userId, ctx.user.id)));
         return { ok: true };
       }),
       setArchived: protectedProcedure.input(z.object({ conversationId: z.number().int(), archived: z.boolean() })).mutation(async ({ ctx, input }) => {
         const db = await requireDb();
         await assertConversationRead(db, input.conversationId, ctx.user.id, ctx.user.role);
-        await ensureConversationMembership(db, input.conversationId, ctx.user.id);
         await db.update(conversationMembers).set({ archived: input.archived }).where(and(eq(conversationMembers.conversationId, input.conversationId), eq(conversationMembers.userId, ctx.user.id)));
         return { ok: true };
       }),

@@ -7,12 +7,8 @@ COPY . .
 # Public values are baked into the Expo web bundle at export time. Leave
 # EXPO_PUBLIC_API_BASE_URL empty when Express serves the web build itself.
 ARG EXPO_PUBLIC_API_BASE_URL=""
-ARG EXPO_PUBLIC_SUPABASE_URL=""
-ARG EXPO_PUBLIC_SUPABASE_ANON_KEY=""
 ENV CI=1 \
-    EXPO_PUBLIC_API_BASE_URL=$EXPO_PUBLIC_API_BASE_URL \
-    EXPO_PUBLIC_SUPABASE_URL=$EXPO_PUBLIC_SUPABASE_URL \
-    EXPO_PUBLIC_SUPABASE_ANON_KEY=$EXPO_PUBLIC_SUPABASE_ANON_KEY
+    EXPO_PUBLIC_API_BASE_URL=$EXPO_PUBLIC_API_BASE_URL
 RUN pnpm build && pnpm build:web
 
 # Fail the build when the web export did not produce a usable app.

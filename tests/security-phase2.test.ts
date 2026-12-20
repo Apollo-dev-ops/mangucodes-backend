@@ -55,7 +55,6 @@ let platformAdminId = 0;
 let publicCommunityId = 0;
 let privateCommunityId = 0;
 let inviteCommunityId = 0;
-let channelConversationId = 0;
 let directConversationId = 0;
 let privateMessageId = 0;
 let legacyCommunityId = 0;
@@ -144,7 +143,6 @@ beforeAll(async () => {
     .insert(conversations)
     .values({ kind: "channel", channelId: channel.id, title: "p2-channel" })
     .returning();
-  channelConversationId = channelConv.id;
   conversationIds.push(channelConv.id);
 
   const [directConv] = await db.insert(conversations).values({ kind: "direct", title: null }).returning();
@@ -360,28 +358,25 @@ describe("F-06 profile presence privacy", () => {
 });
 
 describe("F-08 channel conversation membership", () => {
-  it("persists mute for a channel conversation member", async () => {
-    await callerFor(adminCtx).commons.conversations.setMuted({ conversationId: channelConversationId, muted: true });
-    const rows = await db
+  it("adds the creator as a channel and conversation member", async () => {
+    const slug = `p2-created-${Date.now()}`;
+    await callerFor(ownerCtx).commons.channels.create({ name: slug, slug, communityId: publicCommunityId });
+    const [created] = await db.select().from(channels).where(eq(channels.slug, slug));
+    expect(created).toBeTruthy();
+    channelIds.push(created.id);
+    const channelMemberRows = await db
+      .select()
+      .from(channelMembers)
+      .where(and(eq(channelMembers.channelId, created.id), eq(channelMembers.userId, ownerId)));
+    expect(channelMemberRows).toHaveLength(1);
+    const [conv] = await db.select().from(conversations).where(eq(conversations.channelId, created.id));
+    expect(conv).toBeTruthy();
+    conversationIds.push(conv.id);
+    const convMemberRows = await db
       .select()
       .from(conversationMembers)
-      .where(and(eq(conversationMembers.conversationId, channelConversationId), eq(conversationMembers.userId, adminId)));
-    expect(rows[0]?.muted).toBe(true);
-  });
-
-  it("persists archive for a channel conversation member", async () => {
-    await callerFor(adminCtx).commons.conversations.setArchived({ conversationId: channelConversationId, archived: true });
-    const rows = await db
-      .select()
-      .from(conversationMembers)
-      .where(and(eq(conversationMembers.conversationId, channelConversationId), eq(conversationMembers.userId, adminId)));
-    expect(rows[0]?.archived).toBe(true);
-  });
-
-  it("does not create membership for a non-member", async () => {
-    await expect(
-      callerFor(outsiderCtx).commons.conversations.setMuted({ conversationId: channelConversationId, muted: true }),
-    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+      .where(and(eq(conversationMembers.conversationId, conv.id), eq(conversationMembers.userId, ownerId)));
+    expect(convMemberRows).toHaveLength(1);
   });
 });
 

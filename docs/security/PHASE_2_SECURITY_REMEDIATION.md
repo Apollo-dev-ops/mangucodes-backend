@@ -527,16 +527,81 @@ and the recipient list returned every conversation the caller belongs to.
   still lists the conversation, accepted direct conversations stay readable and
   writable, and group and channel sending is unchanged.
 
-**Test results:** the database-free suite passes 5/5. The database-backed block
-was added but **not run**, because no dedicated test database is available and
-the configured `SUPABASE_DATABASE_URL` points at the live Supabase host. See
-section D.
+**Test results:** the database-free suite passes 5/5. The database-backed block inside `tests/security-phase2.test.ts` now passes too, because a local test database exists (see `LOCAL_TEST_DATABASE.md`). See section D.
 
 **Remaining risk:** the decline is final. There is no reopen flow, so a sender
 cannot ask again in the same conversation. A future reopen or retry flow must
 reset `requestStatus` for both members, otherwise the sender stays blocked.
 
 ---
+
+### P3-02 — Private profile privacy (follow-up, MEDIUM)
+
+Committed as `cf26a69`.
+
+**Remediation**
+
+- New shared rule `isCommonsProfileVisible({ userId, isPrivate }, viewerId)` in
+  `server/commons/permissions.ts`. It takes the authenticated identity from the
+  request context; no viewer id comes from the client.
+- The Commons directory removes hidden rows in SQL before `ORDER BY`, `LIMIT`
+  and `OFFSET`, so a hidden row cannot take a page slot. The same rule runs
+  again on the returned rows as a second guard.
+- `profiles.list`, `profiles.get`, `commons.profiles` and the `discover` member
+  results use the rule. A Commons profile with no legacy profile row stays
+  public.
+- `profile.public` and `community.member` show the bio and the interests of a
+  private profile only to the owner and to accepted followers. Work follows the
+  same rule. One rule now covers all three fields.
+- `practice.leaderboard` and `community.leaderboard` remove private profiles
+  before ranking, and ranks are recomputed.
+- Search 2.0 keeps its `profiles.isPrivate = false` filter, so a private profile
+  is not a member result even for its owner.
+- No new table, column, migration, dependency or admin exception.
+
+**Tests:** `tests/commons-profile-privacy.test.ts`, 24 database-free tests over
+real router paths (fake Drizzle client). They cover the directory, the page
+window order, `discover`, both profile endpoints, both leaderboards, the bio and
+interests rule for outsider, anonymous caller, owner and accepted follower, and
+the Search 2.0 filter.
+
+### P3-04 — Body size limits (follow-up)
+
+**Verification: confirmed.** `express.json` and `express.urlencoded` accepted a
+50 MB body on every route before any authentication ran.
+
+**Remediation**
+
+- `server/_core/index.ts` picks the parser by path: 1 MB by default, 45 MB for
+  `POST /api/trpc/attachments.upload` (a file travels as base64 in the body, and
+  a 30 MB media file is about 40 MB after encoding), and 5 MB for
+  `/api/github/*` (webhook payloads).
+- `express.urlencoded` is capped at 1 MB.
+- A new error handler turns an oversized body into `413` with a JSON message
+  instead of a stack trace.
+
+**Measured:** with the server on the local database, a 2 MB JSON body to
+`/api/health` returned `413`, and the same 2 MB body to
+`/api/trpc/attachments.upload` reached the auth check (`401`, not `413`), so the
+upload route keeps its larger limit.
+
+### Inbox query count (performance follow-up)
+
+**Verification: confirmed.** `conversations.list` ran three queries per
+conversation (last message, unread count, own message count) on top of the
+membership and conversation queries.
+
+**Remediation:** the three per-conversation queries became three grouped queries
+for the whole inbox (latest message per conversation, message counts per author,
+unread counts with a join on the caller's membership row). The declined-request
+rule, previews, unread counts and request flags do not change.
+
+**Measured on the local database, 40 conversations for one user:** 122 queries /
+160 ms before, 5 queries / 37 ms after. The count is now constant in the number
+of conversations.
+
+**Tests:** `tests/inbox-list.test.ts`, 4 database-backed tests for preview,
+unread count, own message count, the declined row and the empty inbox.
 
 ## C. Architecture changes
 
@@ -610,14 +675,22 @@ is not on PATH in this environment, so the pinned package manager was used throu
 | 17 | `npx -y pnpm@9.12.0 check` (after P3-01) | exit code 0 |
 | 18 | `npx -y pnpm@9.12.0 exec vitest run tests/declined-request-send.test.ts` (after P3-01) | exit code 0 — `Test Files 1 passed (1)`, `Tests 5 passed (5)`; no database connection |
 | 19 | `npx -y pnpm@9.12.0 lint` (after P3-01) | exit code 0 — 10 warnings, 0 errors |
+| 20 | `npx -y pnpm@9.12.0 exec vitest run --fileParallelism=false` with `SUPABASE_DATABASE_URL` set to the local database (after P3-02, P3-04 and the inbox change) | exit code 0 — `Tests 293 passed (293)`, duration 49.08 s |
+| 21 | `npx -y pnpm@9.12.0 check` (same change) | exit code 0 |
+| 22 | `npx -y pnpm@9.12.0 lint` (same change) | exit code 0 — 10 warnings, 0 errors |
+| 23 | Local server, `POST /api/health` with a 2 MB JSON body / `POST /api/trpc/attachments.upload` with the same body | `413` / `401` (auth reached) |
+| 24 | Query counter around one `conversations.list` call with 40 conversations, old and new code | 122 queries / 160 ms, then 5 queries / 37 ms |
+
+A local PostgreSQL now exists for these runs, so the database-backed suites are
+no longer blocked. The setup is in `docs/security/LOCAL_TEST_DATABASE.md`. The
+full suite above ran against that database, not against production.
 
 The two `scripts/tmp-*.mjs` files were temporary verification helpers and were
 deleted after use; they are not part of the change.
 
 Not run, with reasons:
 
-- `pnpm lint` (`expo lint`): not part of the requested checks and likely to report
-  pre-existing findings across the app; it would not validate this change.
+- `pnpm lint` (`expo lint`) was run after P3-01, P3-02, P3-04 and the inbox change: exit code 0, 10 warnings, 0 errors.
 - `pnpm build` / `pnpm build:web`: no build-affecting configuration changed;
   typecheck covers the TypeScript surface. The app bundle was not produced.
 - Full `pnpm test`: the suites most exposed to this change were run (permissions,

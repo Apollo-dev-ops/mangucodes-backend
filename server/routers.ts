@@ -2456,38 +2456,77 @@ export const appRouter = router({
       list: protectedProcedure.query(async ({ ctx }) => {
         const db = await requireDb();
         const memberships = await db.select().from(conversationMembers).where(eq(conversationMembers.userId, ctx.user.id));
+        if (!memberships.length) return [];
+        const memberByConv = new Map(memberships.map((m) => [m.conversationId, m]));
         const ids = memberships.map((m) => m.conversationId);
-        if (!ids.length) return [];
         const convs = await db.select().from(conversations).where(inArray(conversations.id, ids)).orderBy(desc(conversations.createdAt));
-        const out = [];
-        for (const conv of convs) {
-          const membership = memberships.find((m) => m.conversationId === conv.id);
-          // A declined request is closed for this member: no list entry, preview
-          // or unread count. The sender still sees the conversation.
-          if (membership?.requestStatus === "declined") continue;
-          const lastRead = membership?.lastReadAt ?? null;
-          const lastMsgRows = await db.select().from(messages).where(eq(messages.conversationId, conv.id)).orderBy(desc(messages.id)).limit(1);
-          const last = lastMsgRows[0] ?? null;
-          const unreadWhere = lastRead
-            ? and(eq(messages.conversationId, conv.id), gt(messages.createdAt, lastRead), ne(messages.authorId, ctx.user.id))
-            : and(eq(messages.conversationId, conv.id), ne(messages.authorId, ctx.user.id));
-          const unreadRows = await db.select({ c: count() }).from(messages).where(unreadWhere);
-          const myMsgRows = await db.select({ c: count() }).from(messages).where(and(eq(messages.conversationId, conv.id), eq(messages.authorId, ctx.user.id)));
-          const myMessageCount = Number(myMsgRows[0]?.c ?? 0);
-          const isRequest = conv.kind === "direct" && myMessageCount === 0;
-          out.push({
+        // A declined request is closed for this member: no list entry, preview
+        // or unread count. The sender still sees the conversation.
+        const visible = convs.filter((conv) => memberByConv.get(conv.id)?.requestStatus !== "declined");
+        if (!visible.length) return [];
+        const visibleIds = visible.map((conv) => conv.id);
+        // Three grouped queries cover every conversation in the inbox, so the
+        // number of queries does not grow with the number of conversations.
+        const [lastRows, countRows, unreadRows] = await Promise.all([
+          db
+            .select()
+            .from(messages)
+            .where(
+              inArray(
+                messages.id,
+                db
+                  .select({ id: sql<number>`max(${messages.id})` })
+                  .from(messages)
+                  .where(inArray(messages.conversationId, visibleIds))
+                  .groupBy(messages.conversationId),
+              ),
+            ),
+          db
+            .select({ conversationId: messages.conversationId, authorId: messages.authorId, c: count() })
+            .from(messages)
+            .where(inArray(messages.conversationId, visibleIds))
+            .groupBy(messages.conversationId, messages.authorId),
+          db
+            .select({ conversationId: messages.conversationId, c: count() })
+            .from(messages)
+            .innerJoin(
+              conversationMembers,
+              and(eq(conversationMembers.conversationId, messages.conversationId), eq(conversationMembers.userId, ctx.user.id)),
+            )
+            .where(
+              and(
+                inArray(messages.conversationId, visibleIds),
+                ne(messages.authorId, ctx.user.id),
+                or(isNull(conversationMembers.lastReadAt), gt(messages.createdAt, conversationMembers.lastReadAt)),
+              ),
+            )
+            .groupBy(messages.conversationId),
+        ]);
+        const lastByConv = new Map(lastRows.map((row) => [row.conversationId, row]));
+        const totalByConv = new Map<number, number>();
+        const mineByConv = new Map<number, number>();
+        for (const row of countRows) {
+          const total = Number(row.c ?? 0);
+          totalByConv.set(row.conversationId, (totalByConv.get(row.conversationId) ?? 0) + total);
+          if (row.authorId === ctx.user.id) mineByConv.set(row.conversationId, total);
+        }
+        const unreadByConv = new Map(unreadRows.map((row) => [row.conversationId, Number(row.c ?? 0)]));
+        return visible.map((conv) => {
+          const membership = memberByConv.get(conv.id);
+          const last = lastByConv.get(conv.id) ?? null;
+          const myMessageCount = mineByConv.get(conv.id) ?? 0;
+          return {
             ...conv,
             lastMessageAt: last?.createdAt ?? null,
             lastMessagePreview: last && !last.deletedAt ? last.content : null,
-            unreadCount: Number(unreadRows[0]?.c ?? 0),
+            unreadCount: unreadByConv.get(conv.id) ?? 0,
             myMessageCount,
-            isRequest,
+            isRequest: conv.kind === "direct" && myMessageCount === 0,
             muted: membership?.muted ?? false,
             archived: membership?.archived ?? false,
             requestStatus: membership?.requestStatus ?? "accepted",
-          });
-        }
-        return out;
+          };
+        });
       }),
       members: protectedProcedure.input(z.object({ conversationId: z.number().int() })).query(async ({ ctx, input }) => {
         const db = await requireDb();

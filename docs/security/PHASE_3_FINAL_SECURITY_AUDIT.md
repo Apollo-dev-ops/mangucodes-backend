@@ -60,8 +60,8 @@ Final status: OPEN.
 |---|---|---|---|
 | F-01 | High | Database role | Runtime uses postgres with BYPASSRLS; least-privilege role not created. Blocked (requires role creation + migration user approval). |
 | F-02 | Medium | CSRF | Origin/Sec-Fetch-Site guard in place (H5). No double-submit token. |
-| F-03 | Medium | Audit logging | No unified security_audit_log table; existing tables (bot_audit_log, tool_audit_log, ai_security_incidents, moderation_actions) only. |
-| F-04 | Medium | Observability | No request IDs in responses/logs. |
+| F-03 | Medium | Audit logging | IMPLEMENTED: security_audit_log table (migration 0010) + recordAuditEvent helper. Production migration applied. Production deploy pending trigger. |
+| F-04 | Medium | Observability | IMPLEMENTED: X-Request-Id middleware (validates/sanitizes input, generates UUID). Verified locally. Production deploy pending trigger. |
 | F-05 | Medium | Backup/DR | No pg_dump available; Supabase managed backups not verified; no restore drill. Blocked. |
 | F-06 | Medium | CI | Workflow file present but not pushed/run on GitHub (0 runs). |
 | F-07 | Low | RLS | FORCE RLS not enabled on any table (relies on app role; but runtime role bypasses RLS anyway). |

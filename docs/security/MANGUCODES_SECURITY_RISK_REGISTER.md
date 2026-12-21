@@ -3,7 +3,7 @@
 | ID | Risk | Severity | Status |
 |---|---|---|---|
 | R-01 | Least-privilege DB role not implemented; runtime uses BYPASSRLS | High | BLOCKED |
-| R-02 | Session lifecycle partial (idle expiry + revoke added; password-change revocation not wired) | High | PARTIAL |
+| R-02 | Session lifecycle implemented (idle expiry, revoke, password-change revocation) | High | RESOLVED |
 | R-03 | No double-submit CSRF token (origin guard only) | Medium | OPEN |
 | R-04 | Open LiveKit ad-hoc rooms reachable by any authenticated user | Medium | ACCEPTED RISK |
 | R-05 | Forge presigned URL expiry controlled by provider | Low | ACCEPTED RISK |

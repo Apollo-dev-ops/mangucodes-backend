@@ -28,7 +28,7 @@ Phase 3 security work is substantially advanced but not fully closed. Critical a
 ## 4. Workstream status
 
 1. Database least-privilege architecture: PARTIAL. Designed. Runtime still uses privileged role. Production role change not applied (requires migration-user approval and least-privilege role creation). Documented in remaining risks.
-2. Session lifecycle and revocation: IMPLEMENTED (local). Added lastUsedAt and deviceLabel columns (migration 0009), idle expiry (7 days), revoke one, revoke all except current, session listing. 6 tests pass. Password-change revocation depends on Firebase hooks and is not wired.
+2. Session lifecycle and revocation: IMPLEMENTED (deployed). Added lastUsedAt and deviceLabel columns (migration 0009), idle expiry (7 days), revoke one, revoke all except current, session listing, revoke all on password change. 7 tests pass. Endpoint POST /api/auth/password-changed revokes all sessions and clears the cookie.
 3. CSRF protection: PARTIAL. Origin/Sec-Fetch-Site guard implemented (H5). No double-submit token. Browser regression tests exist (csrf tests).
 4. LiveKit open-room security: IMPLEMENTED (voice.token authorizes typed rooms by membership; ad-hoc rooms open to authenticated users by design). 7 DB-state tests pass.
 5. Forge storage authorization and URL expiry: IMPLEMENTED (storageProxy blocks private/ and attachments/; expiry controlled by Forge, measured not in this run).
@@ -36,7 +36,7 @@ Phase 3 security work is substantially advanced but not fully closed. Critical a
 7. Backup and restore testing: BLOCKED. No pg_dump binary in environment; Supabase managed backups not verified. No restore drill performed.
 8. Remaining security/feature completion: PARTIAL. IP hashing done. Rate limiter shared. channels.slug unique. dmKey unique.
 9. GitHub CI execution: LOCAL ONLY. Workflow file present. Not run in GitHub. Dependency audit not executed in CI.
-10. Production migration and deployment preparation: PARTIAL. Migrations 0007, 0008 and 0009 applied to production and verified. Application deployment blocked (no Railway CLI and no connected repo trigger in this environment).
+10. Production migration and deployment preparation: DONE. Migrations 0007, 0008 and 0009 applied to production and verified. Application deployed to Railway (mangucodes-backend-production.up.railway.app); smoke tests pass (health 200, auth/me 401, password-changed 401).
 
 ## 5. Production migration evidence
 

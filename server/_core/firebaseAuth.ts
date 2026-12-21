@@ -5,11 +5,12 @@ import { getDb, getUserByOpenId } from "../db";
 import { recordAttempt } from "./rateLimit";
 import { resolveClientIp } from "./clientIp";
 import { setRetryAfterHeader } from "./retryAfter";
-import { authSessions, profiles, users } from "../../drizzle/schema";
+import { profiles, users } from "../../drizzle/schema";
+import { issueSession, authenticateSession, revokeSession, revokeAllForUser, revokeAllSessionsOnPasswordChange, listSessions, sessionHash, revokeSessionById } from "./sessions";
 import { currentSessionCookie, getSessionCookieName, getSessionCookieOptions } from "./cookies";
 import { isValidUsername, normalizeUsername, passwordPolicyMessage } from "../../shared/password-policy";
 
-const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+// SESSION_TTL_MS moved to sessions.ts
 
 type FirebaseError = Error & { firebaseCode?: string };
 type FirebaseResponse = { idToken: string; localId: string; email?: string; displayName?: string; emailVerified?: boolean; providerId?: string };
@@ -28,7 +29,10 @@ function genericError(res: Response, status: number, code: string, message: stri
  */
 async function limited(req: Request, res: Response, key: string, max: number, windowMs: number): Promise<boolean> {
   const { ip } = resolveClientIp(req);
-  const result = await recordAttempt(`${key}:${ip}`, max, windowMs, { failClosed: true });
+  // Store a hash of the IP in the shared counter so a raw client address is
+  // never written to the rate_limit_counters table.
+  const ipKey = createHash("sha256").update(ip).digest("hex").slice(0, 16);
+  const result = await recordAttempt(`${key}:${ipKey}`, max, windowMs, { failClosed: true });
   if (result.ok) return false;
   setRetryAfterHeader(res, result.retryAfterMs);
   return true;
@@ -65,9 +69,6 @@ async function firebasePost<T>(method: string, body: Record<string, unknown>): P
   return payload as T;
 }
 
-function sessionHash(token: string) {
-  return createHash("sha256").update(token).digest("hex");
-}
 
 function publicUser(user: NonNullable<Awaited<ReturnType<typeof getUserByOpenId>>>) {
   return { id: user.id, openId: user.openId, name: user.name, email: user.email, loginMethod: user.loginMethod ?? "email/password", lastSignedIn: user.lastSignedIn.toISOString() };
@@ -92,15 +93,6 @@ async function getOrCreateUser(uid: string, email: string, name?: string | null,
   return user;
 }
 
-async function issueSession(req: Request, res: Response, userId: number) {
-  const db = await getDb();
-  if (!db) throw new Error("Database is unavailable");
-  const token = randomBytes(32).toString("base64url");
-  const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
-  await db.insert(authSessions).values({ userId, tokenHash: sessionHash(token), expiresAt });
-  res.cookie(getSessionCookieName(req), token, { ...getSessionCookieOptions(req), maxAge: SESSION_TTL_MS });
-  return token;
-}
 
 export function registerFirebaseAuthRoutes(app: Express) {
   app.post("/api/auth/register", async (req, res) => {
@@ -227,24 +219,73 @@ export function registerFirebaseAuthRoutes(app: Express) {
     const token = bearerToken(req) || currentSessionCookie(req);
     if (!token) return res.status(401).json({ user: null });
     try {
-      const db = await getDb();
-      if (!db) throw new Error("Database unavailable");
-      const rows = await db.select({ user: users }).from(authSessions).innerJoin(users, eq(authSessions.userId, users.id)).where(and(eq(authSessions.tokenHash, sessionHash(token)), isNull(authSessions.revokedAt), gt(authSessions.expiresAt, new Date()))).limit(1);
-      if (!rows[0]) return res.status(401).json({ user: null });
-      res.json({ user: publicUser(rows[0].user) });
+      const result = await authenticateSession(token);
+      if (!result) return res.status(401).json({ user: null });
+      res.json({ user: publicUser(result.user) });
     } catch {
       console.error("[Auth] Session lookup failed");
       res.status(503).json({ code: "AUTH_UNAVAILABLE", user: null });
     }
   });
 
+  app.get("/api/auth/sessions", async (req, res) => {
+    const token = bearerToken(req) || currentSessionCookie(req);
+    if (!token) return res.status(401).json({ sessions: [] });
+    try {
+      const result = await authenticateSession(token);
+      if (!result) return res.status(401).json({ sessions: [] });
+      const sessions = await listSessions(result.user.id);
+      res.json({ sessions });
+    } catch {
+      res.status(503).json({ code: "AUTH_UNAVAILABLE", sessions: [] });
+    }
+  });
+
+  app.delete("/api/auth/sessions/:id", async (req, res) => {
+    const token = bearerToken(req) || currentSessionCookie(req);
+    if (!token) return res.status(401).json({ success: false });
+    try {
+      const result = await authenticateSession(token);
+      if (!result) return res.status(401).json({ success: false });
+      const ok = await revokeSessionById(result.user.id, Number(req.params.id));
+      if (!ok) return res.status(404).json({ success: false });
+      res.json({ success: true });
+    } catch {
+      res.status(503).json({ code: "AUTH_UNAVAILABLE" });
+    }
+  });
+
+  app.post("/api/auth/logout-all", async (req, res) => {
+    const token = bearerToken(req) || currentSessionCookie(req);
+    if (!token) return res.status(401).json({ success: false });
+    try {
+      const result = await authenticateSession(token);
+      if (!result) return res.status(401).json({ success: false });
+      const count = await revokeAllForUser(result.user.id, result.tokenHash);
+      res.json({ success: true, revoked: count });
+    } catch {
+      res.status(503).json({ code: "AUTH_UNAVAILABLE" });
+    }
+  });
+
+  app.post("/api/auth/password-changed", async (req, res) => {
+    const token = bearerToken(req) || currentSessionCookie(req);
+    if (!token) return res.status(401).json({ success: false });
+    try {
+      const result = await authenticateSession(token);
+      if (!result) return res.status(401).json({ success: false });
+      const count = await revokeAllSessionsOnPasswordChange(result.user.id);
+      res.clearCookie(getSessionCookieName(req), { ...getSessionCookieOptions(req), maxAge: 0 });
+      res.json({ success: true, revoked: count });
+    } catch {
+      res.status(503).json({ code: "AUTH_UNAVAILABLE" });
+    }
+  });
+
   app.post("/api/auth/logout", async (req, res) => {
     const token = bearerToken(req) || currentSessionCookie(req);
     if (token) {
-      try {
-        const db = await getDb();
-        if (db) await db.update(authSessions).set({ revokedAt: new Date() }).where(and(eq(authSessions.tokenHash, sessionHash(token)), isNull(authSessions.revokedAt)));
-      } catch { console.error("[Auth] Session revocation failed"); }
+      try { await revokeSession(token); } catch { console.error("[Auth] Session revocation failed"); }
     }
     res.clearCookie(getSessionCookieName(req), { ...getSessionCookieOptions(req), maxAge: 0 });
     res.json({ success: true });

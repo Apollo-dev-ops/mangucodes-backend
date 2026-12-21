@@ -37,6 +37,10 @@ export const authSessions = pgTable(
     tokenHash: varchar("tokenHash", { length: 64 }).notNull().unique(),
     expiresAt: timestamp("expiresAt").notNull(),
     revokedAt: timestamp("revokedAt"),
+    // Idle tracking: updated on every authenticated use; an idle session is
+    // revoked when now - lastUsedAt exceeds SESSION_IDLE_MS.
+    lastUsedAt: timestamp("lastUsedAt").defaultNow().notNull(),
+    deviceLabel: varchar("deviceLabel", { length: 120 }),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
   },
   (table) => [index("auth_sessions_user_idx").on(table.userId), index("auth_sessions_expiry_idx").on(table.expiresAt)],
@@ -570,7 +574,9 @@ export const channels = pgTable("commons_channels", {
   type: text("type", { enum: ["general", "announcement", "learning", "technical", "project", "social", "support", "temporary"] }).default("general").notNull(),
   visibility: text("visibility", { enum: ["public", "private"] }).default("public").notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
-});
+},
+(table) => [uniqueIndex("commons_channels_slug_unique").on(table.slug)],
+);
 
 export const channelMembers = pgTable(
   "commons_channel_members",
@@ -584,13 +590,21 @@ export const channelMembers = pgTable(
   (table) => [uniqueIndex("commons_channel_members_member_unique").on(table.channelId, table.userId)],
 );
 
-export const conversations = pgTable("commons_conversations", {
-  id: serial("id").primaryKey(),
-  kind: text("kind", { enum: ["channel", "direct", "group"] }).notNull(),
-  channelId: integer("channelId"),
-  title: varchar("title", { length: 160 }),
-  createdAt: timestamp("createdAt").defaultNow().notNull(),
-});
+export const conversations = pgTable(
+  "commons_conversations",
+  {
+    id: serial("id").primaryKey(),
+    kind: text("kind", { enum: ["channel", "direct", "group"] }).notNull(),
+    channelId: integer("channelId"),
+    title: varchar("title", { length: 160 }),
+    // P3-13: canonical "lowId:highId" key for a direct conversation. Null for
+    // channels and groups. The unique index is the database-level guarantee.
+    dmKey: varchar("dmKey", { length: 32 }),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  // Matches migration 0007. NULL keys stay distinct, so groups are unaffected.
+  (table) => [uniqueIndex("commons_conversations_dm_key_unique").on(table.dmKey)],
+);
 
 export const conversationMembers = pgTable(
   "commons_conversation_members",

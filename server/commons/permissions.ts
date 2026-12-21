@@ -21,6 +21,14 @@ export type PlatformRole = "user" | "admin";
 export const COMMUNITY_MANAGE_ROLES = ["owner", "admin"] as const;
 export const COMMUNITY_MODERATE_ROLES = ["owner", "admin", "moderator"] as const;
 
+/**
+ * Batch 1, item 9: the fixed maximum number of people in a group conversation,
+ * the creator included. A group is created in one transaction, so a larger
+ * group is refused before any write. Raise this value here only, and keep the
+ * client hint and the security document in step.
+ */
+export const MAX_GROUP_PARTICIPANTS = 50;
+
 export function isPlatformAdmin(user: { role: string } | null | undefined): boolean {
   return user?.role === "admin";
 }
@@ -130,6 +138,28 @@ export async function removeChannelMembership(db: Db, channelId: number, userId:
         .where(and(eq(conversationMembers.conversationId, conversation.id), eq(conversationMembers.userId, userId)));
     }
   });
+}
+
+/**
+ * P3-13: the canonical identity of one direct conversation between two users.
+ * The lower id comes first, so `a -> b` and `b -> a` produce the same key. The
+ * key is stored in `commons_conversations.dmKey`, which has a unique index, so
+ * the database itself refuses a second conversation for the same pair.
+ */
+export function directConversationKey(a: number, b: number): string {
+  const low = Math.min(a, b);
+  const high = Math.max(a, b);
+  return `${low}:${high}`;
+}
+
+/** The single direct conversation for a participant pair, or null. */
+export async function getDirectConversation(db: Db, a: number, b: number) {
+  const rows = await db
+    .select()
+    .from(conversations)
+    .where(and(eq(conversations.kind, "direct"), eq(conversations.dmKey, directConversationKey(a, b))))
+    .limit(1);
+  return rows[0] ?? null;
 }
 
 export async function isConversationMember(db: Db, conversationId: number, userId: number): Promise<boolean> {

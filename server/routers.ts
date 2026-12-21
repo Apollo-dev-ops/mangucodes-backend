@@ -75,6 +75,8 @@ import {
   assertMessageAccess,
   getConversation,
   validateDirectTarget,
+  directConversationKey,
+  MAX_GROUP_PARTICIPANTS,
   hasDeclinedParticipant,
   isCommonsProfileVisible,
   canManageCommunity,
@@ -2418,13 +2420,30 @@ export const appRouter = router({
           const allowed = await canManageCommunity(db, input.communityId, ctx.user.id, ctx.user.role);
           if (!allowed) throw new TRPCError({ code: "FORBIDDEN", message: "You do not have permission to create channels in this community." });
         }
-        const [inserted] = await db.insert(channels).values({ name: input.name, slug: input.slug, communityId: input.communityId ?? null, type: input.type, visibility: input.visibility, description: input.description ?? null }).returning();
-        const [conv] = await db.insert(conversations).values({ kind: "channel", channelId: inserted.id, title: input.name }).returning();
-        // Keep channel and conversation membership in step from the start.
-        // H2: conflict-safe, so a retry or a race cannot raise the unique index.
-        await db.insert(channelMembers).values({ channelId: inserted.id, userId: ctx.user.id }).onConflictDoNothing();
-        await db.insert(conversationMembers).values({ conversationId: conv.id, userId: ctx.user.id, requestStatus: "accepted" }).onConflictDoNothing();
-        return { id: inserted.id };
+        // Batch 1, item 7: one transaction covers the channel, its
+        // conversation and both creator membership rows. A failure at any step
+        // rolls the whole thing back, so no half-made channel is left behind.
+        const channelId = await db.transaction(async (tx) => {
+          let inserted;
+          try {
+            [inserted] = await tx
+              .insert(channels)
+              .values({ name: input.name, slug: input.slug, communityId: input.communityId ?? null, type: input.type, visibility: input.visibility, description: input.description ?? null })
+              .returning();
+          } catch (error) {
+            if ((error as { cause?: { code?: string } })?.cause?.code === "23505") {
+              throw new TRPCError({ code: "CONFLICT", message: "A channel with this slug already exists." });
+            }
+            throw error;
+          }
+          const [conv] = await tx.insert(conversations).values({ kind: "channel", channelId: inserted.id, title: input.name }).returning();
+          // Keep channel and conversation membership in step from the start.
+          // H2: conflict-safe, so a retry or a race cannot raise the unique index.
+          await tx.insert(channelMembers).values({ channelId: inserted.id, userId: ctx.user.id }).onConflictDoNothing();
+          await tx.insert(conversationMembers).values({ conversationId: conv.id, userId: ctx.user.id, requestStatus: "accepted" }).onConflictDoNothing();
+          return inserted.id;
+        });
+        return { id: channelId };
       }),
       /** Join a channel: writes both membership rows so mute, archive and unread counts work. */
       join: protectedProcedure.input(z.object({ channelId: z.number().int() })).mutation(async ({ ctx, input }) => {
@@ -2472,28 +2491,102 @@ export const appRouter = router({
         const rows = await db.select().from(conversations).where(eq(conversations.channelId, input.channelId)).limit(1);
         return rows[0] ?? null;
       }),
+      /**
+       * P3-13: one direct conversation per participant pair.
+       *
+       * The pair has a canonical key (`lowId:highId`) with a unique index in
+       * the database. The insert asks the database to keep the first key and
+       * to answer `nothing` for a second one, so two simultaneous requests or
+       * a reversed order cannot make a duplicate. The loser of that race reads
+       * the winning row back and reuses it.
+       *
+       * The block check runs first, so a blocked pair never gets a row. A pair
+       * whose request was declined stays declined: the existing conversation
+       * is not reopened and no new one is created.
+       */
       createDirect: protectedProcedure.input(z.object({ userId: z.number().int() })).mutation(async ({ ctx, input }) => {
         const db = await requireDb();
         await validateDirectTarget(db, ctx.user.id, input.userId);
-        const [conv] = await db.insert(conversations).values({ kind: "direct", title: null }).returning();
-        await db.insert(conversationMembers).values([
-          { conversationId: conv.id, userId: ctx.user.id, requestStatus: "accepted" },
-          { conversationId: conv.id, userId: input.userId, requestStatus: "pending" },
-        ]);
-        return { id: conv.id };
+        const dmKey = directConversationKey(ctx.user.id, input.userId);
+        return db.transaction(async (tx) => {
+          const [inserted] = await tx
+            .insert(conversations)
+            .values({ kind: "direct", title: null, dmKey })
+            .onConflictDoNothing({ target: conversations.dmKey })
+            .returning();
+          if (inserted) {
+            await tx.insert(conversationMembers).values([
+              { conversationId: inserted.id, userId: ctx.user.id, requestStatus: "accepted" },
+              { conversationId: inserted.id, userId: input.userId, requestStatus: "pending" },
+            ]).onConflictDoNothing();
+            return { id: inserted.id };
+          }
+          const existingRows = await tx
+            .select()
+            .from(conversations)
+            .where(and(eq(conversations.kind, "direct"), eq(conversations.dmKey, dmKey)))
+            .limit(1);
+          const existing = existingRows[0];
+          if (!existing) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Could not open the conversation." });
+          const declinedRows = await tx
+            .select({ id: conversationMembers.id })
+            .from(conversationMembers)
+            .where(and(eq(conversationMembers.conversationId, existing.id), eq(conversationMembers.requestStatus, "declined")))
+            .limit(1);
+          if (declinedRows.length > 0) {
+            throw new TRPCError({ code: "FORBIDDEN", message: "This person declined your message request." });
+          }
+          return { id: existing.id };
+        });
       }),
-      createGroup: protectedProcedure.input(z.object({ title: z.string().trim().min(1).max(160), userIds: z.array(z.number().int()).min(1) })).mutation(async ({ ctx, input }) => {
-        const db = await requireDb();
-        const unique = Array.from(new Set(input.userIds.filter((id) => id !== ctx.user.id)));
-        if (unique.length === 0) throw new TRPCError({ code: "BAD_REQUEST", message: "Select at least one other member." });
-        // Validate all target users exist.
-        const rows = await db.select({ id: users.id }).from(users).where(inArray(users.id, unique));
-        if (rows.length !== unique.length) throw new TRPCError({ code: "NOT_FOUND", message: "One or more users not found." });
-        const [conv] = await db.insert(conversations).values({ kind: "group", title: input.title }).returning();
-        const members = [ctx.user.id, ...unique].map((userId) => ({ conversationId: conv.id, userId }));
-        await db.insert(conversationMembers).values(members);
-        return { id: conv.id };
-      }),
+      /**
+       * Batch 1, item 9: group creation is atomic and checked.
+       *
+       * - The payload rejects self, duplicate ids and non-positive ids.
+       * - At most MAX_GROUP_PARTICIPANTS people, the creator included.
+       * - Every other member must exist.
+       * - No blocker/blocked pair may sit in the same group, in either
+       *   direction, and this covers pairs between members too.
+       * - The conversation and its membership rows are written in one
+       *   transaction, so a failure leaves no conversation without members.
+       */
+      createGroup: protectedProcedure
+        .input(
+          z.object({
+            title: z.string().trim().min(1).max(160),
+            userIds: z.array(z.number().int().positive()).min(1).max(MAX_GROUP_PARTICIPANTS),
+          }),
+        )
+        .mutation(async ({ ctx, input }) => {
+          const db = await requireDb();
+          const seen = new Set<number>();
+          for (const id of input.userIds) {
+            if (id === ctx.user.id) throw new TRPCError({ code: "BAD_REQUEST", message: "Do not add yourself. You are the group creator." });
+            if (seen.has(id)) throw new TRPCError({ code: "BAD_REQUEST", message: "Each member can appear only once." });
+            seen.add(id);
+          }
+          const participants = [ctx.user.id, ...input.userIds];
+          if (participants.length > MAX_GROUP_PARTICIPANTS) {
+            throw new TRPCError({ code: "BAD_REQUEST", message: `A group can hold at most ${MAX_GROUP_PARTICIPANTS} people.` });
+          }
+          return db.transaction(async (tx) => {
+            const found = await tx.select({ id: users.id }).from(users).where(inArray(users.id, input.userIds));
+            if (found.length !== input.userIds.length) {
+              throw new TRPCError({ code: "NOT_FOUND", message: "One or more users not found." });
+            }
+            const blockRows = await tx
+              .select({ blockerId: userBlocks.blockerId, blockedId: userBlocks.blockedId })
+              .from(userBlocks)
+              .where(or(inArray(userBlocks.blockerId, participants), inArray(userBlocks.blockedId, participants)));
+            const inside = new Set(participants);
+            if (blockRows.some((row) => inside.has(row.blockerId) && inside.has(row.blockedId))) {
+              throw new TRPCError({ code: "FORBIDDEN", message: "One or more members cannot be in a group together." });
+            }
+            const [conv] = await tx.insert(conversations).values({ kind: "group", title: input.title }).returning();
+            await tx.insert(conversationMembers).values(participants.map((userId) => ({ conversationId: conv.id, userId })));
+            return { id: conv.id };
+          });
+        }),
       list: protectedProcedure.query(async ({ ctx }) => {
         const db = await requireDb();
         const memberships = await db.select().from(conversationMembers).where(eq(conversationMembers.userId, ctx.user.id));
@@ -2556,8 +2649,14 @@ export const appRouter = router({
           const membership = memberByConv.get(conv.id);
           const last = lastByConv.get(conv.id) ?? null;
           const myMessageCount = mineByConv.get(conv.id) ?? 0;
+          // Explicit fields only: the internal `dmKey` pair identity stays out
+          // of the API response.
           return {
-            ...conv,
+            id: conv.id,
+            kind: conv.kind,
+            channelId: conv.channelId,
+            title: conv.title,
+            createdAt: conv.createdAt,
             lastMessageAt: last?.createdAt ?? null,
             lastMessagePreview: last && !last.deletedAt ? last.content : null,
             unreadCount: unreadByConv.get(conv.id) ?? 0,
@@ -3267,11 +3366,52 @@ export const appRouter = router({
 
   voice: router({
     status: publicProcedure.query(() => ({ configured: Boolean(process.env.LIVEKIT_URL && process.env.LIVEKIT_API_KEY && process.env.LIVEKIT_API_SECRET) })),
+    /**
+     * Batch 1, item 6: room authorization. A room name that names a
+     * conversation or a channel may only be joined by a member of that
+     * conversation or channel. An arbitrary (ad-hoc) room name is open to
+     * any authenticated user, because the live screen creates rooms by name;
+     * the name itself is the shared secret for those rooms. The token's room
+     * grant is always the name the server decided on, never the raw input.
+     */
     token: protectedProcedure
       .input(z.object({ room: z.string().trim().min(1).max(80) }))
       .mutation(async ({ ctx, input }) => {
         if (!process.env.LIVEKIT_URL || !process.env.LIVEKIT_API_KEY || !process.env.LIVEKIT_API_SECRET) {
           throw new TRPCError({ code: "PRECONDITION_FAILED", message: "LiveKit is not configured. Set LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET." });
+        }
+        const roomName = input.room;
+        // One clear model: a room name that names a conversation or a channel
+        // may only be minted by a member of that entity. Any other name is an
+        // open room (shared secret by name) and is available to any user.
+        const convMatch = roomName.match(/^conv(?:ersation)?[-:](\d+)$/i);
+        const chanMatch = roomName.match(/^channel[-:](\d+)$/i);
+        if (convMatch) {
+          const id = Number(convMatch[1]);
+          const db = await requireDb();
+          // The conversation must exist and must be a direct or group thread.
+          // A channel conversation is only reachable through a channel- room.
+          const conv = await db.select({ id: conversations.id, kind: conversations.kind }).from(conversations).where(eq(conversations.id, id)).limit(1);
+          if (!conv[0] || conv[0].kind === "channel") throw new TRPCError({ code: "FORBIDDEN", message: "You are not a member of this conversation." });
+          const member = await db
+            .select({ id: conversationMembers.id })
+            .from(conversationMembers)
+            .where(and(eq(conversationMembers.conversationId, id), eq(conversationMembers.userId, ctx.user.id)))
+            .limit(1);
+          if (member.length === 0) throw new TRPCError({ code: "FORBIDDEN", message: "You are not a member of this conversation." });
+        } else if (chanMatch) {
+          const id = Number(chanMatch[1]);
+          const db = await requireDb();
+          // The channel must exist before any membership check, so a deleted
+          // channel with a stale membership row cannot mint a token.
+          const ch = await db.select({ id: channels.id }).from(channels).where(eq(channels.id, id)).limit(1);
+          if (!ch[0]) throw new TRPCError({ code: "FORBIDDEN", message: "You are not a member of this channel." });
+          const member = await db
+            .select({ id: channelMembers.id })
+            .from(channelMembers)
+            .where(and(eq(channelMembers.channelId, id), eq(channelMembers.userId, ctx.user.id)))
+            .limit(1);
+          if (member.length === 0) throw new TRPCError({ code: "FORBIDDEN", message: "You are not a member of this channel." });
         }
         // Lazy import to avoid hard dependency when unused.
         const { AccessToken } = await import("livekit-server-sdk");
@@ -3280,9 +3420,9 @@ export const appRouter = router({
           name: ctx.user.name ?? `user-${ctx.user.id}`,
           ttl: "1h",
         });
-        at.addGrant({ roomJoin: true, room: input.room, canPublish: true, canSubscribe: true });
+        at.addGrant({ roomJoin: true, room: roomName, canPublish: true, canSubscribe: true });
         const token = await at.toJwt();
-        return { token, url: process.env.LIVEKIT_URL, room: input.room };
+        return { token, url: process.env.LIVEKIT_URL, room: roomName };
       }),
   }),
 

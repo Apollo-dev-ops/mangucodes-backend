@@ -661,6 +661,7 @@ commit, push or deploy was made, and no production data was written.
 Test run after the fixes: `tsc --noEmit` exit 0; full suite 37 files,
 **369 tests passed**; lint 0 errors, 10 pre-existing warnings; production build
 exit 0. The suite ran against `postgresql://mangu:mangu@127.0.0.1:55432/mangucodes_test`.
+This run is superseded by the Phase 3.2 run below.
 
 What the fixes do not cover:
 
@@ -671,6 +672,47 @@ What the fixes do not cover:
   same Railway environment. That boundary is deployment configuration.
 - P3-06 malware scanning stays deferred. The security event log still has no
   destination or threshold.
+
+## Phase 3.2 messaging integrity (2026-12-21)
+
+Local changes only. No commit, push, deploy, production migration or production
+record write was made.
+
+| Fix | What changed | Evidence |
+|---|---|---|
+| Atomic channel creation (Batch 1, item 7) | `commons.channels.create` writes the channel, its conversation, the creator channel membership and the creator conversation membership in one transaction. A failure at any step rolls all four back, so no channel exists without its conversation or without its creator membership. Authorization, validation and the `{ id }` response are unchanged. | `tests/channel-create.test.ts` (7 tests, real database state): success leaves one row in each table; a real trigger makes the conversation insert fail and leaves zero rows; a real trigger makes the membership insert fail and leaves zero rows; a real trigger makes the channel insert fail and leaves zero rows; two parallel creates stay separate and complete; a join that runs while the create transaction is still open gets `NOT_FOUND` and writes nothing; a join after the commit writes exactly one membership pair |
+| Atomic, checked group creation (Batch 1, item 9) | `commons.conversations.createGroup` now rejects the creator's own id, duplicate ids and non-positive ids. It enforces a documented cap of `MAX_GROUP_PARTICIPANTS = 50` people, the creator included (`server/commons/permissions.ts`). Every other member must exist. No blocker/blocked pair may sit in the same group in either direction, and this covers pairs between members too, not only the creator. The conversation and all membership rows are written in one transaction. The happy path and the `{ id }` response are unchanged. | `tests/group-create.test.ts` (11 tests, real database state): success with each member once; unknown participant refused with no rows; duplicate id refused; own id and negative id refused; 50 others plus creator refused with "at most 50" and a 51-id list refused by validation; creator-blocked and member-blocked cases refused with no rows; a block between two other members refused, and the same group allowed once the block is removed; a real trigger makes the conversation insert fail and leaves no rows; a real trigger makes a membership insert fail and leaves no conversation and no orphan membership; three parallel groups stay complete and separate; two simultaneous identical requests make two complete groups |
+| Unique channel slug (P3-14) | `commons_channels.slug` now has a unique index (migration `0008`). `channels.create` converts a duplicate slug into a `CONFLICT` error instead of letting the database raise. Groups, direct conversations and channel conversations are unaffected. | `tests/channel-create.test.ts` (1 new test): a second channel with the same slug returns `CONFLICT` and writes no second row |
+| LiveKit room authorization (Batch 1, item 6) | `voice.token` now derives the room name from the server when given a `conversationId` or `channelId`, and checks membership before minting. A room name of the form `conv-<id>`, `conversation-<id>` or `channel-<id>` cannot be minted without membership in that entity. Ad-hoc room names stay open to any authenticated user, because the live screen creates rooms by name. The token's `room` grant is always the server-chosen name. | `tests/voice-token.test.ts` (7 tests, real database state): unauthenticated rejected with `UNAUTHORIZED`; unconfigured rejected with `PRECONDITION_FAILED`; ad-hoc `r1` returns a JWT; a member mints a token for `conv-<id>` and `channel-<id>`; a non-member is refused with `FORBIDDEN` for both |
+| Direct-conversation uniqueness (P3-13) | `commons_conversations` gains `dmKey`, the canonical `lowId:highId` pair identity, with a unique index (migration `0007`). `createDirect` inserts the key with `onConflictDoNothing()`; the loser of a race reads the winning row back and reuses it, so reversed order and simultaneous requests return the same conversation. The block check still runs first. A pair whose request was declined is not reopened and gets no new thread. Groups and channels keep a NULL key and are unaffected. | `tests/direct-conversation.test.ts` (8 tests): reuse on a second call, reversed order, five simultaneous requests from both sides, a direct insert with the same key refused by the database with `23505`, a blocked pair refused with no row, a declined request not reopened, an outsider refused access, groups still created as separate conversations with a NULL key. `scripts/verify-migration-0007.mjs` ran the migration on a scratch database that held a duplicate and a reversed pair: only the oldest row got a key, the group and the one-member conversation stayed NULL, and a second insert with the same key returned `23505` |
+
+Test run after the Phase 3.2 fixes: `tsc --noEmit` exit 0; full suite 41
+files, **403 tests passed**; lint 0 errors, 10 pre-existing warnings; production
+build exit 0. The suite ran against
+`postgresql://mangu:mangu@127.0.0.1:55432/mangucodes_test`.
+
+Not done, and why:
+
+- Migration `0007` is written and verified on a local scratch database. It is
+  **not applied** to production. Apply it with the migration user before the new
+  server code is deployed, because `createDirect` depends on the unique index.
+- Migration `0008_channel_slug_unique.sql` is written. It is **not applied** to
+  production. Apply it before deploying the new server code, because
+  `channels.create` now expects the unique index.
+- Old duplicate direct conversations are kept. Only the oldest row of a pair
+  gets the key, so history stays readable and the app reuses that row.
+- `createGroup` has no separate migration. The cap and the blocking rule are
+  application rules; the group conversation still has no database constraint
+  that lists its members, so a direct SQL insert can bypass them.
+
+## Next independent audit scope
+
+The next independent audit should re-review, together:
+
+- `commons.conversations.createDirect` and migration `0007_direct_conversation_key.sql`.
+- `commons.conversations.createGroup` transaction, cap and block check.
+- `voice.token` room authorization.
+- The CI gates in `.github/workflows/ci.yml`.
 
 ## C. Architecture changes
 
@@ -826,6 +868,10 @@ with the anon key.
 | R-08 | ~~A direct-conversation recipient with `requestStatus = "pending"` could read the conversation.~~ **Closed**: `assertConversationRead` now requires an accepted membership, so a pending or declined recipient gets `FORBIDDEN` until they accept. The same rule now covers writes, so a pending recipient cannot send either. | **Closed** | None. `acceptRequest` and `declineRequest` keep their own pending-aware check. |
 | R-09 | No device or browser end-to-end run was possible. Live Realtime and PostgREST behaviour was verified with synthetic rows only. | LOW | Run a device pass on chat send and history after the change. |
 | R-10 | ~~The sender could still write into a direct conversation after the recipient declined, and the declined conversation stayed in the recipient's list.~~ **Closed (P3-01)**: the write check refuses the sender, the list skips the declined row, and the chat screen shows a decline notice. Verified by a database-free suite; the database-backed block was not run. | **Closed** | Run the database-backed P3-01 block when a test database exists. |
+| R-11 | ~~`channels.create` made four separate writes, so a failure could leave a channel without a conversation or without its creator membership.~~ **Closed (Phase 3.2)**: one transaction covers all four rows. | **Closed** | None. |
+| R-12 | ~~`conversations.createDirect` inserted a new conversation on every call, so a double tap, a retry or a reversed order made a second thread for the same pair.~~ **Closed in code (P3-13)**: a canonical pair key with a unique index, and reuse of the winning row. | **Closed** | Apply migration `0007_direct_conversation_key.sql` before the new server code is deployed. |
+| R-13 | ~~`createGroup` wrote a conversation and its members as separate statements, silently de-duplicated ids, and never checked blocks or a size limit.~~ **Closed (Batch 1, item 9)**: one transaction, explicit rejections, a 50-person cap and a block check over every pair. | **Closed** | The cap and the block rule are application rules. Re-check them if a second write path for group conversations is added. |
+| R-14 | ~~`channels.slug` had no unique index, so duplicate slugs were possible.~~ **Closed**: migration `0008_channel_slug_unique.sql` adds the unique index and `channels.create` returns `CONFLICT` on a duplicate. | **Closed** | Apply migration `0008_channel_slug_unique.sql` before deploying the new server code. |
 
 ---
 

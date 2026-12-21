@@ -22,7 +22,7 @@ Status values: NOT STARTED, INVESTIGATING, IMPLEMENTED, TESTING, VERIFIED, BLOCK
 - Session listing: NOT STARTED
 - Session revocation: IMPLEMENTED (logout)
 - Sign out everywhere: NOT STARTED
-- Password-change revocation: NOT STARTED
+- Password-change revocation: DONE (POST /api/auth/password-changed, 7 session tests pass)
 - Compromised-account handling: NOT STARTED
 - Admin MFA: NOT STARTED
 - Step-up authentication: NOT STARTED

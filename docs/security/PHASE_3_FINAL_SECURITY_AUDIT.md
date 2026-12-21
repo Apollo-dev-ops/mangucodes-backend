@@ -1,7 +1,7 @@
 # Phase 3 Final Security Audit
 
 Date: 2026-12-21
-Repository (work): Apollo-dev-ops/mangucodes-app, branch security/phase-2-remediation, local HEAD d5939faf (includes workflow commit; remote at 6c235b59 due to token lacking workflow scope)
+Repository (work): Apollo-dev-ops/mangucodes-app, branch security/phase-2-remediation, local HEAD d5939faf (includes workflow commit), remote HEAD 076bc5bc (workflow file remains local-only due to token lacking workflow scope)
 Repository (deploy): Apollo-dev-ops/mangucodes-backend, branch main, HEAD 62789e5a6a0be81b1947b599985a2f06d0af1e2c
 Working tree: modified (6 tracked files) plus untracked .github, docs/security, migrations, scripts, tests.
 

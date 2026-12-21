@@ -3,9 +3,10 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
-    // Integration tests use the remote Supabase pooler, where a single query
-    // can take several seconds.
+    // A slow query on a local payload database can still take a few seconds.
     testTimeout: 30_000,
+    // H3: refuses a remote database host before any test runs.
+    setupFiles: ["./tests/setup.ts"],
   },
   resolve: {
     alias: {

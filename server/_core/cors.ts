@@ -97,6 +97,26 @@ function configuredLocalExpoWebOrigins(): Set<string> {
   return origins;
 }
 
+/**
+ * One allow-list decision, shared by CORS and the CSRF guard (H5). Keeping it in
+ * one place means a change to what the API trusts cannot be applied to only one
+ * of the two checks.
+ */
+export function isAllowedRequestOrigin(
+  req: { hostname: string; headers: Record<string, unknown> },
+  origin: string,
+  allowedOrigins: Set<string> = trustedExpoWebOrigins(),
+  localApiRequest: (hostname: string) => boolean = (hostname: string) => isLoopbackApiHost(hostname),
+): boolean {
+  const loopbackOrigin = originHasLoopbackHostname(origin);
+  const allowedLocalOrigin =
+    localApiRequest(req.hostname) && configuredLocalExpoWebOrigins().has(origin);
+  const allowedConfiguredOrigin = !loopbackOrigin && allowedOrigins.has(origin);
+  const allowedPreviewOrigin =
+    req.headers["sec-fetch-site"] === "same-origin" && isTrustedPreviewOrigin(origin);
+  return allowedConfiguredOrigin || allowedLocalOrigin || allowedPreviewOrigin;
+}
+
 export function createCorsMiddleware(
   allowedOrigins = trustedExpoWebOrigins(),
   localApiRequest = (hostname: string) => isLoopbackApiHost(hostname),
@@ -110,14 +130,7 @@ export function createCorsMiddleware(
       next();
       return;
     }
-    const loopbackOrigin = originHasLoopbackHostname(origin);
-    const allowedLocalOrigin =
-      localApiRequest(req.hostname) && configuredLocalExpoWebOrigins().has(origin);
-    const allowedConfiguredOrigin =
-      !loopbackOrigin && allowedOrigins.has(origin);
-    const allowedPreviewOrigin =
-      req.headers["sec-fetch-site"] === "same-origin" && isTrustedPreviewOrigin(origin);
-    if (!allowedConfiguredOrigin && !allowedLocalOrigin && !allowedPreviewOrigin) {
+    if (!isAllowedRequestOrigin(req, origin, allowedOrigins, localApiRequest)) {
       res.status(403).json({ error: "origin_not_allowed" });
       return;
     }

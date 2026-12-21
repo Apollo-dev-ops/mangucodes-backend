@@ -22,9 +22,31 @@ async function policy(table, name, sql) {
   } catch (e) { console.error("policy fail:", table, name, e.message); }
 }
 
-// Public read for content tables
-for (const t of ["commons_communities","commons_channels","commons_profiles","commons_discussions","commons_messages","commons_conversations","commons_conversation_members","posts","problems","resources","learning_paths","lessons","courses","flashcard_decks","kahoot_quizzes"]) {
+// Public read for content tables only. Commons tables that carry visibility,
+// membership or private messages are default-deny for direct clients.
+for (const t of ["commons_discussions","posts","problems","resources","learning_paths","lessons","courses","flashcard_decks","kahoot_quizzes"]) {
   await policy(t, "public read", `FOR SELECT USING (true)`);
+}
+
+// Remove direct client read access from private Commons tables. The API server
+// uses a BYPASSRLS role, so this blocks PostgREST/Realtime clients only.
+for (const t of ["commons_communities","commons_channels","commons_profiles","commons_channel_members","commons_messages","commons_conversations","commons_conversation_members"]) {
+  try {
+    await c.query(`DROP POLICY IF EXISTS "public read" ON "${t}"`);
+    console.log("public read dropped:", t);
+  } catch (e) { console.error("drop fail:", t, e.message); }
+}
+
+// Private messages must not travel over Realtime, which cannot check app
+// session membership (there are no Supabase Auth users, so auth.uid() is null).
+for (const t of ["commons_messages","commons_conversations","commons_conversation_members"]) {
+  try {
+    const listed = await c.query(`SELECT 1 FROM pg_publication_tables WHERE pubname='supabase_realtime' AND schemaname='public' AND tablename=$1`, [t]);
+    if (listed.rowCount) {
+      await c.query(`ALTER PUBLICATION supabase_realtime DROP TABLE "${t}"`);
+      console.log("realtime removed:", t);
+    }
+  } catch (e) { console.error("realtime drop fail:", t, e.message); }
 }
 
 // Private tables are default-deny for anon clients (no policy). The app server

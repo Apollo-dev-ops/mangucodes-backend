@@ -68,15 +68,28 @@ import {
 import { computeEngagement, XP_RULES } from "../shared/levels";
 import { getDb } from "./db";
 import {
+  addChannelMembership,
+  removeChannelMembership,
   assertConversationRead,
   assertConversationWrite,
   assertMessageAccess,
+  getConversation,
   validateDirectTarget,
+  directConversationKey,
+  MAX_GROUP_PARTICIPANTS,
+  hasDeclinedParticipant,
+  isCommonsProfileVisible,
   canManageCommunity,
   canModerateCommunity,
+  activeCommunityIds,
+  getChannel,
+  getCommunityMembership,
+  isChannelMember,
 } from "./commons/permissions";
 import { judgeCode, SUPPORTED_LANGUAGES } from "./judge";
 import { getSearchMeta, runSearch } from "./search/engine";
+import { recordAttempt } from "./_core/rateLimit";
+import { setRetryAfterHeader } from "./_core/retryAfter";
 import { storageGetSignedUrl } from "./storage";
 import {
   currentSessionCookie,
@@ -125,14 +138,21 @@ import {
 
 type Db = NonNullable<Awaited<ReturnType<typeof getDb>>>;
 
+/**
+ * M1: a 429 always carries `Retry-After`, in the same shape as the auth routes.
+ * `res` is absent in caller tests, so the header is set only when it exists.
+ */
+function tooManyRequests(res: unknown, retryAfterMs: number, message: string): TRPCError {
+  setRetryAfterHeader(res as { setHeader?: (name: string, value: string) => unknown }, retryAfterMs);
+  return new TRPCError({ code: "TOO_MANY_REQUESTS", message });
+}
+
 /** Shared AI limits: per-minute rate limit plus a daily token budget. */
-function enforceAiLimits(userId: number) {
-  const rl = checkRateLimit(userId);
+async function enforceAiLimits(userId: number, res?: unknown) {
+  const rl = await checkRateLimit(userId);
   if (!rl.ok) {
-    throw new TRPCError({
-      code: "TOO_MANY_REQUESTS",
-      message: `Rate limit exceeded. Try again in ${Math.ceil((rl.retryAfterMs ?? 0) / 1000)}s.`,
-    });
+    const seconds = Math.ceil((rl.retryAfterMs ?? 0) / 1000);
+    throw tooManyRequests(res, rl.retryAfterMs ?? 0, `Rate limit exceeded. Try again in ${seconds}s.`);
   }
   const budget = checkTokenBudget(userId);
   if (!budget.ok) {
@@ -191,6 +211,65 @@ const publicAuthor = {
   staffRole: profiles.staffRole,
   skillLevel: profiles.skillLevel,
 };
+
+/**
+ * Commons profile fields for any viewer. Presence is a private signal: a user
+ * who set "invisible" must not appear online to other people.
+ */
+function publicCommonsProfile(row: typeof commonsProfiles.$inferSelect, viewerId: number | null) {
+  const presence = row.presence === "invisible" && row.userId !== viewerId ? "offline" : row.presence;
+  return {
+    id: row.id,
+    userId: row.userId,
+    username: row.username,
+    bio: row.bio,
+    skills: row.skills,
+    presence,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
+}
+
+/** One row per Commons profile, with the legacy privacy flag joined in. */
+function commonsDirectorySelect(db: Db) {
+  return db
+    .select({ profile: commonsProfiles, isPrivate: profiles.isPrivate })
+    .from(commonsProfiles)
+    .leftJoin(profiles, eq(profiles.userId, commonsProfiles.userId));
+}
+
+/**
+ * P3-02 rule as a query condition. It mirrors isCommonsProfileVisible so the
+ * database drops hidden rows before LIMIT/OFFSET. A hidden row must not use a
+ * slot in the page, or a page can hold fewer rows than `limit`. A missing
+ * legacy profile row (null flag) stays public.
+ */
+function commonsDirectoryVisible(viewerId: number | null) {
+  const visible = [isNull(profiles.isPrivate), eq(profiles.isPrivate, false)];
+  if (viewerId !== null) visible.push(eq(commonsProfiles.userId, viewerId));
+  return or(...visible)!;
+}
+
+/**
+ * Commons member directory for one viewer. Hidden rows are removed in SQL
+ * before the page window, and the same rule is checked again on the returned
+ * rows, so no bio, skills, preview or count leaks. The join keeps this to one
+ * query, and the window is the endpoint's own page.
+ */
+async function listCommonsDirectory(
+  db: Db,
+  viewerId: number | null,
+  window: { limit: number; offset?: number },
+) {
+  const rows = await commonsDirectorySelect(db)
+    .where(commonsDirectoryVisible(viewerId))
+    .orderBy(desc(commonsProfiles.updatedAt))
+    .limit(window.limit)
+    .offset(window.offset ?? 0);
+  return rows
+    .filter((row) => isCommonsProfileVisible({ userId: row.profile.userId, isPrivate: row.isPrivate }, viewerId))
+    .map((row) => publicCommonsProfile(row.profile, viewerId));
+}
 
 async function getProfileFor(db: Db, userId: number) {
   const rows = await db.select().from(profiles).where(eq(profiles.userId, userId)).limit(1);
@@ -452,7 +531,9 @@ export const appRouter = router({
       const profile = rows[0];
       if (!profile) return null;
       const engagement = await engagementFor(db, profile.userId, profile.dailyGoal);
-      // A private profile shows its work only to itself and accepted followers.
+      // A private profile shows its work, bio and interests only to itself
+      // and accepted followers. All follow the same rule so the page stays
+      // consistent.
       let canSeeWork = !profile.isPrivate || ctx.user?.id === profile.userId;
       if (profile.isPrivate && ctx.user && !canSeeWork) {
         const accepted = await db
@@ -468,8 +549,9 @@ export const appRouter = router({
             db.select().from(projects).where(eq(projects.userId, profile.userId)).orderBy(desc(projects.createdAt)).limit(4),
           ])
         : [[], []];
+      const dto = profileDto(profile);
       return {
-        profile: profileDto(profile),
+        profile: canSeeWork ? dto : { ...dto, bio: null, interests: null },
         engagement: {
           xp: engagement.xp,
           level: engagement.level,
@@ -899,7 +981,7 @@ export const appRouter = router({
       )
       .mutation(async ({ ctx, input }) => {
         const db = await requireDb();
-        enforceAiLimits(ctx.user.id);
+        await enforceAiLimits(ctx.user.id, ctx.res);
         if (!SUPPORTED_LANGUAGES.includes(input.language)) {
           throw new TRPCError({ code: "BAD_REQUEST", message: "That language is not supported." });
         }
@@ -1025,6 +1107,8 @@ export const appRouter = router({
       const postMap = map(postRows);
       const answerMap = map(answerRows);
       return profileRows
+        // A private profile is not ranked on the public practice board.
+        .filter((profile) => profile.isPrivate !== true)
         .map((profile) => {
           const xp =
             (lessonMap.get(profile.userId) ?? 0) * XP_RULES.lesson +
@@ -1179,6 +1263,10 @@ export const appRouter = router({
         if (!repository && isGithubRepositoryUrl(input.repoUrl)) {
           throw new TRPCError({ code: "BAD_REQUEST", message: "Choose GitHub repositories with the secure repository picker. Manual links are for other repository hosts." });
         }
+        if (input.communityId !== undefined) {
+          const communityRows = await db.select({ id: communities.id }).from(communities).where(eq(communities.id, input.communityId)).limit(1);
+          if (!communityRows[0]) throw new TRPCError({ code: "NOT_FOUND", message: "Community not found." });
+        }
         let slug = slugify(input.title);
         const existing = await db.select().from(projects).where(eq(projects.slug, slug)).limit(1);
         if (existing.length) slug = `${slug}-${Date.now().toString().slice(-4)}`;
@@ -1220,6 +1308,10 @@ export const appRouter = router({
         if (!rows[0]) throw new TRPCError({ code: "NOT_FOUND", message: "Project not found." });
         if (rows[0].userId !== ctx.user.id) throw new TRPCError({ code: "FORBIDDEN", message: "You can only edit your own project." });
         const current = rows[0];
+        if (input.communityId !== undefined && input.communityId !== null) {
+          const communityRows = await db.select({ id: communities.id }).from(communities).where(eq(communities.id, input.communityId)).limit(1);
+          if (!communityRows[0]) throw new TRPCError({ code: "NOT_FOUND", message: "Community not found." });
+        }
         const sameAssociation = Boolean(input.githubRepository &&
           current.githubRepoId === input.githubRepository.repositoryId &&
           current.githubInstallationId === input.githubRepository.installationId &&
@@ -1418,6 +1510,10 @@ export const appRouter = router({
         const db = await requireDb();
         const profile = await getProfileFor(db, ctx.user.id);
         if (!profile) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Create your profile first." });
+        if (input.communityId !== undefined) {
+          const communityRows = await db.select({ id: communities.id }).from(communities).where(eq(communities.id, input.communityId)).limit(1);
+          if (!communityRows[0]) throw new TRPCError({ code: "NOT_FOUND", message: "Community not found." });
+        }
         const [inserted] = await db
           .insert(posts)
           .values({
@@ -1530,6 +1626,8 @@ export const appRouter = router({
       const postMap = map(postRows);
       const commentMap = map(commentRows);
       return profileRows
+        // A private profile is not ranked on the public community board.
+        .filter((profile) => profile.isPrivate !== true)
         .map((profile) => ({
           userId: profile.userId,
           displayName: profile.displayName,
@@ -1572,15 +1670,17 @@ export const appRouter = router({
           : Promise.resolve([]),
       ]);
       const followState = !ctx.user ? "guest" : isSelf ? "self" : (relationship[0]?.status ?? "none");
-      // A private profile shows its work only to itself and accepted followers.
+      // A private profile shows its work, bio and interests only to itself
+      // and accepted followers.
       const canSeeWork = !profile.isPrivate || isSelf || followState === "accepted";
       const [recentPosts, recentProjects, engagement] = await Promise.all([
         canSeeWork ? db.select({ id: posts.id, title: posts.title, kind: posts.kind, createdAt: posts.createdAt }).from(posts).where(eq(posts.userId, profile.userId)).orderBy(desc(posts.createdAt)).limit(5) : Promise.resolve([]),
         canSeeWork ? db.select({ id: projects.id, title: projects.title, slug: projects.slug, summary: projects.summary, status: projects.status }).from(projects).where(eq(projects.userId, profile.userId)).orderBy(desc(projects.createdAt)).limit(4) : Promise.resolve([]),
         engagementFor(db, profile.userId, profile.dailyGoal),
       ]);
+      const dto = profileDto(profile);
       return {
-        profile: profileDto(profile),
+        profile: canSeeWork ? dto : { ...dto, bio: null, interests: null },
         recentPosts,
         recentProjects,
         engagement,
@@ -2320,9 +2420,56 @@ export const appRouter = router({
           const allowed = await canManageCommunity(db, input.communityId, ctx.user.id, ctx.user.role);
           if (!allowed) throw new TRPCError({ code: "FORBIDDEN", message: "You do not have permission to create channels in this community." });
         }
-        const [inserted] = await db.insert(channels).values({ name: input.name, slug: input.slug, communityId: input.communityId ?? null, type: input.type, visibility: input.visibility, description: input.description ?? null }).returning();
-        await db.insert(conversations).values({ kind: "channel", channelId: inserted.id, title: input.name });
-        return { id: inserted.id };
+        // Batch 1, item 7: one transaction covers the channel, its
+        // conversation and both creator membership rows. A failure at any step
+        // rolls the whole thing back, so no half-made channel is left behind.
+        const channelId = await db.transaction(async (tx) => {
+          let inserted;
+          try {
+            [inserted] = await tx
+              .insert(channels)
+              .values({ name: input.name, slug: input.slug, communityId: input.communityId ?? null, type: input.type, visibility: input.visibility, description: input.description ?? null })
+              .returning();
+          } catch (error) {
+            if ((error as { cause?: { code?: string } })?.cause?.code === "23505") {
+              throw new TRPCError({ code: "CONFLICT", message: "A channel with this slug already exists." });
+            }
+            throw error;
+          }
+          const [conv] = await tx.insert(conversations).values({ kind: "channel", channelId: inserted.id, title: input.name }).returning();
+          // Keep channel and conversation membership in step from the start.
+          // H2: conflict-safe, so a retry or a race cannot raise the unique index.
+          await tx.insert(channelMembers).values({ channelId: inserted.id, userId: ctx.user.id }).onConflictDoNothing();
+          await tx.insert(conversationMembers).values({ conversationId: conv.id, userId: ctx.user.id, requestStatus: "accepted" }).onConflictDoNothing();
+          return inserted.id;
+        });
+        return { id: channelId };
+      }),
+      /** Join a channel: writes both membership rows so mute, archive and unread counts work. */
+      join: protectedProcedure.input(z.object({ channelId: z.number().int() })).mutation(async ({ ctx, input }) => {
+        const db = await requireDb();
+        const channel = await getChannel(db, input.channelId);
+        if (!channel) throw new TRPCError({ code: "NOT_FOUND", message: "Channel not found." });
+        // A private channel is open to its community staff and to active members of its community only.
+        if (channel.visibility === "private") {
+          const allowed =
+            (channel.communityId ? await canManageCommunity(db, channel.communityId, ctx.user.id, ctx.user.role) : false) ||
+            (await isChannelMember(db, channel.id, ctx.user.id)) ||
+            (channel.communityId
+              ? (await getCommunityMembership(db, channel.communityId, ctx.user.id))?.status === "active"
+              : false);
+          if (!allowed) throw new TRPCError({ code: "FORBIDDEN", message: "You do not have access to this channel." });
+        }
+        await addChannelMembership(db, channel.id, ctx.user.id);
+        return { ok: true, channelId: channel.id };
+      }),
+      /** Leave a channel: removes both membership rows. */
+      leave: protectedProcedure.input(z.object({ channelId: z.number().int() })).mutation(async ({ ctx, input }) => {
+        const db = await requireDb();
+        const channel = await getChannel(db, input.channelId);
+        if (!channel) throw new TRPCError({ code: "NOT_FOUND", message: "Channel not found." });
+        await removeChannelMembership(db, channel.id, ctx.user.id);
+        return { ok: true, channelId: channel.id };
       }),
     }),
 
@@ -2344,65 +2491,196 @@ export const appRouter = router({
         const rows = await db.select().from(conversations).where(eq(conversations.channelId, input.channelId)).limit(1);
         return rows[0] ?? null;
       }),
+      /**
+       * P3-13: one direct conversation per participant pair.
+       *
+       * The pair has a canonical key (`lowId:highId`) with a unique index in
+       * the database. The insert asks the database to keep the first key and
+       * to answer `nothing` for a second one, so two simultaneous requests or
+       * a reversed order cannot make a duplicate. The loser of that race reads
+       * the winning row back and reuses it.
+       *
+       * The block check runs first, so a blocked pair never gets a row. A pair
+       * whose request was declined stays declined: the existing conversation
+       * is not reopened and no new one is created.
+       */
       createDirect: protectedProcedure.input(z.object({ userId: z.number().int() })).mutation(async ({ ctx, input }) => {
         const db = await requireDb();
         await validateDirectTarget(db, ctx.user.id, input.userId);
-        const [conv] = await db.insert(conversations).values({ kind: "direct", title: null }).returning();
-        await db.insert(conversationMembers).values([
-          { conversationId: conv.id, userId: ctx.user.id, requestStatus: "accepted" },
-          { conversationId: conv.id, userId: input.userId, requestStatus: "pending" },
-        ]);
-        return { id: conv.id };
+        const dmKey = directConversationKey(ctx.user.id, input.userId);
+        return db.transaction(async (tx) => {
+          const [inserted] = await tx
+            .insert(conversations)
+            .values({ kind: "direct", title: null, dmKey })
+            .onConflictDoNothing({ target: conversations.dmKey })
+            .returning();
+          if (inserted) {
+            await tx.insert(conversationMembers).values([
+              { conversationId: inserted.id, userId: ctx.user.id, requestStatus: "accepted" },
+              { conversationId: inserted.id, userId: input.userId, requestStatus: "pending" },
+            ]).onConflictDoNothing();
+            return { id: inserted.id };
+          }
+          const existingRows = await tx
+            .select()
+            .from(conversations)
+            .where(and(eq(conversations.kind, "direct"), eq(conversations.dmKey, dmKey)))
+            .limit(1);
+          const existing = existingRows[0];
+          if (!existing) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Could not open the conversation." });
+          const declinedRows = await tx
+            .select({ id: conversationMembers.id })
+            .from(conversationMembers)
+            .where(and(eq(conversationMembers.conversationId, existing.id), eq(conversationMembers.requestStatus, "declined")))
+            .limit(1);
+          if (declinedRows.length > 0) {
+            throw new TRPCError({ code: "FORBIDDEN", message: "This person declined your message request." });
+          }
+          return { id: existing.id };
+        });
       }),
-      createGroup: protectedProcedure.input(z.object({ title: z.string().trim().min(1).max(160), userIds: z.array(z.number().int()).min(1) })).mutation(async ({ ctx, input }) => {
-        const db = await requireDb();
-        const unique = Array.from(new Set(input.userIds.filter((id) => id !== ctx.user.id)));
-        if (unique.length === 0) throw new TRPCError({ code: "BAD_REQUEST", message: "Select at least one other member." });
-        // Validate all target users exist.
-        const rows = await db.select({ id: users.id }).from(users).where(inArray(users.id, unique));
-        if (rows.length !== unique.length) throw new TRPCError({ code: "NOT_FOUND", message: "One or more users not found." });
-        const [conv] = await db.insert(conversations).values({ kind: "group", title: input.title }).returning();
-        const members = [ctx.user.id, ...unique].map((userId) => ({ conversationId: conv.id, userId }));
-        await db.insert(conversationMembers).values(members);
-        return { id: conv.id };
-      }),
+      /**
+       * Batch 1, item 9: group creation is atomic and checked.
+       *
+       * - The payload rejects self, duplicate ids and non-positive ids.
+       * - At most MAX_GROUP_PARTICIPANTS people, the creator included.
+       * - Every other member must exist.
+       * - No blocker/blocked pair may sit in the same group, in either
+       *   direction, and this covers pairs between members too.
+       * - The conversation and its membership rows are written in one
+       *   transaction, so a failure leaves no conversation without members.
+       */
+      createGroup: protectedProcedure
+        .input(
+          z.object({
+            title: z.string().trim().min(1).max(160),
+            userIds: z.array(z.number().int().positive()).min(1).max(MAX_GROUP_PARTICIPANTS),
+          }),
+        )
+        .mutation(async ({ ctx, input }) => {
+          const db = await requireDb();
+          const seen = new Set<number>();
+          for (const id of input.userIds) {
+            if (id === ctx.user.id) throw new TRPCError({ code: "BAD_REQUEST", message: "Do not add yourself. You are the group creator." });
+            if (seen.has(id)) throw new TRPCError({ code: "BAD_REQUEST", message: "Each member can appear only once." });
+            seen.add(id);
+          }
+          const participants = [ctx.user.id, ...input.userIds];
+          if (participants.length > MAX_GROUP_PARTICIPANTS) {
+            throw new TRPCError({ code: "BAD_REQUEST", message: `A group can hold at most ${MAX_GROUP_PARTICIPANTS} people.` });
+          }
+          return db.transaction(async (tx) => {
+            const found = await tx.select({ id: users.id }).from(users).where(inArray(users.id, input.userIds));
+            if (found.length !== input.userIds.length) {
+              throw new TRPCError({ code: "NOT_FOUND", message: "One or more users not found." });
+            }
+            const blockRows = await tx
+              .select({ blockerId: userBlocks.blockerId, blockedId: userBlocks.blockedId })
+              .from(userBlocks)
+              .where(or(inArray(userBlocks.blockerId, participants), inArray(userBlocks.blockedId, participants)));
+            const inside = new Set(participants);
+            if (blockRows.some((row) => inside.has(row.blockerId) && inside.has(row.blockedId))) {
+              throw new TRPCError({ code: "FORBIDDEN", message: "One or more members cannot be in a group together." });
+            }
+            const [conv] = await tx.insert(conversations).values({ kind: "group", title: input.title }).returning();
+            await tx.insert(conversationMembers).values(participants.map((userId) => ({ conversationId: conv.id, userId })));
+            return { id: conv.id };
+          });
+        }),
       list: protectedProcedure.query(async ({ ctx }) => {
         const db = await requireDb();
         const memberships = await db.select().from(conversationMembers).where(eq(conversationMembers.userId, ctx.user.id));
+        if (!memberships.length) return [];
+        const memberByConv = new Map(memberships.map((m) => [m.conversationId, m]));
         const ids = memberships.map((m) => m.conversationId);
-        if (!ids.length) return [];
         const convs = await db.select().from(conversations).where(inArray(conversations.id, ids)).orderBy(desc(conversations.createdAt));
-        const out = [];
-        for (const conv of convs) {
-          const membership = memberships.find((m) => m.conversationId === conv.id);
-          const lastRead = membership?.lastReadAt ?? null;
-          const lastMsgRows = await db.select().from(messages).where(eq(messages.conversationId, conv.id)).orderBy(desc(messages.id)).limit(1);
-          const last = lastMsgRows[0] ?? null;
-          const unreadWhere = lastRead
-            ? and(eq(messages.conversationId, conv.id), gt(messages.createdAt, lastRead), ne(messages.authorId, ctx.user.id))
-            : and(eq(messages.conversationId, conv.id), ne(messages.authorId, ctx.user.id));
-          const unreadRows = await db.select({ c: count() }).from(messages).where(unreadWhere);
-          const myMsgRows = await db.select({ c: count() }).from(messages).where(and(eq(messages.conversationId, conv.id), eq(messages.authorId, ctx.user.id)));
-          const myMessageCount = Number(myMsgRows[0]?.c ?? 0);
-          const isRequest = conv.kind === "direct" && myMessageCount === 0;
-          out.push({
-            ...conv,
+        // A declined request is closed for this member: no list entry, preview
+        // or unread count. The sender still sees the conversation.
+        const visible = convs.filter((conv) => memberByConv.get(conv.id)?.requestStatus !== "declined");
+        if (!visible.length) return [];
+        const visibleIds = visible.map((conv) => conv.id);
+        // Three grouped queries cover every conversation in the inbox, so the
+        // number of queries does not grow with the number of conversations.
+        const [lastRows, countRows, unreadRows] = await Promise.all([
+          db
+            .select()
+            .from(messages)
+            .where(
+              inArray(
+                messages.id,
+                db
+                  .select({ id: sql<number>`max(${messages.id})` })
+                  .from(messages)
+                  .where(inArray(messages.conversationId, visibleIds))
+                  .groupBy(messages.conversationId),
+              ),
+            ),
+          db
+            .select({ conversationId: messages.conversationId, authorId: messages.authorId, c: count() })
+            .from(messages)
+            .where(inArray(messages.conversationId, visibleIds))
+            .groupBy(messages.conversationId, messages.authorId),
+          db
+            .select({ conversationId: messages.conversationId, c: count() })
+            .from(messages)
+            .innerJoin(
+              conversationMembers,
+              and(eq(conversationMembers.conversationId, messages.conversationId), eq(conversationMembers.userId, ctx.user.id)),
+            )
+            .where(
+              and(
+                inArray(messages.conversationId, visibleIds),
+                ne(messages.authorId, ctx.user.id),
+                or(isNull(conversationMembers.lastReadAt), gt(messages.createdAt, conversationMembers.lastReadAt)),
+              ),
+            )
+            .groupBy(messages.conversationId),
+        ]);
+        const lastByConv = new Map(lastRows.map((row) => [row.conversationId, row]));
+        const totalByConv = new Map<number, number>();
+        const mineByConv = new Map<number, number>();
+        for (const row of countRows) {
+          const total = Number(row.c ?? 0);
+          totalByConv.set(row.conversationId, (totalByConv.get(row.conversationId) ?? 0) + total);
+          if (row.authorId === ctx.user.id) mineByConv.set(row.conversationId, total);
+        }
+        const unreadByConv = new Map(unreadRows.map((row) => [row.conversationId, Number(row.c ?? 0)]));
+        return visible.map((conv) => {
+          const membership = memberByConv.get(conv.id);
+          const last = lastByConv.get(conv.id) ?? null;
+          const myMessageCount = mineByConv.get(conv.id) ?? 0;
+          // Explicit fields only: the internal `dmKey` pair identity stays out
+          // of the API response.
+          return {
+            id: conv.id,
+            kind: conv.kind,
+            channelId: conv.channelId,
+            title: conv.title,
+            createdAt: conv.createdAt,
             lastMessageAt: last?.createdAt ?? null,
             lastMessagePreview: last && !last.deletedAt ? last.content : null,
-            unreadCount: Number(unreadRows[0]?.c ?? 0),
+            unreadCount: unreadByConv.get(conv.id) ?? 0,
             myMessageCount,
-            isRequest,
+            isRequest: conv.kind === "direct" && myMessageCount === 0,
             muted: membership?.muted ?? false,
             archived: membership?.archived ?? false,
             requestStatus: membership?.requestStatus ?? "accepted",
-          });
-        }
-        return out;
+          };
+        });
       }),
       members: protectedProcedure.input(z.object({ conversationId: z.number().int() })).query(async ({ ctx, input }) => {
         const db = await requireDb();
         await assertConversationRead(db, input.conversationId, ctx.user.id, ctx.user.role);
         return db.select().from(conversationMembers).where(eq(conversationMembers.conversationId, input.conversationId));
+      }),
+      /** True when another member declined, so the chat screen can show a decline state. */
+      requestState: protectedProcedure.input(z.object({ conversationId: z.number().int() })).query(async ({ ctx, input }) => {
+        const db = await requireDb();
+        await assertConversationRead(db, input.conversationId, ctx.user.id, ctx.user.role);
+        // Only a direct request closes for the sender; groups and channels stay open.
+        const conv = await getConversation(db, input.conversationId);
+        if (conv?.kind !== "direct") return { declinedByOther: false };
+        return { declinedByOther: await hasDeclinedParticipant(db, input.conversationId, ctx.user.id) };
       }),
       markRead: protectedProcedure.input(z.object({ conversationId: z.number().int() })).mutation(async ({ ctx, input }) => {
         const db = await requireDb();
@@ -2424,13 +2702,13 @@ export const appRouter = router({
       }),
       acceptRequest: protectedProcedure.input(z.object({ conversationId: z.number().int() })).mutation(async ({ ctx, input }) => {
         const db = await requireDb();
-        await assertConversationRead(db, input.conversationId, ctx.user.id, ctx.user.role);
+        await assertConversationRead(db, input.conversationId, ctx.user.id, ctx.user.role, { allowPendingRequest: true });
         await db.update(conversationMembers).set({ requestStatus: "accepted" }).where(and(eq(conversationMembers.conversationId, input.conversationId), eq(conversationMembers.userId, ctx.user.id)));
         return { ok: true };
       }),
       declineRequest: protectedProcedure.input(z.object({ conversationId: z.number().int() })).mutation(async ({ ctx, input }) => {
         const db = await requireDb();
-        await assertConversationRead(db, input.conversationId, ctx.user.id, ctx.user.role);
+        await assertConversationRead(db, input.conversationId, ctx.user.id, ctx.user.role, { allowPendingRequest: true });
         await db.update(conversationMembers).set({ requestStatus: "declined", archived: true }).where(and(eq(conversationMembers.conversationId, input.conversationId), eq(conversationMembers.userId, ctx.user.id)));
         return { ok: true };
       }),
@@ -2450,6 +2728,15 @@ export const appRouter = router({
         const db = await requireDb();
         const isBot = !!ctx.bot;
         if (!isBot && ctx.user) {
+          // A shared counter stops message spam and holds across instances (P3-03).
+          const sending = await recordAttempt(`messages:${ctx.user.id}`, 30, 60_000);
+          if (!sending.ok) {
+            throw tooManyRequests(
+              ctx.res,
+              sending.retryAfterMs,
+              `You are sending messages too fast. Try again in ${Math.ceil(sending.retryAfterMs / 1000)}s.`,
+            );
+          }
           await assertConversationWrite(db, input.conversationId, ctx.user.id, ctx.user.role);
         }
         const actorId = ctx.bot ? ctx.bot.userId : ctx.user!.id;
@@ -2746,14 +3033,19 @@ export const appRouter = router({
     }),
 
     profiles: router({
-      list: publicProcedure.query(async () => {
+      list: publicProcedure.query(async ({ ctx }) => {
         const db = await requireDb();
-        return db.select().from(commonsProfiles).orderBy(desc(commonsProfiles.updatedAt)).limit(100);
+        return listCommonsDirectory(db, ctx.user?.id ?? null, { limit: 100 });
       }),
-      get: publicProcedure.input(z.object({ userId: z.number().int() })).query(async ({ input }) => {
+      get: publicProcedure.input(z.object({ userId: z.number().int() })).query(async ({ ctx, input }) => {
         const db = await requireDb();
-        const rows = await db.select().from(commonsProfiles).where(eq(commonsProfiles.userId, input.userId)).limit(1);
-        return rows[0] ?? null;
+        const viewerId = ctx.user?.id ?? null;
+        const rows = await commonsDirectorySelect(db).where(eq(commonsProfiles.userId, input.userId)).limit(1);
+        const row = rows[0];
+        if (!row) return null;
+        // A private profile answers like a missing row for everyone else.
+        if (!isCommonsProfileVisible({ userId: row.profile.userId, isPrivate: row.isPrivate }, viewerId)) return null;
+        return publicCommonsProfile(row.profile, viewerId);
       }),
       upsert: protectedProcedure.input(z.object({ username: z.string().trim().min(1).max(40), bio: z.string().max(1000).optional(), skills: z.string().max(500).optional(), presence: z.enum(["online", "away", "busy", "dnd", "invisible"]).optional() })).mutation(async ({ ctx, input }) => {
         const db = await requireDb();
@@ -2767,9 +3059,15 @@ export const appRouter = router({
       }),
     }),
 
-    search: publicProcedure.input(z.object({ q: z.string().trim().min(1).max(100) })).query(async ({ input }) => {
+    search: publicProcedure.input(z.object({ q: z.string().trim().min(1).max(100) })).query(async ({ ctx, input }) => {
       const db = await requireDb();
       const term = `%${input.q}%`;
+      const memberCommunityIds = ctx.user ? await activeCommunityIds(db, ctx.user.id) : [];
+      const communityFilter = ctx.user?.role === "admin"
+        ? undefined
+        : memberCommunityIds.length
+          ? or(eq(commonsCommunities.visibility, "public"), inArray(commonsCommunities.id, memberCommunityIds))
+          : eq(commonsCommunities.visibility, "public");
       const [channelsRes, messagesRes, communitiesRes] = await Promise.all([
         db.select().from(channels).where(and(eq(channels.visibility, "public"), ilike(channels.name, term))).limit(20),
         // Permission rule: only public channel messages and public communities are searchable.
@@ -2780,7 +3078,7 @@ export const appRouter = router({
           .innerJoin(channels, eq(conversations.channelId, channels.id))
           .where(and(isNull(messages.deletedAt), eq(conversations.kind, "channel"), eq(channels.visibility, "public"), ilike(messages.content, term)))
           .limit(20),
-        db.select().from(commonsCommunities).where(ilike(commonsCommunities.name, term)).limit(20),
+        db.select().from(commonsCommunities).where(and(communityFilter, ilike(commonsCommunities.name, term))).limit(20),
       ]);
       return { channels: channelsRes, messages: messagesRes, communities: communitiesRes };
     }),
@@ -2806,20 +3104,28 @@ export const appRouter = router({
       }),
     }),
 
-    discover: publicProcedure.input(z.object({ category: z.enum(["all", "communities", "channels", "members", "discussions"]).default("all"), q: z.string().trim().max(100).optional(), limit: z.number().int().min(1).max(50).default(20), offset: z.number().int().min(0).default(0) }).optional()).query(async ({ input }) => {
+    discover: publicProcedure.input(z.object({ category: z.enum(["all", "communities", "channels", "members", "discussions"]).default("all"), q: z.string().trim().max(100).optional(), limit: z.number().int().min(1).max(50).default(20), offset: z.number().int().min(0).default(0) }).optional()).query(async ({ ctx, input }) => {
       const db = await requireDb();
       const cat = input?.category ?? "all";
       const needle = input?.q?.trim();
       const limit = input?.limit ?? 20;
       const offset = input?.offset ?? 0;
+      // Private and invite-only communities are visible only to active members
+      // (and platform admins). Discovery must not reveal their metadata.
+      const memberCommunityIds = ctx.user ? await activeCommunityIds(db, ctx.user.id) : [];
+      const communityFilter = ctx.user?.role === "admin"
+        ? undefined
+        : memberCommunityIds.length
+          ? or(eq(commonsCommunities.visibility, "public"), inArray(commonsCommunities.id, memberCommunityIds))
+          : eq(commonsCommunities.visibility, "public");
       const communitiesRes = (cat === "all" || cat === "communities")
-        ? await db.select().from(commonsCommunities).orderBy(desc(commonsCommunities.createdAt)).limit(limit).offset(offset)
+        ? await db.select().from(commonsCommunities).where(communityFilter).orderBy(desc(commonsCommunities.createdAt)).limit(limit).offset(offset)
         : [];
       const channelsRes = (cat === "all" || cat === "channels")
         ? await db.select().from(channels).where(eq(channels.visibility, "public")).orderBy(desc(channels.createdAt)).limit(limit).offset(offset)
         : [];
       const membersRes = (cat === "all" || cat === "members")
-        ? await db.select().from(commonsProfiles).orderBy(desc(commonsProfiles.updatedAt)).limit(limit).offset(offset)
+        ? await listCommonsDirectory(db, ctx.user?.id ?? null, { limit, offset })
         : [];
       const discussionsRes = (cat === "all" || cat === "discussions")
         ? await db.select().from(discussions).orderBy(desc(discussions.createdAt)).limit(limit).offset(offset)
@@ -2835,9 +3141,15 @@ export const appRouter = router({
     }),
 
     communities: router({
-      list: publicProcedure.query(async () => {
+      list: publicProcedure.query(async ({ ctx }) => {
         const db = await requireDb();
-        return db.select().from(commonsCommunities).orderBy(desc(commonsCommunities.createdAt)).limit(100);
+        const memberCommunityIds = ctx.user ? await activeCommunityIds(db, ctx.user.id) : [];
+        const communityFilter = ctx.user?.role === "admin"
+          ? undefined
+          : memberCommunityIds.length
+            ? or(eq(commonsCommunities.visibility, "public"), inArray(commonsCommunities.id, memberCommunityIds))
+            : eq(commonsCommunities.visibility, "public");
+        return db.select().from(commonsCommunities).where(communityFilter).orderBy(desc(commonsCommunities.createdAt)).limit(100);
       }),
       create: protectedProcedure.input(z.object({ name: z.string().trim().min(1).max(120), slug: z.string().trim().min(1).max(80), description: z.string().max(500).optional() })).mutation(async ({ ctx, input }) => {
         const db = await requireDb();
@@ -2853,17 +3165,53 @@ export const appRouter = router({
       }),
       updateMemberRole: protectedProcedure.input(z.object({ communityId: z.number().int(), userId: z.number().int(), role: z.enum(["owner", "admin", "moderator", "mentor", "contributor", "member", "guest"]) })).mutation(async ({ ctx, input }) => {
         const db = await requireDb();
-        const allowed = await canManageCommunity(db, input.communityId, ctx.user.id, ctx.user.role);
-        if (!allowed) throw new TRPCError({ code: "FORBIDDEN", message: "You do not have permission to manage roles." });
-        await db.update(commonsCommunityMembers).set({ role: input.role }).where(and(eq(commonsCommunityMembers.communityId, input.communityId), eq(commonsCommunityMembers.userId, input.userId)));
-        return { ok: true };
+        return db.transaction(async (tx) => {
+          // Lock the community row so concurrent role changes are serialised and
+          // the final-owner check cannot be raced.
+          const communityRows = await tx.select({ id: commonsCommunities.id }).from(commonsCommunities).where(eq(commonsCommunities.id, input.communityId)).for("update").limit(1);
+          if (!communityRows[0]) throw new TRPCError({ code: "NOT_FOUND", message: "Community not found." });
+          const members = await tx.select().from(commonsCommunityMembers).where(eq(commonsCommunityMembers.communityId, input.communityId)).for("update");
+          const actor = members.find((member) => member.userId === ctx.user.id);
+          const platformAdmin = ctx.user.role === "admin";
+          const actorIsManager = platformAdmin || (!!actor && actor.status === "active" && (actor.role === "owner" || actor.role === "admin"));
+          if (!actorIsManager) throw new TRPCError({ code: "FORBIDDEN", message: "You do not have permission to manage roles." });
+          const target = members.find((member) => member.userId === input.userId);
+          if (!target) throw new TRPCError({ code: "NOT_FOUND", message: "Member not found." });
+          // Ownership is the highest role. Only an owner (or a platform admin)
+          // may grant it, revoke it, or change the role of an existing owner.
+          const actorIsOwner = platformAdmin || (!!actor && actor.status === "active" && actor.role === "owner");
+          if ((input.role === "owner" || target.role === "owner") && !actorIsOwner) {
+            throw new TRPCError({ code: "FORBIDDEN", message: "Only a community owner can change ownership." });
+          }
+          const activeOwners = members.filter((member) => member.role === "owner" && member.status === "active");
+          if (target.role === "owner" && input.role !== "owner" && activeOwners.length <= 1) {
+            throw new TRPCError({ code: "BAD_REQUEST", message: "A community must keep at least one owner. Transfer ownership first." });
+          }
+          await tx.update(commonsCommunityMembers).set({ role: input.role }).where(and(eq(commonsCommunityMembers.communityId, input.communityId), eq(commonsCommunityMembers.userId, input.userId)));
+          return { ok: true };
+        });
       }),
       removeMember: protectedProcedure.input(z.object({ communityId: z.number().int(), userId: z.number().int() })).mutation(async ({ ctx, input }) => {
         const db = await requireDb();
-        const allowed = await canManageCommunity(db, input.communityId, ctx.user.id, ctx.user.role);
-        if (!allowed) throw new TRPCError({ code: "FORBIDDEN", message: "You do not have permission to remove members." });
-        await db.delete(commonsCommunityMembers).where(and(eq(commonsCommunityMembers.communityId, input.communityId), eq(commonsCommunityMembers.userId, input.userId)));
-        return { ok: true };
+        return db.transaction(async (tx) => {
+          const communityRows = await tx.select({ id: commonsCommunities.id }).from(commonsCommunities).where(eq(commonsCommunities.id, input.communityId)).for("update").limit(1);
+          if (!communityRows[0]) throw new TRPCError({ code: "NOT_FOUND", message: "Community not found." });
+          const members = await tx.select().from(commonsCommunityMembers).where(eq(commonsCommunityMembers.communityId, input.communityId)).for("update");
+          const actor = members.find((member) => member.userId === ctx.user.id);
+          const platformAdmin = ctx.user.role === "admin";
+          const actorIsManager = platformAdmin || (!!actor && actor.status === "active" && (actor.role === "owner" || actor.role === "admin"));
+          if (!actorIsManager) throw new TRPCError({ code: "FORBIDDEN", message: "You do not have permission to remove members." });
+          const target = members.find((member) => member.userId === input.userId);
+          if (!target) throw new TRPCError({ code: "NOT_FOUND", message: "Member not found." });
+          if (target.role === "owner") {
+            const actorIsOwner = platformAdmin || (!!actor && actor.status === "active" && actor.role === "owner");
+            if (!actorIsOwner) throw new TRPCError({ code: "FORBIDDEN", message: "Only a community owner can remove an owner." });
+            const activeOwners = members.filter((member) => member.role === "owner" && member.status === "active");
+            if (activeOwners.length <= 1) throw new TRPCError({ code: "BAD_REQUEST", message: "A community must keep at least one owner. Transfer ownership first." });
+          }
+          await tx.delete(commonsCommunityMembers).where(and(eq(commonsCommunityMembers.communityId, input.communityId), eq(commonsCommunityMembers.userId, input.userId)));
+          return { ok: true };
+        });
       }),
       requestJoin: protectedProcedure.input(z.object({ communityId: z.number().int() })).mutation(async ({ ctx, input }) => {
         const db = await requireDb();
@@ -2948,7 +3296,7 @@ export const appRouter = router({
     chat: protectedProcedure
       .input(z.object({ messages: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().min(1).max(4000) })).min(1).max(20) }))
       .mutation(async ({ ctx, input }) => {
-        enforceAiLimits(ctx.user.id);
+        await enforceAiLimits(ctx.user.id, ctx.res);
         const cleaned = input.messages.map((m) => ({ ...m, content: sanitizeInput(m.content) }));
         if (cleaned.some((m) => containsInjection(m.content))) {
           throw new TRPCError({ code: "BAD_REQUEST", message: "Request blocked by safety filter." });
@@ -2992,7 +3340,7 @@ export const appRouter = router({
         }),
       )
       .mutation(async ({ ctx, input }) => {
-        enforceAiLimits(ctx.user.id);
+        await enforceAiLimits(ctx.user.id, ctx.res);
         try {
           const outcome = await generateCodeHelp({
             mode: input.mode ?? "explain",
@@ -3018,11 +3366,52 @@ export const appRouter = router({
 
   voice: router({
     status: publicProcedure.query(() => ({ configured: Boolean(process.env.LIVEKIT_URL && process.env.LIVEKIT_API_KEY && process.env.LIVEKIT_API_SECRET) })),
+    /**
+     * Batch 1, item 6: room authorization. A room name that names a
+     * conversation or a channel may only be joined by a member of that
+     * conversation or channel. An arbitrary (ad-hoc) room name is open to
+     * any authenticated user, because the live screen creates rooms by name;
+     * the name itself is the shared secret for those rooms. The token's room
+     * grant is always the name the server decided on, never the raw input.
+     */
     token: protectedProcedure
       .input(z.object({ room: z.string().trim().min(1).max(80) }))
       .mutation(async ({ ctx, input }) => {
         if (!process.env.LIVEKIT_URL || !process.env.LIVEKIT_API_KEY || !process.env.LIVEKIT_API_SECRET) {
           throw new TRPCError({ code: "PRECONDITION_FAILED", message: "LiveKit is not configured. Set LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET." });
+        }
+        const roomName = input.room;
+        // One clear model: a room name that names a conversation or a channel
+        // may only be minted by a member of that entity. Any other name is an
+        // open room (shared secret by name) and is available to any user.
+        const convMatch = roomName.match(/^conv(?:ersation)?[-:](\d+)$/i);
+        const chanMatch = roomName.match(/^channel[-:](\d+)$/i);
+        if (convMatch) {
+          const id = Number(convMatch[1]);
+          const db = await requireDb();
+          // The conversation must exist and must be a direct or group thread.
+          // A channel conversation is only reachable through a channel- room.
+          const conv = await db.select({ id: conversations.id, kind: conversations.kind }).from(conversations).where(eq(conversations.id, id)).limit(1);
+          if (!conv[0] || conv[0].kind === "channel") throw new TRPCError({ code: "FORBIDDEN", message: "You are not a member of this conversation." });
+          const member = await db
+            .select({ id: conversationMembers.id })
+            .from(conversationMembers)
+            .where(and(eq(conversationMembers.conversationId, id), eq(conversationMembers.userId, ctx.user.id)))
+            .limit(1);
+          if (member.length === 0) throw new TRPCError({ code: "FORBIDDEN", message: "You are not a member of this conversation." });
+        } else if (chanMatch) {
+          const id = Number(chanMatch[1]);
+          const db = await requireDb();
+          // The channel must exist before any membership check, so a deleted
+          // channel with a stale membership row cannot mint a token.
+          const ch = await db.select({ id: channels.id }).from(channels).where(eq(channels.id, id)).limit(1);
+          if (!ch[0]) throw new TRPCError({ code: "FORBIDDEN", message: "You are not a member of this channel." });
+          const member = await db
+            .select({ id: channelMembers.id })
+            .from(channelMembers)
+            .where(and(eq(channelMembers.channelId, id), eq(channelMembers.userId, ctx.user.id)))
+            .limit(1);
+          if (member.length === 0) throw new TRPCError({ code: "FORBIDDEN", message: "You are not a member of this channel." });
         }
         // Lazy import to avoid hard dependency when unused.
         const { AccessToken } = await import("livekit-server-sdk");
@@ -3031,9 +3420,9 @@ export const appRouter = router({
           name: ctx.user.name ?? `user-${ctx.user.id}`,
           ttl: "1h",
         });
-        at.addGrant({ roomJoin: true, room: input.room, canPublish: true, canSubscribe: true });
+        at.addGrant({ roomJoin: true, room: roomName, canPublish: true, canSubscribe: true });
         const token = await at.toJwt();
-        return { token, url: process.env.LIVEKIT_URL, room: input.room };
+        return { token, url: process.env.LIVEKIT_URL, room: roomName };
       }),
   }),
 

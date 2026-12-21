@@ -7,6 +7,7 @@ import { judgeCode, SUPPORTED_LANGUAGES } from "../judge";
 import { CODE_HELP_MODES, generateCodeHelp, publicJudgeEvidence, type JudgeEvidence } from "../codeHelp";
 import { AiFailure } from "./aiClient";
 import { checkRateLimit, checkTokenBudget, recordTokenUsage } from "./aiGuard";
+import { setRetryAfterHeader } from "./retryAfter";
 import { sdk } from "./sdk";
 
 export const coachAssistSchema = z.object({
@@ -23,8 +24,10 @@ const assistJudgeCooldowns = new Map<string, number>();
 
 type SendEvent = (event: string, data: unknown) => void;
 
-function sendError(res: Response, status: number, message: string) {
+/** M1: a 429 also sets `Retry-After`, like the auth routes and tRPC errors. */
+function sendError(res: Response, status: number, message: string, retryAfterMs?: number) {
   if (res.headersSent) return;
+  if (status === 429 && typeof retryAfterMs === "number") setRetryAfterHeader(res, retryAfterMs);
   res.status(status).json({ error: message });
 }
 
@@ -53,9 +56,9 @@ export async function handleCoachAssistStream(req: Request, res: Response): Prom
   }
   const input = parsed.data;
 
-  const rate = checkRateLimit(user.id);
+  const rate = await checkRateLimit(user.id);
   if (!rate.ok) {
-    sendError(res, 429, `Rate limit exceeded. Try again in ${Math.ceil((rate.retryAfterMs ?? 0) / 1000)}s.`);
+    sendError(res, 429, `Rate limit exceeded. Try again in ${Math.ceil((rate.retryAfterMs ?? 0) / 1000)}s.`, rate.retryAfterMs ?? 0);
     return;
   }
   if (!checkTokenBudget(user.id).ok) {

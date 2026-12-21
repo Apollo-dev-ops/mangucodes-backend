@@ -37,6 +37,10 @@ export const authSessions = pgTable(
     tokenHash: varchar("tokenHash", { length: 64 }).notNull().unique(),
     expiresAt: timestamp("expiresAt").notNull(),
     revokedAt: timestamp("revokedAt"),
+    // Idle tracking: updated on every authenticated use; an idle session is
+    // revoked when now - lastUsedAt exceeds SESSION_IDLE_MS.
+    lastUsedAt: timestamp("lastUsedAt").defaultNow().notNull(),
+    deviceLabel: varchar("deviceLabel", { length: 120 }),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
   },
   (table) => [index("auth_sessions_user_idx").on(table.userId), index("auth_sessions_expiry_idx").on(table.expiresAt)],
@@ -528,6 +532,17 @@ export const commonsProfiles = pgTable("commons_profiles", {
   updatedAt: timestamp("updatedAt").defaultNow().notNull(),
 });
 
+/** Shared rate limit counters: one row per key and window (P3-03). */
+export const rateLimitCounters = pgTable(
+  "rate_limit_counters",
+  {
+    key: varchar("key", { length: 200 }).notNull(),
+    windowStart: timestamp("windowStart").notNull(),
+    count: integer("count").default(0).notNull(),
+  },
+  (table) => [uniqueIndex("rate_limit_counters_window_unique").on(table.key, table.windowStart)],
+);
+
 export const commonsCommunities = pgTable("commons_communities", {
   id: serial("id").primaryKey(),
   slug: varchar("slug", { length: 80 }).notNull().unique(),
@@ -559,33 +574,53 @@ export const channels = pgTable("commons_channels", {
   type: text("type", { enum: ["general", "announcement", "learning", "technical", "project", "social", "support", "temporary"] }).default("general").notNull(),
   visibility: text("visibility", { enum: ["public", "private"] }).default("public").notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
-});
+},
+(table) => [uniqueIndex("commons_channels_slug_unique").on(table.slug)],
+);
 
-export const channelMembers = pgTable("commons_channel_members", {
-  id: serial("id").primaryKey(),
-  channelId: integer("channelId").notNull(),
-  userId: integer("userId").notNull(),
-  joinedAt: timestamp("joinedAt").defaultNow().notNull(),
-});
+export const channelMembers = pgTable(
+  "commons_channel_members",
+  {
+    id: serial("id").primaryKey(),
+    channelId: integer("channelId").notNull(),
+    userId: integer("userId").notNull(),
+    joinedAt: timestamp("joinedAt").defaultNow().notNull(),
+  },
+  // Matches migration 0005, so a duplicate join is a no-op at the database.
+  (table) => [uniqueIndex("commons_channel_members_member_unique").on(table.channelId, table.userId)],
+);
 
-export const conversations = pgTable("commons_conversations", {
-  id: serial("id").primaryKey(),
-  kind: text("kind", { enum: ["channel", "direct", "group"] }).notNull(),
-  channelId: integer("channelId"),
-  title: varchar("title", { length: 160 }),
-  createdAt: timestamp("createdAt").defaultNow().notNull(),
-});
+export const conversations = pgTable(
+  "commons_conversations",
+  {
+    id: serial("id").primaryKey(),
+    kind: text("kind", { enum: ["channel", "direct", "group"] }).notNull(),
+    channelId: integer("channelId"),
+    title: varchar("title", { length: 160 }),
+    // P3-13: canonical "lowId:highId" key for a direct conversation. Null for
+    // channels and groups. The unique index is the database-level guarantee.
+    dmKey: varchar("dmKey", { length: 32 }),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  // Matches migration 0007. NULL keys stay distinct, so groups are unaffected.
+  (table) => [uniqueIndex("commons_conversations_dm_key_unique").on(table.dmKey)],
+);
 
-export const conversationMembers = pgTable("commons_conversation_members", {
-  id: serial("id").primaryKey(),
-  conversationId: integer("conversationId").notNull(),
-  userId: integer("userId").notNull(),
-  joinedAt: timestamp("joinedAt").defaultNow().notNull(),
-  lastReadAt: timestamp("lastReadAt"),
-  muted: boolean("muted").default(false).notNull(),
-  archived: boolean("archived").default(false).notNull(),
-  requestStatus: text("requestStatus", { enum: ["pending", "accepted", "declined"] }).default("accepted").notNull(),
-});
+export const conversationMembers = pgTable(
+  "commons_conversation_members",
+  {
+    id: serial("id").primaryKey(),
+    conversationId: integer("conversationId").notNull(),
+    userId: integer("userId").notNull(),
+    joinedAt: timestamp("joinedAt").defaultNow().notNull(),
+    lastReadAt: timestamp("lastReadAt"),
+    muted: boolean("muted").default(false).notNull(),
+    archived: boolean("archived").default(false).notNull(),
+    requestStatus: text("requestStatus", { enum: ["pending", "accepted", "declined"] }).default("accepted").notNull(),
+  },
+  // Matches migration 0005, so a duplicate join is a no-op at the database.
+  (table) => [uniqueIndex("commons_conversation_members_member_unique").on(table.conversationId, table.userId)],
+);
 
 export const messages = pgTable("commons_messages", {
   id: serial("id").primaryKey(),

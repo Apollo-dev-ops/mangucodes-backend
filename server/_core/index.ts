@@ -16,6 +16,7 @@ import { createCorsMiddleware } from "./cors";
 import { createCsrfGuard } from "./csrf";
 import { clearLegacySessionCookie } from "./cookies";
 import { createSecurityHeaders } from "./securityHeaders";
+import { createRequestIdMiddleware } from "./requestId";
 import { seedDatabase } from "../seed";
 import { getDb, closeDb } from "../db";
 import { shouldSeed, trustProxySetting, warnsAboutUntrustedEdge } from "./startupConfig";
@@ -114,6 +115,7 @@ async function startServer() {
   // Only API responses get these headers. The app preview and the Google
   // sign-in popup need their own headers (Cross-Origin-Opener-Policy and
   // X-Frame-Options break the popup), so the page routes stay untouched.
+  app.use(createRequestIdMiddleware());
   app.use("/api", createSecurityHeaders(process.env.NODE_ENV === "production"));
   app.use(createCorsMiddleware());
   // H5: the session cookie is SameSite=None for the embedded preview, so a

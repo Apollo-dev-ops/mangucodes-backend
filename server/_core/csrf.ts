@@ -1,5 +1,6 @@
 import type { Request, RequestHandler } from "express";
 import { currentSessionCookie } from "./cookies";
+import { recordAuditEvent } from "./auditLog";
 import {
   isAllowedRequestOrigin,
   isLoopbackApiHost,
@@ -61,6 +62,12 @@ export function createCsrfGuard(
 ): RequestHandler {
   return (req, res, next) => {
     if (csrfDecision(req, allowedOrigins, localApiRequest) === "rejected") {
+      void recordAuditEvent({
+        eventType: "csrf.rejected",
+        outcome: "denied",
+        requestId: (req as { requestId?: string }).requestId ?? null,
+        metadata: { method: req.method, path: req.path },
+      });
       res.status(403).json({ error: "csrf_rejected" });
       return;
     }

@@ -9,6 +9,7 @@ import {
   issueSession,
   listSessions,
   revokeAllForUser,
+  revokeAllSessionsOnPasswordChange,
   revokeSession,
   revokeSessionById,
   sessionHash,
@@ -95,6 +96,18 @@ describe("session lifecycle", () => {
     const sessions = await listSessions(userId);
     expect(sessions.length).toBe(1);
     expect(sessions[0].deviceLabel).toBe("ua-1");
+  });
+
+  it("revokes all sessions on password change", async () => {
+    const userId = await makeUser("grace");
+    const req = { headers: {}, protocol: "https" } as any;
+    const res = { cookie: () => {} } as any;
+    const t1 = await issueSession(req, res, userId);
+    const t2 = await issueSession(req, res, userId);
+    const count = await revokeAllSessionsOnPasswordChange(userId);
+    expect(count).toBe(2);
+    expect(await authenticateSession(t1)).toBeNull();
+    expect(await authenticateSession(t2)).toBeNull();
   });
 
   it("revokes a session by id for its owner", async () => {

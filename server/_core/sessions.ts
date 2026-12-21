@@ -98,6 +98,12 @@ export async function revokeAllForUser(userId: number, exceptTokenHash?: string)
   return count;
 }
 
+export async function revokeAllSessionsOnPasswordChange(userId: number): Promise<number> {
+  // Revoke every session for the user, including the current one, so the
+  // user must sign in again with the new password.
+  return revokeAllForUser(userId);
+}
+
 export type SessionView = { id: number; createdAt: Date; lastUsedAt: Date; deviceLabel: string | null; expiresAt: Date };
 
 export async function listSessions(userId: number): Promise<SessionView[]> {

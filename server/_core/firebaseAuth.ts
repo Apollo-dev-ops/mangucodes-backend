@@ -6,7 +6,7 @@ import { recordAttempt } from "./rateLimit";
 import { resolveClientIp } from "./clientIp";
 import { setRetryAfterHeader } from "./retryAfter";
 import { profiles, users } from "../../drizzle/schema";
-import { issueSession, authenticateSession, revokeSession, revokeAllForUser, listSessions, sessionHash, revokeSessionById } from "./sessions";
+import { issueSession, authenticateSession, revokeSession, revokeAllForUser, revokeAllSessionsOnPasswordChange, listSessions, sessionHash, revokeSessionById } from "./sessions";
 import { currentSessionCookie, getSessionCookieName, getSessionCookieOptions } from "./cookies";
 import { isValidUsername, normalizeUsername, passwordPolicyMessage } from "../../shared/password-policy";
 
@@ -262,6 +262,20 @@ export function registerFirebaseAuthRoutes(app: Express) {
       const result = await authenticateSession(token);
       if (!result) return res.status(401).json({ success: false });
       const count = await revokeAllForUser(result.user.id, result.tokenHash);
+      res.json({ success: true, revoked: count });
+    } catch {
+      res.status(503).json({ code: "AUTH_UNAVAILABLE" });
+    }
+  });
+
+  app.post("/api/auth/password-changed", async (req, res) => {
+    const token = bearerToken(req) || currentSessionCookie(req);
+    if (!token) return res.status(401).json({ success: false });
+    try {
+      const result = await authenticateSession(token);
+      if (!result) return res.status(401).json({ success: false });
+      const count = await revokeAllSessionsOnPasswordChange(result.user.id);
+      res.clearCookie(getSessionCookieName(req), { ...getSessionCookieOptions(req), maxAge: 0 });
       res.json({ success: true, revoked: count });
     } catch {
       res.status(503).json({ code: "AUTH_UNAVAILABLE" });

@@ -1,25 +1,15 @@
-// In-memory per-user limits. Best effort: they reset when the process restarts.
-// A shared store would be needed for multi-instance deployments.
+// P3-03: the counter is shared in the database, so the limit holds across
+// instances and restarts. The limiter falls back to this process only when the
+// database is not reachable.
 import { ENV } from "./env";
+import { recordAttempt, resetLocalLimits } from "./rateLimit";
 
 const WINDOW_MS = 60_000;
 const MAX_PER_WINDOW = 20;
 
-type Bucket = { count: number; resetAt: number };
-const buckets = new Map<number, Bucket>();
-
-export function checkRateLimit(userId: number): { ok: boolean; retryAfterMs?: number } {
-  const now = Date.now();
-  const b = buckets.get(userId);
-  if (!b || now > b.resetAt) {
-    buckets.set(userId, { count: 1, resetAt: now + WINDOW_MS });
-    return { ok: true };
-  }
-  if (b.count >= MAX_PER_WINDOW) {
-    return { ok: false, retryAfterMs: b.resetAt - now };
-  }
-  b.count += 1;
-  return { ok: true };
+export async function checkRateLimit(userId: number): Promise<{ ok: boolean; retryAfterMs?: number }> {
+  const result = await recordAttempt(`ai:${userId}`, MAX_PER_WINDOW, WINDOW_MS);
+  return result.ok ? { ok: true } : { ok: false, retryAfterMs: result.retryAfterMs };
 }
 
 // Daily token budget per user. Protects the NVIDIA allowance from runaway loops.
@@ -49,8 +39,8 @@ export function recordTokenUsage(userId: number, tokens: number): void {
 
 /** Test hook: clears in-memory counters. */
 export function resetAiLimits(): void {
-  buckets.clear();
   dailyUsage.clear();
+  resetLocalLimits();
 }
 
 const INJECTION_PATTERNS = [

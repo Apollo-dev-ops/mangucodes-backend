@@ -6,6 +6,7 @@ import { z } from "zod";
 import {
   attachments,
   channels,
+  comments,
   discordBridges,
   discordConnections,
   discordOAuthStates,
@@ -24,6 +25,7 @@ import { ENV } from "./_core/env";
 import { getGithubConfigurationStatus, getGithubConnectionStatus, encryptGithubSecret, decryptGithubSecret } from "./_core/github";
 import { isNvidiaConfigured } from "./_core/nvidia";
 import { getDb } from "./db";
+import { assertConversationRead } from "./commons/permissions";
 import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
 
 type Db = NonNullable<Awaited<ReturnType<typeof getDb>>>;
@@ -75,6 +77,38 @@ function maxBytesFor(contentType: string) {
 
 function storageConfigured() {
   return Boolean(ENV.forgeApiUrl && ENV.forgeApiKey);
+}
+
+type AttachmentRow = typeof attachments.$inferSelect;
+type Viewer = { id: number; role: string } | null;
+
+/**
+ * Attachment access follows the target's own visibility rules. Approved files
+ * on public posts and projects stay public. Files on private messages require
+ * conversation membership, and support or lesson files are restricted.
+ */
+async function canAccessAttachmentTarget(db: Db, row: AttachmentRow, viewer: Viewer): Promise<boolean> {
+  if (!row.targetId) return !!viewer && (viewer.id === row.ownerId || viewer.role === "admin");
+  switch (row.targetType) {
+    case "message": {
+      if (!viewer) return false;
+      const rows = await db.select({ conversationId: messages.conversationId }).from(messages).where(eq(messages.id, row.targetId)).limit(1);
+      if (!rows[0]) return false;
+      try {
+        await assertConversationRead(db, rows[0].conversationId, viewer.id, viewer.role);
+        return true;
+      } catch {
+        return false;
+      }
+    }
+    case "support":
+      return !!viewer && (viewer.id === row.ownerId || viewer.role === "admin");
+    case "lesson":
+      return !!viewer && viewer.role === "admin";
+    default:
+      // post, comment and project attachments are public once approved.
+      return true;
+  }
 }
 
 /* -------------------------------------------------------------- Attachments */
@@ -132,6 +166,9 @@ export const attachmentsRouter = router({
       } else if (input.targetType === "project" && input.targetId) {
         const rows = await db.select({ userId: projects.userId }).from(projects).where(eq(projects.id, input.targetId)).limit(1);
         if (!rows[0] || rows[0].userId !== ctx.user.id) throw new TRPCError({ code: "FORBIDDEN", message: "You can only add files to your own project." });
+      } else if (input.targetType === "comment" && input.targetId) {
+        const rows = await db.select({ userId: comments.userId }).from(comments).where(eq(comments.id, input.targetId)).limit(1);
+        if (!rows[0] || rows[0].userId !== ctx.user.id) throw new TRPCError({ code: "FORBIDDEN", message: "You can only add files to your own comment." });
       } else if (input.targetType === "message" && input.targetId) {
         const rows = await db.select({ authorId: messages.authorId }).from(messages).where(eq(messages.id, input.targetId)).limit(1);
         if (!rows[0] || rows[0].authorId !== ctx.user.id) throw new TRPCError({ code: "FORBIDDEN", message: "You can only add files to your own message." });
@@ -170,20 +207,26 @@ export const attachmentsRouter = router({
 
   list: publicProcedure.input(z.object({ targetType: z.enum(["post", "comment", "message", "project", "lesson", "support"]), targetId: z.number().int() })).query(async ({ ctx, input }) => {
     const db = await requireDb();
+    const viewer = ctx.user ? { id: ctx.user.id, role: ctx.user.role } : null;
     const rows = await db
       .select()
       .from(attachments)
       .where(and(eq(attachments.targetType, input.targetType), eq(attachments.targetId, input.targetId), or(eq(attachments.status, "approved"), eq(attachments.ownerId, ctx.user?.id ?? -1))!))
       .orderBy(asc(attachments.createdAt));
-    return rows.map((row) => ({
-      id: row.id,
-      fileName: row.fileName,
-      contentType: row.contentType,
-      byteSize: row.byteSize,
-      status: row.status,
-      mine: row.ownerId === ctx.user?.id,
-      createdAt: row.createdAt,
-    }));
+    const visible = [];
+    for (const row of rows) {
+      if (!(await canAccessAttachmentTarget(db, row, viewer))) continue;
+      visible.push({
+        id: row.id,
+        fileName: row.fileName,
+        contentType: row.contentType,
+        byteSize: row.byteSize,
+        status: row.status,
+        mine: row.ownerId === ctx.user?.id,
+        createdAt: row.createdAt,
+      });
+    }
+    return visible;
   }),
 
   reviewQueue: protectedProcedure.query(async ({ ctx }) => {
@@ -208,6 +251,9 @@ export const attachmentsRouter = router({
     if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "File not found." });
     const admin = ctx.user.role === "admin";
     if (row.status !== "approved" && !admin) throw new TRPCError({ code: "FORBIDDEN", message: "This file is still under review." });
+    if (!(await canAccessAttachmentTarget(db, row, { id: ctx.user.id, role: ctx.user.role }))) {
+      throw new TRPCError({ code: "FORBIDDEN", message: "You do not have access to this file." });
+    }
     if (!storageConfigured()) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "File storage is not configured." });
     const { storageGetSignedUrl } = await import("./storage");
     const url = await storageGetSignedUrl(row.storageKey);

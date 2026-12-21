@@ -13,8 +13,13 @@ import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { handleCoachAssistStream } from "./coachStream";
 import { createCorsMiddleware } from "./cors";
+import { createCsrfGuard } from "./csrf";
 import { clearLegacySessionCookie } from "./cookies";
+import { createSecurityHeaders } from "./securityHeaders";
 import { seedDatabase } from "../seed";
+import { getDb, closeDb } from "../db";
+import { shouldSeed, trustProxySetting, warnsAboutUntrustedEdge } from "./startupConfig";
+import { createShutdownHandler } from "./shutdown";
 
 /**
  * Find the exported page for a URL path. Expo static export writes files like
@@ -67,23 +72,78 @@ export function resolveWebFile(root: string, parts: string[]): string | null {
   return isInsideRoot(indexFile) && isFile(indexFile) ? indexFile : null;
 }
 
+/** JSON body limits. A normal call is small; an upload carries a base64 file. */
+const DEFAULT_JSON_LIMIT = "1mb";
+const UPLOAD_JSON_LIMIT = "45mb";
+const WEBHOOK_JSON_LIMIT = "5mb";
+
+/** The only route that sends a file as base64 inside a JSON body. */
+export function isUploadBodyRoute(path: string): boolean {
+  return path === "/api/trpc/attachments.upload";
+}
+
 async function startServer() {
   const app = express();
   const server = http.createServer(app);
 
-  try {
-    const seed = await seedDatabase();
-    console.log(`[seed] ${seed.seeded ? "applied" : "already current"} (${seed.version})`);
-  } catch (error) {
-    console.error("[seed] failed", error instanceof Error ? error.message : error);
+  // H1: never trust a forwarded hop chain. Railway does not promise a fixed hop
+  // count, so the client address comes from `X-Real-IP` (see clientIp.ts) only
+  // when TRUST_RAILWAY_EDGE opts in.
+  app.set("trust proxy", trustProxySetting());
+  if (warnsAboutUntrustedEdge()) {
+    console.warn(
+      "[security] production without TRUST_RAILWAY_EDGE=true: IP rate limits use the proxy socket address and are shared. Set the flag when the public edge is the only path to this service.",
+    );
   }
 
+  // Demo content is for development and previews. Production must only run on
+  // real data, and M7 makes the override the exact value "true".
+  if (shouldSeed()) {
+    try {
+      const seed = await seedDatabase();
+      console.log(`[seed] ${seed.seeded ? "applied" : "already current"} (${seed.version})`);
+    } catch (error) {
+      console.error("[seed] failed", error instanceof Error ? error.message : error);
+    }
+  } else {
+    console.log("[seed] skipped (SEED_ON_START is off for this environment)");
+  }
+
+  await warnIfPrivateTablesArePublished();
+
+  // Only API responses get these headers. The app preview and the Google
+  // sign-in popup need their own headers (Cross-Origin-Opener-Policy and
+  // X-Frame-Options break the popup), so the page routes stay untouched.
+  app.use("/api", createSecurityHeaders(process.env.NODE_ENV === "production"));
   app.use(createCorsMiddleware());
+  // H5: the session cookie is SameSite=None for the embedded preview, so a
+  // cookie-authenticated write must also pass a browser origin check here.
+  // This runs before body parsing to refuse a forged request cheaply.
+  app.use(createCsrfGuard());
   app.use(clearLegacySessionCookie());
 
   // Keep the raw body so the GitHub webhook can verify its HMAC signature.
-  app.use(express.json({ limit: "50mb", verify: (req, _res, buf) => { (req as unknown as { rawBody?: Buffer }).rawBody = buf; } }));
-  app.use(express.urlencoded({ limit: "50mb", extended: true }));
+  // Most routes get a small JSON limit. Only the attachment upload route takes
+  // a base64 file in its body, and the GitHub webhook can carry a large
+  // payload, so those two get their own larger limit.
+  const captureRawBody = (req: express.Request, _res: express.Response, buf: Buffer) => {
+    (req as unknown as { rawBody?: Buffer }).rawBody = buf;
+  };
+  const jsonDefault = express.json({ limit: DEFAULT_JSON_LIMIT, verify: captureRawBody });
+  const jsonUpload = express.json({ limit: UPLOAD_JSON_LIMIT, verify: captureRawBody });
+  const jsonWebhook = express.json({ limit: WEBHOOK_JSON_LIMIT, verify: captureRawBody });
+  app.use((req, res, next) => {
+    const parser = isUploadBodyRoute(req.path) ? jsonUpload : req.path.startsWith("/api/github/") ? jsonWebhook : jsonDefault;
+    parser(req, res, next);
+  });
+  app.use(express.urlencoded({ limit: DEFAULT_JSON_LIMIT, extended: true }));
+  // A body over the route limit must get a clear 413, not a stack trace.
+  app.use((error: unknown, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+    const type = (error as { type?: string } | null)?.type;
+    if (type === "entity.too.large") return res.status(413).json({ error: "Request body too large." });
+    if (error) return res.status(400).json({ error: "Invalid request body." });
+    next();
+  });
 
   registerStorageProxy(app);
   registerFirebaseAuthRoutes(app);
@@ -161,14 +221,55 @@ async function startServer() {
   });
 
   // Background bot event worker.
-  setInterval(() => {
+  const botWorker = setInterval(() => {
     import("../bots").then(({ processPendingEvents }) => processPendingEvents(50)).catch(() => {});
   }, 10000);
 
   // Outgoing Discord bridge worker. It does nothing until DISCORD_BOT_TOKEN is set.
-  setInterval(() => {
+  const discordWorker = setInterval(() => {
     import("../ecosystem").then(({ processDiscordRelayQueue }) => processDiscordRelayQueue(20)).catch(() => {});
   }, 15000);
+
+  // Stop taking new work, finish open responses, then close the pool (M6).
+  // Idle sockets close at once, active requests get a grace period, and a
+  // normal deploy exits 0 even when a stream had to be ended.
+  const shutdown = createShutdownHandler({
+    server,
+    closeDatabase: closeDb,
+    exit: (code) => process.exit(code),
+  });
+  const stopWorkers = () => {
+    clearInterval(botWorker);
+    clearInterval(discordWorker);
+  };
+  process.on("SIGTERM", () => {
+    stopWorkers();
+    shutdown("SIGTERM");
+  });
+  process.on("SIGINT", () => {
+    stopWorkers();
+    shutdown("SIGINT");
+  });
+}
+
+/** Private conversation tables must never be published to Realtime again. */
+async function warnIfPrivateTablesArePublished() {
+  const PRIVATE_TABLES = ["commons_messages", "commons_conversations", "commons_conversation_members"];
+  try {
+    const db = await getDb();
+    if (!db) return;
+    const { sql } = await import("drizzle-orm");
+    const result = (await db.execute(
+      sql`select tablename from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public'`,
+    )) as unknown as { rows?: { tablename: string }[] };
+    const published = (result.rows ?? []).map((row) => row.tablename).filter((name) => PRIVATE_TABLES.includes(name));
+    if (published.length) {
+      console.error(`[security] private tables are published to Realtime: ${published.join(", ")}. Apply drizzle/migrations/0004_phase2_private_realtime.sql.`);
+    }
+  } catch {
+    // No publication on this database (for example a local PostgreSQL), so
+    // there is nothing to check.
+  }
 }
 
 startServer().catch(() => {

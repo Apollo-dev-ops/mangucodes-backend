@@ -6,8 +6,6 @@
     "preview": {
       "distribution": "internal",
       "env": {
-        "EXPO_PUBLIC_SUPABASE_URL": "https://thudtbzglkdkfozyqexo.supabase.co",
-        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_NV-zGuOJ5SfW8-e5xhHTnA_lSbNxIj5",
         "EXPO_PUBLIC_API_BASE_URL": "https://mangucodes-backend-production.up.railway.app"
       },
       "android": {

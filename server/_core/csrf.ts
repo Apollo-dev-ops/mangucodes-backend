@@ -19,17 +19,15 @@ import {
  *
  * `Sec-Fetch-Site: same-site` is refused: a sibling host is still another
  * origin, and only the allow-list may vouch for one.
+ *
+ * An `Authorization` header does not skip the check when the session cookie is
+ * also present. Any page can add that header, so its shape proves nothing. Only a
+ * request with no session cookie is out of CSRF scope.
  */
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 export function isSafeMethod(method: string | undefined): boolean {
   return SAFE_METHODS.has((method ?? "GET").toUpperCase());
-}
-
-/** Native clients send a Bearer token and keep no cookie, so CSRF cannot apply. */
-export function usesBearerToken(req: Request): boolean {
-  const header = req.headers.authorization;
-  return typeof header === "string" && /^Bearer\s+\S/i.test(header);
 }
 
 export type CsrfDecision = "allowed" | "rejected";
@@ -39,10 +37,10 @@ export function csrfDecision(
   allowedOrigins: Set<string> = trustedExpoWebOrigins(),
   localApiRequest: (hostname: string) => boolean = isLoopbackApiHost,
 ): CsrfDecision {
-  // Reads cannot change state, and a Bearer request carries no ambient cookie.
+  // Reads cannot change state.
   if (isSafeMethod(req.method)) return "allowed";
-  if (usesBearerToken(req)) return "allowed";
-  // Nothing to forge: the request has no session cookie to ride on.
+  // Nothing to forge: the request has no session cookie to ride on. Native
+  // clients send a Bearer token and keep no cookie, so they land here too.
   if (!currentSessionCookie(req)) return "allowed";
 
   const origin = req.headers.origin;

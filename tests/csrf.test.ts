@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import express from "express";
 import type { Server } from "node:http";
 import { createCorsMiddleware } from "../server/_core/cors";
-import { createCsrfGuard, isSafeMethod, usesBearerToken } from "../server/_core/csrf";
+import { createCsrfGuard, isSafeMethod } from "../server/_core/csrf";
 import type { Request } from "express";
 import { SESSION_COOKIE_SUFFIX } from "../shared/const";
 
@@ -144,30 +144,64 @@ describe("H5 cookie-authenticated write guard", () => {
     expect(response.status).toBe(200);
   });
 
-  it("keeps unauthenticated and Bearer-preferred writes working", async () => {
+  it("keeps an unauthenticated write working", async () => {
     const base = await testServer();
-    const anonymous = await fetch(`${base}/write`, { method: "POST" });
-    expect(anonymous.status).toBe(200);
-    const both = await fetch(`${base}/write`, {
+    const response = await fetch(`${base}/write`, { method: "POST" });
+    expect(response.status).toBe(200);
+  });
+
+  // Any page can send an Authorization header, so its shape must not talk the
+  // guard out of the origin check while the session cookie is present.
+  it.each(["Bearer not-a-real-token", "Bearer ", "Basic dXNlcjpwYXNz"])(
+    "refuses a write with the session cookie and a %s header",
+    async (authorization) => {
+      const base = await testServer();
+      const response = await fetch(`${base}/write`, {
+        method: "POST",
+        headers: {
+          "X-Forwarded-Proto": "https",
+          Cookie: sessionCookie(),
+          Authorization: authorization,
+        },
+      });
+      expect(response.status).toBe(403);
+      expect(await response.json()).toEqual({ error: "csrf_rejected" });
+    },
+  );
+
+  it("refuses a bad Bearer token plus cookie from a foreign origin", async () => {
+    const base = await testServer();
+    const response = await fetch(`${base}/write`, {
       method: "POST",
       headers: {
         "X-Forwarded-Proto": "https",
         Cookie: sessionCookie(),
-        Authorization: "Bearer native-token",
+        Authorization: "Bearer not-a-real-token",
+        Origin: "https://evil.example.test",
       },
     });
-    expect(both.status).toBe(200);
+    expect(response.status).toBe(403);
   });
 
-  it("classifies methods and credentials", () => {
+  it("accepts a Bearer write with the cookie from the trusted origin", async () => {
+    const base = await testServer();
+    const response = await fetch(`${base}/write`, {
+      method: "POST",
+      headers: {
+        "X-Forwarded-Proto": "https",
+        Cookie: sessionCookie(),
+        Authorization: "Bearer not-a-real-token",
+        Origin: TRUSTED_ORIGIN,
+      },
+    });
+    expect(response.status).toBe(200);
+  });
+
+  it("classifies methods", () => {
     expect(isSafeMethod("GET")).toBe(true);
     expect(isSafeMethod("head")).toBe(true);
     expect(isSafeMethod("OPTIONS")).toBe(true);
     expect(isSafeMethod("POST")).toBe(false);
     expect(isSafeMethod("PATCH")).toBe(false);
-    expect(usesBearerToken({ headers: { authorization: "Bearer abc" } } as Request)).toBe(true);
-    expect(usesBearerToken({ headers: { authorization: "bearer abc" } } as Request)).toBe(true);
-    expect(usesBearerToken({ headers: { authorization: "Basic abc" } } as Request)).toBe(false);
-    expect(usesBearerToken({ headers: {} } as Request)).toBe(false);
   });
 });

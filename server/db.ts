@@ -8,12 +8,19 @@ import { scopedDatabase } from "./_core/userScope";
 let _db: ReturnType<typeof drizzle> | null = null;
 let _pool: Pool | null = null;
 
+/**
+ * Connections this process may open. The request transaction queue in
+ * `_core/userScope.ts` keeps two of them free, so a burst of long requests
+ * cannot take the whole pool.
+ */
+export const DB_POOL_MAX = Number(process.env.DB_POOL_MAX ?? 10);
+
 function createPool() {
   const url = process.env.SUPABASE_DATABASE_URL || process.env.DATABASE_URL;
   if (!url) return null;
   const pool = new Pool({
     connectionString: url,
-    max: 10,
+    max: DB_POOL_MAX,
     idleTimeoutMillis: 240_000,
     connectionTimeoutMillis: 15_000,
   });
@@ -36,6 +43,25 @@ export async function closeDb(): Promise<void> {
   }
 }
 
+/**
+ * A stable handle that resolves the live connection on every call.
+ *
+ * Code often keeps `const db = await getDb()` for the length of a function
+ * and only later enters a transaction (a request scope, or a service window
+ * for a public page). A handle captured before that scope would point at the
+ * pool and run outside the transaction, without `app.user_id` or
+ * `app.service`. This proxy forwards each call to the open transaction when
+ * there is one, so a captured handle always runs where the caller expects.
+ */
+const routedDb = new Proxy({} as ReturnType<typeof drizzle>, {
+  get(_target, prop) {
+    const current = scopedDatabase() ?? _db;
+    if (!current) return undefined;
+    const value = Reflect.get(current, prop, current);
+    return typeof value === "function" ? value.bind(current) : value;
+  },
+});
+
 export async function getDb() {
   const scoped = scopedDatabase();
   if (scoped) return scoped;
@@ -48,7 +74,7 @@ export async function getDb() {
       _db = null;
     }
   }
-  return _db;
+  return _db ? routedDb : null;
 }
 
 /** Run a read once, retrying a single time if the pooled connection was lost. */

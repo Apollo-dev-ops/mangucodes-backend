@@ -1,11 +1,15 @@
 /**
- * Prove the per-user RLS policies (F-01 phase 2).
+ * Prove the per-user and service-context RLS policies (F-01 phase 2).
  *
- * Runs as the runtime role and checks, inside one rolled-back transaction:
- *   1. no user context          -> owner tables read 0 rows
- *   2. own user context         -> own rows are visible
- *   3. another user's rows      -> not visible
- *   4. insert for another user  -> rejected by WITH CHECK
+ * Runs as the runtime role and checks, inside rolled-back transactions:
+ *   1. every converted private table has owner_access and no app_access
+ *   2. no context            -> owner tables read 0 rows (fail closed)
+ *   3. own user context      -> own rows are visible
+ *   4. another user's rows   -> not visible
+ *   5. insert for another user -> rejected by WITH CHECK
+ *   6. both-side tables     -> a follow/block is visible to either side only
+ *   7. service context      -> a cross-user row is reachable, and the flag
+ *                              disappears again when the request ends
  *
  * Usage:
  *   APP_DATABASE_URL=postgresql://mangucodes_app:...@host/db \
@@ -27,6 +31,40 @@ const client = new pg.Client({ connectionString: url, ssl, connectionTimeoutMill
 
 const OWNER = 900001;
 const OTHER = 900002;
+
+const CONVERTED = [
+  "auth_sessions",
+  "notifications",
+  "commons_notification_prefs",
+  "enrollments",
+  "course_enrollments",
+  "lesson_progress",
+  "practice_submissions",
+  "contest_registrations",
+  "event_registrations",
+  "kahoot_registrations",
+  "post_votes",
+  "commons_poll_votes",
+  "social_follows",
+  "commons_user_blocks",
+  "commons_thread_followers",
+  "commons_typing_indicators",
+  "github_connections",
+  "github_oauth_states",
+  "discord_connections",
+  "discord_oauth_states",
+  "attachments",
+  "reports",
+  "commons_moderation_reports",
+  "commons_moderation_actions",
+  "offline_entitlements",
+  "library_shelf",
+  "legal_acceptances",
+  "flashcard_reviews",
+  "support_tickets",
+  "commons_saved_items",
+  "commons_saved_collections",
+];
 
 let failures = 0;
 function check(name, ok, detail = "") {
@@ -50,29 +88,32 @@ try {
      where schemaname = 'public' and policyname in ('app_access', 'owner_access')
        and tablename = any($1::text[])
      order by tablename, policyname`,
-    [
-      [
-        "offline_entitlements",
-        "library_shelf",
-        "legal_acceptances",
-        "flashcard_reviews",
-        "support_tickets",
-        "commons_saved_items",
-        "commons_saved_collections",
-      ],
-    ],
+    [CONVERTED],
   );
-  const owners = policies.rows.filter((row) => row.policyname === "owner_access").map((row) => row.tablename).sort();
+  const owners = policies.rows.filter((row) => row.policyname === "owner_access").map((row) => row.tablename);
   const stillApp = policies.rows.filter((row) => row.policyname === "app_access").map((row) => row.tablename);
+  const missing = CONVERTED.filter((table) => !owners.includes(table));
   check(
-    "all seven owner tables have only owner_access",
-    owners.length === 7 && stillApp.length === 0,
-    `owner=${owners.join(",")} app=${stillApp.join(",")}`,
+    `all ${CONVERTED.length} private tables have owner_access and no app_access`,
+    missing.length === 0 && stillApp.length === 0,
+    `missing=${missing.join(",")} app=${stillApp.join(",")}`,
   );
+
+  // A policy with only a SELECT branch would let this pass but block inserts.
+  const commandKinds = await client.query(
+    `select tablename, cmd from pg_policies
+     where schemaname = 'public' and policyname = 'owner_access' and tablename = any($1::text[])`,
+    [CONVERTED],
+  );
+  const notAll = commandKinds.rows.filter((row) => row.cmd !== "ALL").map((row) => `${row.tablename}:${row.cmd}`);
+  check("every owner policy covers all commands", notAll.length === 0, notAll.join(","));
 
   // No context: fail closed.
   const noContext = await client.query("select count(*)::int as c from public.support_tickets");
   check("no user context reads no rows", noContext.rows[0].c === 0, `count=${noContext.rows[0].c}`);
+
+  const noContextNotifications = await client.query("select count(*)::int as c from public.notifications");
+  check("no context reads no notifications", noContextNotifications.rows[0].c === 0, `count=${noContextNotifications.rows[0].c}`);
 
   // Own context: the policy allows a row for the signed-in user.
   await client.query("begin");
@@ -95,7 +136,6 @@ try {
       rejected = error.code === "42501";
     }
     check("insert for another user is rejected", rejected);
-
   } finally {
     await client.query("rollback");
   }
@@ -114,6 +154,55 @@ try {
     await client.query("select set_config('app.user_id', $1, true)", [String(OTHER)]);
     const other = await client.query("select count(*)::int as c from public.support_tickets");
     check("a different user reads no rows of the first user", other.rows[0].c === 0, `count=${other.rows[0].c}`);
+  } finally {
+    await client.query("rollback");
+  }
+
+  // A follow belongs to both sides. The owner policy names both columns, so a
+  // third member cannot see it.
+  await client.query("begin");
+  try {
+    await client.query("select set_config('app.user_id', $1, true)", [String(OWNER)]);
+    await client.query(
+      "insert into public.social_follows (\"followerId\", \"followingId\", status) values ($1, $2, 'accepted')",
+      [OWNER, OTHER],
+    );
+    const asFollower = await client.query("select count(*)::int as c from public.social_follows");
+    await client.query("savepoint switch_side");
+    await client.query("select set_config('app.user_id', $1, true)", [String(OTHER)]);
+    const asFollowed = await client.query("select count(*)::int as c from public.social_follows");
+    await client.query("savepoint switch_third");
+    await client.query("select set_config('app.user_id', '900003', true)");
+    const asThird = await client.query("select count(*)::int as c from public.social_follows");
+    check(
+      "a follow is visible to both sides and hidden from a third member",
+      asFollower.rows[0].c === 1 && asFollowed.rows[0].c === 1 && asThird.rows[0].c === 0,
+      `follower=${asFollower.rows[0].c} followed=${asFollowed.rows[0].c} third=${asThird.rows[0].c}`,
+    );
+  } finally {
+    await client.query("rollback");
+  }
+
+  // Service context: a notification for another member becomes reachable, and
+  // the flag is cleared again before the transaction ends.
+  await client.query("begin");
+  try {
+    await client.query("select set_config('app.user_id', $1, true)", [String(OWNER)]);
+    await client.query("savepoint service_window");
+    await client.query("select set_config('app.service', 'on', true)");
+    await client.query(
+      "insert into public.notifications (\"userId\", title, kind) values ($1, 'service check', 'system')",
+      [OTHER],
+    );
+    const visible = await client.query("select count(*)::int as c from public.notifications where \"userId\" = $1", [OTHER]);
+    await client.query("select set_config('app.service', 'off', true)");
+    await client.query("release savepoint service_window");
+    const afterWindow = await client.query("select count(*)::int as c from public.notifications where \"userId\" = $1", [OTHER]);
+    check(
+      "service context reaches another member's notice, then stops",
+      visible.rows[0].c === 1 && afterWindow.rows[0].c === 0,
+      `during=${visible.rows[0].c} after=${afterWindow.rows[0].c}`,
+    );
   } finally {
     await client.query("rollback");
   }

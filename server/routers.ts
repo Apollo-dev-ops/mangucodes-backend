@@ -67,6 +67,9 @@ import {
 } from "../drizzle/schema";
 import { computeEngagement, XP_RULES } from "../shared/levels";
 import { getDb } from "./db";
+// service: counts, leaderboards, the follow feed and admin queues read rows
+// that belong to other members. Every such query is wrapped below.
+import { withServiceAccess } from "./_core/userScope";
 import {
   addChannelMembership,
   removeChannelMembership,
@@ -278,8 +281,8 @@ async function getProfileFor(db: Db, userId: number) {
 
 async function engagementFor(db: Db, userId: number, dailyGoal = 1) {
   const [lessonRows, submissionRows, projectRows, postRows, answerRows, acceptedRows] = await Promise.all([
-    db.select({ createdAt: lessonProgress.createdAt }).from(lessonProgress).where(eq(lessonProgress.userId, userId)),
-    db.select({ status: practiceSubmissions.status, createdAt: practiceSubmissions.createdAt }).from(practiceSubmissions).where(eq(practiceSubmissions.userId, userId)),
+    withServiceAccess(() => db.select({ createdAt: lessonProgress.createdAt }).from(lessonProgress).where(eq(lessonProgress.userId, userId))),
+    withServiceAccess(() => db.select({ status: practiceSubmissions.status, createdAt: practiceSubmissions.createdAt }).from(practiceSubmissions).where(eq(practiceSubmissions.userId, userId))),
     db.select({ createdAt: projects.createdAt }).from(projects).where(eq(projects.userId, userId)),
     db.select({ createdAt: posts.createdAt }).from(posts).where(eq(posts.userId, userId)),
     db.select({ createdAt: comments.createdAt }).from(comments).where(eq(comments.userId, userId)),
@@ -304,7 +307,7 @@ async function engagementFor(db: Db, userId: number, dailyGoal = 1) {
 async function countsForPosts(db: Db, postIds: number[], userId?: number) {
   if (postIds.length === 0) return { votes: new Map<number, number>(), comments: new Map<number, number>(), mine: new Map<number, number>() };
   const [voteRows, commentRows] = await Promise.all([
-    db.select({ postId: postVotes.postId, value: postVotes.value, userId: postVotes.userId }).from(postVotes).where(inArray(postVotes.postId, postIds)),
+    withServiceAccess(() => db.select({ postId: postVotes.postId, value: postVotes.value, userId: postVotes.userId }).from(postVotes).where(inArray(postVotes.postId, postIds))),
     db.select({ postId: comments.postId, c: count() }).from(comments).where(inArray(comments.postId, postIds)).groupBy(comments.postId),
   ]);
   const votes = new Map<number, number>();
@@ -425,7 +428,7 @@ export const appRouter = router({
       const token = authHeader?.startsWith("Bearer ") ? authHeader.slice(7).trim() : currentSessionCookie(ctx.req);
       if (token) {
         const db = await getDb();
-        if (db) await db.update(authSessions).set({ revokedAt: new Date() }).where(and(eq(authSessions.tokenHash, createHash("sha256").update(token).digest("hex")), isNull(authSessions.revokedAt)));
+        if (db) await withServiceAccess(() => db.update(authSessions).set({ revokedAt: new Date() }).where(and(eq(authSessions.tokenHash, createHash("sha256").update(token).digest("hex")), isNull(authSessions.revokedAt))));
       }
       const cookieOptions = getSessionCookieOptions(ctx.req);
       ctx.res.clearCookie(getSessionCookieName(ctx.req), {
@@ -668,7 +671,7 @@ export const appRouter = router({
       const [pathRows, lessonCounts, enrolledCounts] = await Promise.all([
         db.select().from(learningPaths).where(eq(learningPaths.status, "published")).orderBy(asc(learningPaths.sortOrder)),
         db.select({ pathId: lessons.pathId, c: count() }).from(lessons).where(eq(lessons.status, "published")).groupBy(lessons.pathId),
-        db.select({ pathId: enrollments.pathId, c: count() }).from(enrollments).groupBy(enrollments.pathId),
+        withServiceAccess(() => db.select({ pathId: enrollments.pathId, c: count() }).from(enrollments).groupBy(enrollments.pathId)),
       ]);
       const lessonMap = new Map(lessonCounts.map((row) => [row.pathId, Number(row.c)]));
       const enrolledMap = new Map(enrolledCounts.map((row) => [row.pathId, Number(row.c)]));
@@ -686,7 +689,7 @@ export const appRouter = router({
       if (!path) return null;
       const [lessonRows, enrolledRows] = await Promise.all([
         db.select().from(lessons).where(and(eq(lessons.pathId, path.id), eq(lessons.status, "published"))).orderBy(asc(lessons.sortOrder)),
-        db.select({ c: count() }).from(enrollments).where(eq(enrollments.pathId, path.id)),
+        withServiceAccess(() => db.select({ c: count() }).from(enrollments).where(eq(enrollments.pathId, path.id))),
       ]);
       let completed: number[] = [];
       let enrolled = false;
@@ -1090,12 +1093,14 @@ export const appRouter = router({
       const db = await requireDb();
       const [profileRows, lessonRows, submissionRows, projectRows, postRows, answerRows] = await Promise.all([
         db.select().from(profiles),
-        db.select({ userId: lessonProgress.userId, c: count() }).from(lessonProgress).groupBy(lessonProgress.userId),
-        db
-          .select({ userId: practiceSubmissions.userId, c: count() })
-          .from(practiceSubmissions)
-          .where(eq(practiceSubmissions.status, "reviewed"))
-          .groupBy(practiceSubmissions.userId),
+        withServiceAccess(() => db.select({ userId: lessonProgress.userId, c: count() }).from(lessonProgress).groupBy(lessonProgress.userId)),
+        withServiceAccess(() =>
+          db
+            .select({ userId: practiceSubmissions.userId, c: count() })
+            .from(practiceSubmissions)
+            .where(eq(practiceSubmissions.status, "reviewed"))
+            .groupBy(practiceSubmissions.userId),
+        ),
         db.select({ userId: projects.userId, c: count() }).from(projects).groupBy(projects.userId),
         db.select({ userId: posts.userId, c: count() }).from(posts).groupBy(posts.userId),
         db.select({ userId: comments.userId, c: count() }).from(comments).groupBy(comments.userId),
@@ -1138,7 +1143,7 @@ export const appRouter = router({
     list: publicProcedure.query(async ({ ctx }) => {
       const db = await requireDb();
       const rows = await db.select().from(contests).orderBy(asc(contests.startsAt));
-      const counts = await db.select({ contestId: contestRegistrations.contestId, c: count() }).from(contestRegistrations).groupBy(contestRegistrations.contestId);
+      const counts = await withServiceAccess(() => db.select({ contestId: contestRegistrations.contestId, c: count() }).from(contestRegistrations).groupBy(contestRegistrations.contestId));
       const countMap = new Map(counts.map((row) => [row.contestId, Number(row.c)]));
       let registered = new Set<number>();
       if (ctx.user) {
@@ -1164,7 +1169,7 @@ export const appRouter = router({
           .where(and(eq(problems.contestId, contest.id), eq(problems.status, "published")))
           .orderBy(asc(problems.id)),
         db.select().from(contestStandings).where(eq(contestStandings.contestId, contest.id)).orderBy(asc(contestStandings.rank)),
-        db.select({ c: count() }).from(contestRegistrations).where(eq(contestRegistrations.contestId, contest.id)),
+        withServiceAccess(() => db.select({ c: count() }).from(contestRegistrations).where(eq(contestRegistrations.contestId, contest.id))),
       ]);
       let registered = false;
       if (ctx.user) {
@@ -1352,7 +1357,7 @@ export const appRouter = router({
       const conditions = [];
       if (input?.communityId) conditions.push(eq(clubEvents.communityId, input.communityId));
       const rows = await db.select({ event: clubEvents, community: { name: communities.name, slug: communities.slug, icon: communities.icon } }).from(clubEvents).leftJoin(communities, eq(clubEvents.communityId, communities.id)).where(conditions.length ? and(...conditions) : undefined).orderBy(asc(clubEvents.startsAt));
-      const counts = await db.select({ eventId: eventRegistrations.eventId, c: count() }).from(eventRegistrations).groupBy(eventRegistrations.eventId);
+      const counts = await withServiceAccess(() => db.select({ eventId: eventRegistrations.eventId, c: count() }).from(eventRegistrations).groupBy(eventRegistrations.eventId));
       const countMap = new Map(counts.map((row) => [row.eventId, Number(row.c)]));
       let mine = new Set<number>();
       if (ctx.user) {
@@ -1380,7 +1385,7 @@ export const appRouter = router({
       const event = row?.event;
       if (!event) return null;
       const [countRows, registeredRows] = await Promise.all([
-        db.select({ c: count() }).from(eventRegistrations).where(eq(eventRegistrations.eventId, event.id)),
+        withServiceAccess(() => db.select({ c: count() }).from(eventRegistrations).where(eq(eventRegistrations.eventId, event.id))),
         ctx.user
           ? db.select().from(eventRegistrations).where(and(eq(eventRegistrations.userId, ctx.user.id), eq(eventRegistrations.eventId, event.id))).limit(1)
           : Promise.resolve([]),
@@ -1395,7 +1400,7 @@ export const appRouter = router({
         const event = rows[0];
         if (!event) throw new TRPCError({ code: "NOT_FOUND", message: "Event not found." });
         if (event.status === "cancelled") throw new TRPCError({ code: "BAD_REQUEST", message: "This event was cancelled." });
-        const [countRows] = await tx.select({ c: count() }).from(eventRegistrations).where(eq(eventRegistrations.eventId, event.id));
+        const [countRows] = await withServiceAccess(() => tx.select({ c: count() }).from(eventRegistrations).where(eq(eventRegistrations.eventId, event.id)));
         if (event.capacity !== null && Number(countRows?.c ?? 0) >= event.capacity) {
           throw new TRPCError({ code: "BAD_REQUEST", message: "This event is full." });
         }
@@ -1551,7 +1556,7 @@ export const appRouter = router({
       } else {
         await db.insert(postVotes).values({ postId: input.postId, userId: ctx.user.id, value: input.value });
       }
-      const rows = await db.select({ value: postVotes.value }).from(postVotes).where(eq(postVotes.postId, input.postId));
+      const rows = await withServiceAccess(() => db.select({ value: postVotes.value }).from(postVotes).where(eq(postVotes.postId, input.postId)));
       return { myVote, voteCount: rows.reduce((sum, row) => sum + row.value, 0) };
     }),
 
@@ -1607,12 +1612,12 @@ export const appRouter = router({
       const period = input?.period ?? "week";
       const [profileRows, lessonRows, submissionRows, postRows, commentRows] = await Promise.all([
         db.select().from(profiles),
-        period === "week"
+        withServiceAccess(() => period === "week"
           ? db.select({ userId: lessonProgress.userId, c: count() }).from(lessonProgress).where(gte(lessonProgress.createdAt, since)).groupBy(lessonProgress.userId)
-          : db.select({ userId: lessonProgress.userId, c: count() }).from(lessonProgress).groupBy(lessonProgress.userId),
-        period === "week"
+          : db.select({ userId: lessonProgress.userId, c: count() }).from(lessonProgress).groupBy(lessonProgress.userId)),
+        withServiceAccess(() => period === "week"
           ? db.select({ userId: practiceSubmissions.userId, c: count() }).from(practiceSubmissions).where(and(eq(practiceSubmissions.status, "reviewed"), gte(practiceSubmissions.createdAt, since))).groupBy(practiceSubmissions.userId)
-          : db.select({ userId: practiceSubmissions.userId, c: count() }).from(practiceSubmissions).where(eq(practiceSubmissions.status, "reviewed")).groupBy(practiceSubmissions.userId),
+          : db.select({ userId: practiceSubmissions.userId, c: count() }).from(practiceSubmissions).where(eq(practiceSubmissions.status, "reviewed")).groupBy(practiceSubmissions.userId)),
         period === "week"
           ? db.select({ userId: posts.userId, c: count() }).from(posts).where(gte(posts.createdAt, since)).groupBy(posts.userId)
           : db.select({ userId: posts.userId, c: count() }).from(posts).groupBy(posts.userId),
@@ -1656,8 +1661,8 @@ export const appRouter = router({
         ctx.user
           ? db.select().from(userFollows).where(and(eq(userFollows.followerId, ctx.user.id), eq(userFollows.followingId, profile.userId))).limit(1)
           : Promise.resolve([]),
-        db.select({ c: count() }).from(userFollows).where(and(eq(userFollows.followingId, profile.userId), eq(userFollows.status, "accepted"))),
-        db.select({ c: count() }).from(userFollows).where(and(eq(userFollows.followerId, profile.userId), eq(userFollows.status, "accepted"))),
+        withServiceAccess(() => db.select({ c: count() }).from(userFollows).where(and(eq(userFollows.followingId, profile.userId), eq(userFollows.status, "accepted")))),
+        withServiceAccess(() => db.select({ c: count() }).from(userFollows).where(and(eq(userFollows.followerId, profile.userId), eq(userFollows.status, "accepted")))),
         ctx.user && ctx.user.id !== profile.userId
           ? db
               .select({ id: userBlocks.id })
@@ -2130,8 +2135,8 @@ export const appRouter = router({
         ctx.user
           ? db.select().from(userFollows).where(and(eq(userFollows.followerId, ctx.user.id), eq(userFollows.followingId, target.userId))).limit(1)
           : Promise.resolve([]),
-        db.select({ c: count() }).from(userFollows).where(and(eq(userFollows.followingId, target.userId), eq(userFollows.status, "accepted"))),
-        db.select({ c: count() }).from(userFollows).where(and(eq(userFollows.followerId, target.userId), eq(userFollows.status, "accepted"))),
+        withServiceAccess(() => db.select({ c: count() }).from(userFollows).where(and(eq(userFollows.followingId, target.userId), eq(userFollows.status, "accepted")))),
+        withServiceAccess(() => db.select({ c: count() }).from(userFollows).where(and(eq(userFollows.followerId, target.userId), eq(userFollows.status, "accepted")))),
       ]);
       return {
         userId: target.userId,
@@ -2257,13 +2262,15 @@ export const appRouter = router({
           : [];
         if (!mine.length) return [];
       }
-      const list = await db
-        .select({ userId: profiles.userId, username: profiles.username, displayName: profiles.displayName, avatar: profiles.avatar, isPrivate: profiles.isPrivate })
-        .from(userFollows)
-        .innerJoin(profiles, eq(userFollows.followerId, profiles.userId))
-        .where(and(eq(userFollows.followingId, target.userId), eq(userFollows.status, "accepted")))
-        .orderBy(desc(userFollows.createdAt))
-        .limit(100);
+      const list = await withServiceAccess(() =>
+        db
+          .select({ userId: profiles.userId, username: profiles.username, displayName: profiles.displayName, avatar: profiles.avatar, isPrivate: profiles.isPrivate })
+          .from(userFollows)
+          .innerJoin(profiles, eq(userFollows.followerId, profiles.userId))
+          .where(and(eq(userFollows.followingId, target.userId), eq(userFollows.status, "accepted")))
+          .orderBy(desc(userFollows.createdAt))
+          .limit(100),
+      );
       // Tell the caller which of these members they already follow back, so the
       // list can show Unfollow instead of a Follow button that does nothing new.
       const followedBack = ctx.user && list.length
@@ -2287,13 +2294,15 @@ export const appRouter = router({
           : [];
         if (!mine.length) return [];
       }
-      return db
-        .select({ userId: profiles.userId, username: profiles.username, displayName: profiles.displayName, avatar: profiles.avatar, isPrivate: profiles.isPrivate })
-        .from(userFollows)
-        .innerJoin(profiles, eq(userFollows.followingId, profiles.userId))
-        .where(and(eq(userFollows.followerId, target.userId), eq(userFollows.status, "accepted")))
-        .orderBy(desc(userFollows.createdAt))
-        .limit(100);
+      return withServiceAccess(() =>
+        db
+          .select({ userId: profiles.userId, username: profiles.username, displayName: profiles.displayName, avatar: profiles.avatar, isPrivate: profiles.isPrivate })
+          .from(userFollows)
+          .innerJoin(profiles, eq(userFollows.followingId, profiles.userId))
+          .where(and(eq(userFollows.followerId, target.userId), eq(userFollows.status, "accepted")))
+          .orderBy(desc(userFollows.createdAt))
+          .limit(100),
+      );
     }),
 
     /** Activity from the members you follow: posts, projects and finished lessons. */
@@ -2336,7 +2345,7 @@ export const appRouter = router({
                 .limit(limit)
             : Promise.resolve([]),
           lessonIds.length
-            ? db
+            ? withServiceAccess(() => db
                 .select({ lessonTitle: lessons.title, lessonSlug: lessons.slug, pathSlug: learningPaths.slug, createdAt: lessonProgress.createdAt, username: profiles.username, displayName: profiles.displayName, avatar: profiles.avatar })
                 .from(lessonProgress)
                 .innerJoin(lessons, eq(lessonProgress.lessonId, lessons.id))
@@ -2344,17 +2353,17 @@ export const appRouter = router({
                 .innerJoin(profiles, eq(lessonProgress.userId, profiles.userId))
                 .where(inArray(lessonProgress.userId, lessonIds))
                 .orderBy(desc(lessonProgress.createdAt))
-                .limit(limit)
+                .limit(limit))
             : Promise.resolve([]),
           projectIds.length || postIds.length || lessonIds.length
-            ? db
+            ? withServiceAccess(() => db
                 .select({ contestTitle: contests.title, contestSlug: contests.slug, createdAt: contestRegistrations.createdAt, username: profiles.username, displayName: profiles.displayName, avatar: profiles.avatar })
                 .from(contestRegistrations)
                 .innerJoin(contests, eq(contestRegistrations.contestId, contests.id))
                 .innerJoin(profiles, eq(contestRegistrations.userId, profiles.userId))
                 .where(inArray(contestRegistrations.userId, ids))
                 .orderBy(desc(contestRegistrations.createdAt))
-                .limit(limit)
+                .limit(limit))
             : Promise.resolve([]),
         ]);
         const items = [
@@ -2574,10 +2583,12 @@ export const appRouter = router({
             if (found.length !== input.userIds.length) {
               throw new TRPCError({ code: "NOT_FOUND", message: "One or more users not found." });
             }
-            const blockRows = await tx
+            // service: a block between two other participants is not the
+            // caller's row, so the owner policy would hide it.
+            const blockRows = await withServiceAccess(() => tx
               .select({ blockerId: userBlocks.blockerId, blockedId: userBlocks.blockedId })
               .from(userBlocks)
-              .where(or(inArray(userBlocks.blockerId, participants), inArray(userBlocks.blockedId, participants)));
+              .where(or(inArray(userBlocks.blockerId, participants), inArray(userBlocks.blockedId, participants))));
             const inside = new Set(participants);
             if (blockRows.some((row) => inside.has(row.blockerId) && inside.has(row.blockedId))) {
               throw new TRPCError({ code: "FORBIDDEN", message: "One or more members cannot be in a group together." });
@@ -2972,13 +2983,13 @@ export const appRouter = router({
       report: actorProcedure.input(z.object({ targetType: z.enum(["message", "user", "community", "channel"]), targetId: z.number().int(), reason: z.string().trim().min(3).max(2000) })).mutation(async ({ ctx, input }) => {
         const db = await requireDb();
         const actorId = ctx.bot ? ctx.bot.userId : ctx.user!.id;
-        const [inserted] = await db.insert(moderationReports).values({ reporterId: actorId, targetType: input.targetType, targetId: input.targetId, reason: input.reason }).returning();
+        const [inserted] = await withServiceAccess(() => db.insert(moderationReports).values({ reporterId: actorId, targetType: input.targetType, targetId: input.targetId, reason: input.reason }).returning());
         return { id: inserted.id };
       }),
       list: protectedProcedure.query(async ({ ctx }) => {
         if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "Only an administrator can view moderation reports." });
         const db = await requireDb();
-        return db.select().from(moderationReports).orderBy(desc(moderationReports.createdAt)).limit(100);
+        return withServiceAccess(() => db.select().from(moderationReports).orderBy(desc(moderationReports.createdAt)).limit(100));
       }),
       resolve: actorProcedure.input(z.object({ reportId: z.number().int(), action: z.enum(["warn", "remove", "restrict", "suspend", "ban"]), scope: z.enum(["message", "community", "platform"]), reason: z.string().trim().min(3).max(2000) })).mutation(async ({ ctx, input }) => {
         if (ctx.user) {
@@ -2989,14 +3000,16 @@ export const appRouter = router({
         }
         const db = await requireDb();
         const actorId = ctx.bot ? ctx.bot.userId : ctx.user!.id;
-        await db.insert(moderationActions).values({ reportId: input.reportId, actorId, action: input.action, scope: input.scope, reason: input.reason });
-        await db.update(moderationReports).set({ status: "resolved" }).where(eq(moderationReports.id, input.reportId));
+        await withServiceAccess(async () => {
+          await db.insert(moderationActions).values({ reportId: input.reportId, actorId, action: input.action, scope: input.scope, reason: input.reason });
+          await db.update(moderationReports).set({ status: "resolved" }).where(eq(moderationReports.id, input.reportId));
+        });
         return { ok: true };
       }),
       audit: protectedProcedure.query(async ({ ctx }) => {
         if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "Only an administrator can view audit logs." });
         const db = await requireDb();
-        return db.select().from(moderationActions).orderBy(desc(moderationActions.createdAt)).limit(200);
+        return withServiceAccess(() => db.select().from(moderationActions).orderBy(desc(moderationActions.createdAt)).limit(200));
       }),
     }),
 
@@ -3100,7 +3113,7 @@ export const appRouter = router({
         const db = await requireDb();
         await assertConversationRead(db, input.conversationId, ctx.user.id, ctx.user.role);
         const cutoff = new Date(Date.now() - 5000);
-        return db.select().from(typingIndicators).where(and(eq(typingIndicators.conversationId, input.conversationId), gte(typingIndicators.updatedAt, cutoff)));
+        return withServiceAccess(() => db.select().from(typingIndicators).where(and(eq(typingIndicators.conversationId, input.conversationId), gte(typingIndicators.updatedAt, cutoff))));
       }),
     }),
 
@@ -3251,7 +3264,7 @@ export const appRouter = router({
           let poll = null;
           if (pollRows[0]) {
             const opts = await db.select().from(pollOptions).where(eq(pollOptions.pollId, pollRows[0].id));
-            const votes = await db.select().from(pollVotes).where(eq(pollVotes.pollId, pollRows[0].id));
+            const votes = await withServiceAccess(() => db.select().from(pollVotes).where(eq(pollVotes.pollId, pollRows[0].id)));
             poll = { id: pollRows[0].id, question: pollRows[0].question, options: opts.map((o) => ({ ...o, votes: votes.filter((v) => v.optionId === o.id).length })), totalVotes: votes.length };
           }
           out.push({ ...d, poll });

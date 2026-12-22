@@ -5,6 +5,9 @@ import { and, eq, isNull, gt } from "drizzle-orm";
 import { discordConnections, discordOAuthStates } from "../../drizzle/schema";
 import { discordCrypto, discordTokenKey } from "../../server/ecosystem";
 import { getDb } from "../../server/db";
+// service: the OAuth callback runs before the caller is known, and it checks
+// whether another member already holds the Discord identity.
+import { withServiceAccess } from "./userScope";
 
 type DiscordTokenResponse = {
   access_token?: string;
@@ -48,14 +51,18 @@ export async function registerDiscordRoutes(app: Express) {
     const db = await getDb();
     if (!db) return fail(res, "unavailable");
 
-    const stateRows = await db
-      .select()
-      .from(discordOAuthStates)
-      .where(and(eq(discordOAuthStates.stateHash, createHash("sha256").update(state).digest("hex")), isNull(discordOAuthStates.consumedAt), gt(discordOAuthStates.expiresAt, new Date())))
-      .limit(1);
-    const stateRow = stateRows[0];
+    const stateRow = await withServiceAccess(async () => {
+      const stateRows = await db
+        .select()
+        .from(discordOAuthStates)
+        .where(and(eq(discordOAuthStates.stateHash, createHash("sha256").update(state).digest("hex")), isNull(discordOAuthStates.consumedAt), gt(discordOAuthStates.expiresAt, new Date())))
+        .limit(1);
+      const row = stateRows[0];
+      if (!row) return null;
+      await db.update(discordOAuthStates).set({ consumedAt: new Date() }).where(eq(discordOAuthStates.id, row.id));
+      return row;
+    });
     if (!stateRow) return fail(res, "expired");
-    await db.update(discordOAuthStates).set({ consumedAt: new Date() }).where(eq(discordOAuthStates.id, stateRow.id));
 
     try {
       const tokenResponse = await fetch("https://discord.com/api/oauth2/token", {
@@ -78,7 +85,9 @@ export async function registerDiscordRoutes(app: Express) {
       const user = (await userResponse.json()) as DiscordUser;
       if (!userResponse.ok || !user.id || !user.username) return fail(res, "identity_failed");
 
-      const existing = await db.select({ id: discordConnections.id }).from(discordConnections).where(eq(discordConnections.userId, stateRow.userId)).limit(1);
+      const existing = await withServiceAccess(() =>
+        db.select({ id: discordConnections.id }).from(discordConnections).where(eq(discordConnections.userId, stateRow.userId)).limit(1),
+      );
       const values = {
         userId: stateRow.userId,
         discordUserId: user.id,
@@ -89,14 +98,19 @@ export async function registerDiscordRoutes(app: Express) {
         updatedAt: new Date(),
       };
 
-      if (existing[0]) {
-        await db.update(discordConnections).set(values).where(eq(discordConnections.userId, stateRow.userId));
-      } else {
+      const discordUserId: string = user.id;
+      const linked = await withServiceAccess(async () => {
+        if (existing[0]) {
+          await db.update(discordConnections).set(values).where(eq(discordConnections.userId, stateRow.userId));
+          return true;
+        }
         // Another ManguCodes account may already hold this Discord identity.
-        const taken = await db.select({ id: discordConnections.id }).from(discordConnections).where(eq(discordConnections.discordUserId, user.id)).limit(1);
-        if (taken[0]) return fail(res, "already_linked");
+        const taken = await db.select({ id: discordConnections.id }).from(discordConnections).where(eq(discordConnections.discordUserId, discordUserId)).limit(1);
+        if (taken[0]) return false;
         await db.insert(discordConnections).values(values);
-      }
+        return true;
+      });
+      if (!linked) return fail(res, "already_linked");
       res.redirect(`${redirectBase(req)}/connected-services?discord=connected`);
     } catch {
       return fail(res, "error");

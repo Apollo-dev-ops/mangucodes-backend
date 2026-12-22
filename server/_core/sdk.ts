@@ -9,6 +9,8 @@ import { SignJWT, jwtVerify } from "jose";
 import type { User } from "../../drizzle/schema";
 import * as db from "../db";
 import { ENV } from "./env";
+// service: the caller's session row is looked up before the caller is known.
+import { withServiceAccess } from "./userScope";
 import { currentSessionCookie } from "./cookies";
 import type {
   ExchangeTokenRequest,
@@ -245,12 +247,14 @@ class SDKServer {
     const database = await db.getDb();
     if (!database) throw ForbiddenError("Database unavailable");
     const tokenHash = createHash("sha256").update(token).digest("hex");
-    const rows = await database
-      .select({ user: users })
-      .from(authSessions)
-      .innerJoin(users, eq(authSessions.userId, users.id))
-      .where(and(eq(authSessions.tokenHash, tokenHash), isNull(authSessions.revokedAt), gt(authSessions.expiresAt, new Date())))
-      .limit(1);
+    const rows = await withServiceAccess(() =>
+      database
+        .select({ user: users })
+        .from(authSessions)
+        .innerJoin(users, eq(authSessions.userId, users.id))
+        .where(and(eq(authSessions.tokenHash, tokenHash), isNull(authSessions.revokedAt), gt(authSessions.expiresAt, new Date())))
+        .limit(1),
+    );
     if (!rows[0]) throw ForbiddenError("Invalid application session");
     return rows[0].user;
   }

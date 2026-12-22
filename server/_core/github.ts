@@ -15,6 +15,9 @@ import {
   projects,
 } from "../../drizzle/schema";
 import { getDb } from "../db";
+// service: the OAuth hand-off and the "is this GitHub identity already linked"
+// checks run before the caller is known, or look at another member's row.
+import { withServiceAccess } from "./userScope";
 
 const GITHUB_API = "https://api.github.com";
 const GITHUB_API_VERSION = "2026-03-10";
@@ -241,14 +244,16 @@ export async function startGithubConnect(userId: number, req: Request, platform:
   const { verifier, challenge } = createGithubPkcePair();
   const config = requireGithubConfig();
   const now = new Date();
-  await db.delete(githubOAuthStates).where(lt(githubOAuthStates.expiresAt, now));
-  await db.insert(githubOAuthStates).values({
-    stateHash: hashGithubState(rawState),
-    userId,
-    purpose: "connect",
-    encryptedCodeVerifier: encryptGithubSecret(verifier, config.encryptionKey),
-    returnUrl,
-    expiresAt: new Date(now.getTime() + STATE_LIFETIME_MS),
+  await withServiceAccess(async () => {
+    await db.delete(githubOAuthStates).where(lt(githubOAuthStates.expiresAt, now));
+    await db.insert(githubOAuthStates).values({
+      stateHash: hashGithubState(rawState),
+      userId,
+      purpose: "connect",
+      encryptedCodeVerifier: encryptGithubSecret(verifier, config.encryptionKey),
+      returnUrl,
+      expiresAt: new Date(now.getTime() + STATE_LIFETIME_MS),
+    });
   });
   return { url: createGithubAuthorizationUrl(rawState, challenge) };
 }
@@ -261,20 +266,24 @@ export async function startGithubInstall(
 ) {
   requireGithubConfig();
   const db = await getDatabase();
-  const connections = await db.select().from(githubConnections).where(eq(githubConnections.userId, userId)).limit(1);
+  const connections = await withServiceAccess(() =>
+    db.select().from(githubConnections).where(eq(githubConnections.userId, userId)).limit(1),
+  );
   if (!connections[0]) {
     throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Connect your GitHub account before installing the ManguCodes GitHub App." });
   }
   const rawState = randomBytes(32).toString("base64url");
   const now = new Date();
-  await db.delete(githubOAuthStates).where(lt(githubOAuthStates.expiresAt, now));
-  await db.insert(githubOAuthStates).values({
-    stateHash: hashGithubState(rawState),
-    userId,
-    purpose: scope === "personal" ? "personal_install" : "organization_install",
-    encryptedCodeVerifier: null,
-    returnUrl: appendGithubResult(safeReturnUrl(req, platform), "installed", scope),
-    expiresAt: new Date(now.getTime() + STATE_LIFETIME_MS),
+  await withServiceAccess(async () => {
+    await db.delete(githubOAuthStates).where(lt(githubOAuthStates.expiresAt, now));
+    await db.insert(githubOAuthStates).values({
+      stateHash: hashGithubState(rawState),
+      userId,
+      purpose: scope === "personal" ? "personal_install" : "organization_install",
+      encryptedCodeVerifier: null,
+      returnUrl: appendGithubResult(safeReturnUrl(req, platform), "installed", scope),
+      expiresAt: new Date(now.getTime() + STATE_LIFETIME_MS),
+    });
   });
   return { url: createGithubInstallUrl(rawState) };
 }
@@ -284,19 +293,21 @@ async function consumeGithubState(rawState: string) {
   const db = await getDatabase();
   const now = new Date();
   const hash = hashGithubState(rawState);
-  const rows = await db
-    .select()
-    .from(githubOAuthStates)
-    .where(and(eq(githubOAuthStates.stateHash, hash), gt(githubOAuthStates.expiresAt, now), isNull(githubOAuthStates.consumedAt)))
-    .limit(1);
-  const state = rows[0];
-  if (!state) return null;
-  const result = await db
-    .update(githubOAuthStates)
-    .set({ consumedAt: now, encryptedCodeVerifier: null })
-    .where(and(eq(githubOAuthStates.id, state.id), isNull(githubOAuthStates.consumedAt), gt(githubOAuthStates.expiresAt, now)));
-  if (!result || (result.rowCount ?? 0) !== 1) return null;
-  return state;
+  return withServiceAccess(async () => {
+    const rows = await db
+      .select()
+      .from(githubOAuthStates)
+      .where(and(eq(githubOAuthStates.stateHash, hash), gt(githubOAuthStates.expiresAt, now), isNull(githubOAuthStates.consumedAt)))
+      .limit(1);
+    const state = rows[0];
+    if (!state) return null;
+    const result = await db
+      .update(githubOAuthStates)
+      .set({ consumedAt: now, encryptedCodeVerifier: null })
+      .where(and(eq(githubOAuthStates.id, state.id), isNull(githubOAuthStates.consumedAt), gt(githubOAuthStates.expiresAt, now)));
+    if (!result || (result.rowCount ?? 0) !== 1) return null;
+    return state;
+  });
 }
 
 async function exchangeGithubAuthorizationCode(code: string, verifier: string): Promise<GithubOAuthToken> {
@@ -401,14 +412,18 @@ export async function registerGithubRoutes(app: Express) {
       unpersistedAccessToken = token.access_token;
       const profile = await fetchGithubProfile(token.access_token!);
       const db = await getDatabase();
-      const linkedAccount = await db.select().from(githubConnections).where(eq(githubConnections.githubUserId, profile.githubUserId)).limit(1);
+      const linkedAccount = await withServiceAccess(() =>
+        db.select().from(githubConnections).where(eq(githubConnections.githubUserId, profile.githubUserId)).limit(1),
+      );
       if (linkedAccount[0] && linkedAccount[0].userId !== state.userId) {
         await revokeGithubAuthorization(config, token.access_token!);
         unpersistedAccessToken = undefined;
         res.redirect(303, appendGithubResult(state.returnUrl, "already_linked"));
         return;
       }
-      const currentConnection = await db.select().from(githubConnections).where(eq(githubConnections.userId, state.userId)).limit(1);
+      const currentConnection = await withServiceAccess(() =>
+        db.select().from(githubConnections).where(eq(githubConnections.userId, state.userId)).limit(1),
+      );
       if (currentConnection[0] && currentConnection[0].githubUserId !== profile.githubUserId) {
         await revokeGithubAuthorization(config, token.access_token!);
         unpersistedAccessToken = undefined;
@@ -425,11 +440,13 @@ export async function registerGithubRoutes(app: Express) {
         accessTokenExpiresAt: expiryFromToken(token.expires_in),
         refreshTokenExpiresAt: expiryFromToken(token.refresh_token_expires_in),
       };
-      if (currentConnection[0]) {
-        await db.update(githubConnections).set(values).where(eq(githubConnections.id, currentConnection[0].id));
-      } else {
-        await db.insert(githubConnections).values(values);
-      }
+      await withServiceAccess(async () => {
+        if (currentConnection[0]) {
+          await db.update(githubConnections).set(values).where(eq(githubConnections.id, currentConnection[0].id));
+        } else {
+          await db.insert(githubConnections).values(values);
+        }
+      });
       unpersistedAccessToken = undefined;
       res.redirect(303, appendGithubResult(state.returnUrl, "connected"));
     } catch {
@@ -469,7 +486,9 @@ export async function registerGithubRoutes(app: Express) {
 
     try {
       const db = await getDatabase();
-      const rows = await db.select().from(githubConnections).where(eq(githubConnections.userId, state.userId)).limit(1);
+      const rows = await withServiceAccess(() =>
+        db.select().from(githubConnections).where(eq(githubConnections.userId, state.userId)).limit(1),
+      );
       if (!rows[0]) {
         res.redirect(303, appendGithubResult(state.returnUrl, "reconnect", scope));
         return;
@@ -548,14 +567,17 @@ async function getValidGithubAccessToken(connection: typeof githubConnections.$i
   if (!response.ok || typeof token.access_token !== "string" || !token.access_token || token.access_token.length > 4096 || /\s/.test(token.access_token)) {
     throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Your GitHub authorization expired. Reconnect GitHub in Settings." });
   }
+  const refreshedAccessToken: string = token.access_token;
   const db = await getDatabase();
-  await db.update(githubConnections).set({
-    encryptedAccessToken: encryptGithubSecret(token.access_token, config.encryptionKey),
-    encryptedRefreshToken: token.refresh_token ? encryptGithubSecret(token.refresh_token, config.encryptionKey) : connection.encryptedRefreshToken,
-    accessTokenExpiresAt: expiryFromToken(token.expires_in),
-    refreshTokenExpiresAt: expiryFromToken(token.refresh_token_expires_in) ?? connection.refreshTokenExpiresAt,
-  }).where(eq(githubConnections.id, connection.id));
-  return token.access_token;
+  await withServiceAccess(() =>
+    db.update(githubConnections).set({
+      encryptedAccessToken: encryptGithubSecret(refreshedAccessToken, config.encryptionKey),
+      encryptedRefreshToken: token.refresh_token ? encryptGithubSecret(token.refresh_token, config.encryptionKey) : connection.encryptedRefreshToken,
+      accessTokenExpiresAt: expiryFromToken(token.expires_in),
+      refreshTokenExpiresAt: expiryFromToken(token.refresh_token_expires_in) ?? connection.refreshTokenExpiresAt,
+    }).where(eq(githubConnections.id, connection.id)),
+  );
+  return refreshedAccessToken;
 }
 
 async function listUserGithubInstallations(accessToken: string): Promise<GithubInstallation[]> {
@@ -616,7 +638,9 @@ function mapGithubRepository(repo: GithubApiRepository, installationId: string, 
 export async function getGithubConnectionStatus(userId: number) {
   const configuration = getGithubConfigurationStatus();
   const db = await getDatabase();
-  const rows = await db.select().from(githubConnections).where(eq(githubConnections.userId, userId)).limit(1);
+  const rows = await withServiceAccess(() =>
+    db.select().from(githubConnections).where(eq(githubConnections.userId, userId)).limit(1),
+  );
   const connection = rows[0];
   if (!connection) {
     return {
@@ -680,7 +704,9 @@ export async function listGithubRepositories(userId: number, scope: GithubInstal
     throw new TRPCError({ code: "PRECONDITION_FAILED", message: "GitHub is not configured yet." });
   }
   const db = await getDatabase();
-  const rows = await db.select().from(githubConnections).where(eq(githubConnections.userId, userId)).limit(1);
+  const rows = await withServiceAccess(() =>
+    db.select().from(githubConnections).where(eq(githubConnections.userId, userId)).limit(1),
+  );
   const connection = rows[0];
   if (!connection) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Connect your GitHub account in Settings first." });
   const accessToken = await getValidGithubAccessToken(connection);
@@ -740,7 +766,9 @@ export async function getAccessibleGithubRepository(
     throw new TRPCError({ code: "BAD_REQUEST", message: "Select a valid GitHub repository." });
   }
   const db = await getDatabase();
-  const rows = await db.select().from(githubConnections).where(eq(githubConnections.userId, userId)).limit(1);
+  const rows = await withServiceAccess(() =>
+    db.select().from(githubConnections).where(eq(githubConnections.userId, userId)).limit(1),
+  );
   const connection = rows[0];
   if (!connection) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Connect your GitHub account in Settings first." });
   const accessToken = await getValidGithubAccessToken(connection);
@@ -794,7 +822,9 @@ export function redactPrivateGithubProject<T extends { userId: number; githubRep
 export async function unlinkGithubAccount(userId: number) {
   const configStatus = getGithubConfigurationStatus();
   const db = await getDatabase();
-  const rows = await db.select().from(githubConnections).where(eq(githubConnections.userId, userId)).limit(1);
+  const rows = await withServiceAccess(() =>
+    db.select().from(githubConnections).where(eq(githubConnections.userId, userId)).limit(1),
+  );
   const connection = rows[0];
   if (!connection) return { disconnected: true, providerRevoked: true };
 
@@ -819,7 +849,7 @@ export async function unlinkGithubAccount(userId: number) {
     }
   }
 
-  await db.delete(githubConnections).where(eq(githubConnections.id, connection.id));
+  await withServiceAccess(() => db.delete(githubConnections).where(eq(githubConnections.id, connection.id)));
   await db.update(projects).set({
     repoUrl: null,
     githubRepoId: null,

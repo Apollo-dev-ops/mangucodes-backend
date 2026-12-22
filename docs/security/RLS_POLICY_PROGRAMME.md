@@ -20,15 +20,19 @@ could not replace it: with no policy, the role reads 0 rows and the app stops.
 | Tables with a policy for `mangucodes_app` | 90 |
 | Tables with no policy at all | 0 |
 | Supabase `anon` / `authenticated` | Default-deny, except the 9 tables with a `public read` policy |
-| Migration | `drizzle/migrations/0012_rls_app_role_policies.sql` (applied local + production) |
+| Migrations | `0012_rls_app_role_policies.sql`, `0013_rls_per_user_policies.sql`, `0014_rls_service_context.sql` (all applied local + production) |
+| Owner policies | 31 private tables (phase 2 + phase 2b) |
 | Coverage check | `node scripts/rls-coverage.mjs` (exit 0 = covered) |
+| Per-user check | `node scripts/rls-per-user-check.mjs` (exit 0 = 10 checks pass) |
 
-Policy shape on every table:
+Policy shape on the tables that still carry the role-scoped policy:
 
 ```sql
 CREATE POLICY app_access ON public."<table>"
   FOR ALL TO mangucodes_app USING (true) WITH CHECK (true);
 ```
+
+Private tables now carry `owner_access` instead; see phase 2 below.
 
 Only the app role is named, so a direct Supabase client still sees nothing on
 the private tables.
@@ -103,31 +107,91 @@ Implemented:
   rows, rejected insert) and `tests/rls-user-scope.test.ts` (the real tRPC
   procedures as the runtime role).
 
-Tables that still keep `app_access` (role-scoped, not per-user) and why:
+### Phase 2b - the remaining private tables, with a service context (done 2026-12-22)
 
-| Table | Reason |
+Migration `0014_rls_service_context.sql` gives an owner policy to the 24
+remaining private tables and adds a second, explicit way in:
+
+```sql
+CREATE POLICY owner_access ON public."<table>"
+  FOR ALL TO mangucodes_app
+  USING ((<owner rule>) OR public.is_service_request())
+  WITH CHECK ((<owner rule>) OR public.is_service_request());
+```
+
+- `public.current_user_id()` reads `app.user_id`. The request transaction sets
+  it with `set_config(..., true)`, so it cannot leak to the next borrower of a
+  pooled connection.
+- `public.is_service_request()` reads `app.service`. Only
+  `withServiceAccess()` in `server/_core/userScope.ts` sets it: inside a
+  request it opens a savepoint, sets the flag, runs the callback and sets the
+  flag back to `off` before the savepoint is released; outside a request it
+  opens its own transaction. The flag never outlives that window.
+- Owner rule by table: `"userId"` for most tables, `"ownerId"` for
+  `attachments`, `"reporterId"` for `commons_moderation_reports`, `"actorId"`
+  for `commons_moderation_actions`, and both `"followerId"`/`"followingId"`
+  (or `"blockerId"`/`"blockedId"`) for `social_follows` and
+  `commons_user_blocks`.
+
+Tables with an owner policy after this pass (31):
+
+- Phase 2: `offline_entitlements`, `library_shelf`, `legal_acceptances`,
+  `flashcard_reviews`, `support_tickets`, `commons_saved_items`,
+  `commons_saved_collections`.
+- Phase 2b: `auth_sessions`, `notifications`, `commons_notification_prefs`,
+  `enrollments`, `course_enrollments`, `lesson_progress`,
+  `practice_submissions`, `contest_registrations`, `event_registrations`,
+  `kahoot_registrations`, `post_votes`, `commons_poll_votes`, `social_follows`,
+  `commons_user_blocks`, `commons_thread_followers`,
+  `commons_typing_indicators`, `github_connections`, `github_oauth_states`,
+  `discord_connections`, `discord_oauth_states`, `attachments`, `reports`,
+  `commons_moderation_reports`, `commons_moderation_actions`.
+
+Cross-user call sites that now use the service context (the code marks each
+with a `// service` comment):
+
+| Area | File |
 | --- | --- |
-| `auth_sessions` | The session token is looked up before the user is known |
-| `notifications`, `commons_notification_prefs` | The server writes a notice for another user |
-| `enrollments`, `lesson_progress`, `practice_submissions`, `contest_registrations`, `event_registrations`, `kahoot_registrations` | Leaderboards and counts read every user's rows |
-| `post_votes`, `user_follows`, `commons_user_blocks`, `commons_typing_indicators` | Feeds, counts and presence read across users by design |
-| `github_connections`, `discord_connections`, OAuth state tables | The OAuth callback looks the state up before the user is known |
-| `attachments`, `reports`, `commons_moderation_*` | Admin and moderator views read every user's rows |
+| Session lookup before sign-in, CSRF hash, issue and revoke | `_core/sessions.ts`, `_core/sdk.ts` |
+| A notice or preference for another member | `notifications.ts` |
+| GitHub and Discord OAuth hand-off, connection lookup | `_core/github.ts`, `_core/discord.ts`, `ecosystem.ts` |
+| Counts, leaderboards, follow lists, activity feed, vote totals | `routers.ts`, `learning.ts` |
+| Attachment list, download and admin review | `ecosystem.ts` |
+| Moderation reports and actions, bot reports | `routers.ts`, `bots.ts` |
+| Coach reading one attempt by id | `_core/coachStream.ts` |
+| Seed task | `seed/index.ts` |
 
-These need an explicit service context (`app.service`) split at the few
-genuine cross-user call sites. That split is the next pass; until then the tRPC
-layer authorises those rows.
+No private table keeps `app_access` after this pass. The tRPC layer still
+authorises each action as before; RLS is the second line of defence.
 
-Roll back phase 2 by dropping `current_user_id()` (which drops the owner
-policies) and re-creating `app_access` with migration 0012's policy shape.
+### Connection pool under load
+
+One authenticated request now holds one pooled connection for the length of
+its transaction. That is safe only if the pool cannot be taken over:
+
+- `server/db.ts` keeps `DB_POOL_MAX` (default 10) connections.
+- `server/_core/userScope.ts` lets at most `DB_POOL_MAX - 2` (default 8)
+  request transactions run at once. Two connections stay free for one-off
+  queries.
+- A surplus request waits in a queue for `DB_TX_WAIT_MS` (default 10 s) and
+  then fails with `SERVICE_UNAVAILABLE`, so it never waits forever.
+- Each request transaction sets `statement_timeout` (default 30 s) and
+  `idle_in_transaction_session_timeout` (default 120 s), so a stuck request
+  gives its connection back instead of holding it.
+- `dbTransactionStats()` reports the current and peak number of transactions;
+  `tests/rls-user-scope.test.ts` sends 40 parallel requests and asserts that
+  the peak never passes the limit, that every request returns its own rows and
+  that the queue drains.
+
+Roll back phase 2b by dropping `is_service_request()` and `current_user_id()`
+(which drops the owner policies) and re-creating `app_access` with migration
+0012's policy shape.
 
 ### Phase 3 - FORCE RLS
 
-Not done. `support_tickets` now has an owner policy, so it is a candidate. The
-other three are not: `auth_sessions` and `github_connections` still need the
-pre-auth lookup, and `bot_tokens` is a server-only table. FORCE RLS would also
-make migrations and emergency queries as `postgres` (the table owner) read 0
-rows, so it needs an owner-side policy first.
+Not done. The 31 owner tables are candidates for the app role, but migrations
+and emergency queries run as `postgres` (the table owner), and FORCE RLS would
+make those read 0 rows. It needs an owner-side policy first.
 
 ### Phase 4 - regression guard
 

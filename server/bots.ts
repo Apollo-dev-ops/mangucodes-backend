@@ -16,6 +16,8 @@ import {
   users,
 } from "../drizzle/schema";
 import { getDb } from "./db";
+// service: a bot files a report for the moderation queue, not as its own row.
+import { withServiceAccess } from "./_core/userScope";
 import { ENV } from "./_core/env";
 type Db = NonNullable<Awaited<ReturnType<typeof getDb>>>;
 
@@ -514,7 +516,7 @@ export async function processPendingEvents(limit = 50): Promise<ProcessResult> {
           await db.update(messages).set({ deletedAt: new Date(), content: "" }).where(eq(messages.id, payload.messageId));
           await writeAudit(db, botId, communityId, "message.deleted", "message", payload.messageId, `spam score=${decision.score}`);
         } else if (decision.action === "report") {
-          await db.insert(moderationReports).values({ reporterId: bot.userId, targetType: "message", targetId: payload.messageId, reason: `Bot flagged: ${decision.label} (${decision.score})` });
+          await withServiceAccess(() => db.insert(moderationReports).values({ reporterId: bot.userId, targetType: "message", targetId: payload.messageId, reason: `Bot flagged: ${decision.label} (${decision.score})` }));
           await writeAudit(db, botId, communityId, "message.reported", "message", payload.messageId, `abuse score=${decision.score}`);
         }
       }

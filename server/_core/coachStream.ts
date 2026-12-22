@@ -3,6 +3,8 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { problems, practiceSubmissions } from "../../drizzle/schema";
 import { getDb } from "../db";
+// service: the coach reads one attempt by id, before it knows whose it is.
+import { withServiceAccess } from "./userScope";
 import { judgeCode, SUPPORTED_LANGUAGES } from "../judge";
 import { CODE_HELP_MODES, generateCodeHelp, publicJudgeEvidence, type JudgeEvidence } from "../codeHelp";
 import { AiFailure } from "./aiClient";
@@ -89,15 +91,18 @@ export async function handleCoachAssistStream(req: Request, res: Response): Prom
 
   let evidence: JudgeEvidence | null = null;
   if (input.submissionId) {
-    const [submission] = await db
-      .select({
-        userId: practiceSubmissions.userId,
-        problemId: practiceSubmissions.problemId,
-        judgeResult: practiceSubmissions.judgeResult,
-      })
-      .from(practiceSubmissions)
-      .where(eq(practiceSubmissions.id, input.submissionId))
-      .limit(1);
+    const submissionId = input.submissionId;
+    const [submission] = await withServiceAccess(() =>
+      db
+        .select({
+          userId: practiceSubmissions.userId,
+          problemId: practiceSubmissions.problemId,
+          judgeResult: practiceSubmissions.judgeResult,
+        })
+        .from(practiceSubmissions)
+        .where(eq(practiceSubmissions.id, submissionId))
+        .limit(1),
+    );
     if (submission && submission.userId === user.id && submission.problemId === problem.id) {
       evidence = (submission.judgeResult as JudgeEvidence | null) ?? null;
     }

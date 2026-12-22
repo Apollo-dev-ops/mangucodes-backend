@@ -25,6 +25,9 @@ import { ENV } from "./_core/env";
 import { getGithubConfigurationStatus, getGithubConnectionStatus, encryptGithubSecret, decryptGithubSecret } from "./_core/github";
 import { isNvidiaConfigured } from "./_core/nvidia";
 import { getDb } from "./db";
+// service: an attachment list, a download and the admin review queue read
+// files that belong to other members.
+import { withServiceAccess } from "./_core/userScope";
 import { assertConversationRead } from "./commons/permissions";
 import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
 
@@ -208,11 +211,13 @@ export const attachmentsRouter = router({
   list: publicProcedure.input(z.object({ targetType: z.enum(["post", "comment", "message", "project", "lesson", "support"]), targetId: z.number().int() })).query(async ({ ctx, input }) => {
     const db = await requireDb();
     const viewer = ctx.user ? { id: ctx.user.id, role: ctx.user.role } : null;
-    const rows = await db
-      .select()
-      .from(attachments)
-      .where(and(eq(attachments.targetType, input.targetType), eq(attachments.targetId, input.targetId), or(eq(attachments.status, "approved"), eq(attachments.ownerId, ctx.user?.id ?? -1))!))
-      .orderBy(asc(attachments.createdAt));
+    const rows = await withServiceAccess(() =>
+      db
+        .select()
+        .from(attachments)
+        .where(and(eq(attachments.targetType, input.targetType), eq(attachments.targetId, input.targetId), or(eq(attachments.status, "approved"), eq(attachments.ownerId, ctx.user?.id ?? -1))!))
+        .orderBy(asc(attachments.createdAt)),
+    );
     const visible = [];
     for (const row of rows) {
       if (!(await canAccessAttachmentTarget(db, row, viewer))) continue;
@@ -232,21 +237,29 @@ export const attachmentsRouter = router({
   reviewQueue: protectedProcedure.query(async ({ ctx }) => {
     if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "Only an administrator can review files." });
     const db = await requireDb();
-    return db.select().from(attachments).where(eq(attachments.status, "quarantined")).orderBy(asc(attachments.createdAt)).limit(100);
+    return withServiceAccess(() =>
+      db.select().from(attachments).where(eq(attachments.status, "quarantined")).orderBy(asc(attachments.createdAt)).limit(100),
+    );
   }),
 
   review: protectedProcedure.input(z.object({ id: z.number().int(), approve: z.boolean() })).mutation(async ({ ctx, input }) => {
     if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "Only an administrator can review files." });
     const db = await requireDb();
-    const rows = await db.select().from(attachments).where(eq(attachments.id, input.id)).limit(1);
+    const rows = await withServiceAccess(() =>
+      db.select().from(attachments).where(eq(attachments.id, input.id)).limit(1),
+    );
     if (!rows[0]) throw new TRPCError({ code: "NOT_FOUND", message: "File not found." });
-    await db.update(attachments).set({ status: input.approve ? "approved" : "blocked", reviewedBy: ctx.user.id, reviewedAt: new Date() }).where(eq(attachments.id, input.id));
+    await withServiceAccess(() =>
+      db.update(attachments).set({ status: input.approve ? "approved" : "blocked", reviewedBy: ctx.user.id, reviewedAt: new Date() }).where(eq(attachments.id, input.id)),
+    );
     return { status: input.approve ? "approved" : "blocked" };
   }),
 
   download: protectedProcedure.input(z.object({ id: z.number().int() })).mutation(async ({ ctx, input }) => {
     const db = await requireDb();
-    const rows = await db.select().from(attachments).where(eq(attachments.id, input.id)).limit(1);
+    const rows = await withServiceAccess(() =>
+      db.select().from(attachments).where(eq(attachments.id, input.id)).limit(1),
+    );
     const row = rows[0];
     if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "File not found." });
     const admin = ctx.user.role === "admin";

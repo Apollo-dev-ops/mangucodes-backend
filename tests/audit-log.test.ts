@@ -12,7 +12,20 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await db.execute(sql`DELETE FROM security_audit_log WHERE "eventType" LIKE 'test.%'`);
+  // The table is append-only for the runtime role (migration 0015), so cleanup
+  // is only possible as the owner role. A 42501 here is expected under the
+  // runtime role and must not fail the suite; R-16 is proven in
+  // tests/audit-log-immutability.test.ts.
+  try {
+    await db.execute(sql`DELETE FROM security_audit_log WHERE "eventType" LIKE 'test.%'`);
+  } catch (error) {
+    const code = (error as { code?: string }).code;
+    if (code === "42501") {
+      console.warn("[audit] cleanup skipped: the runtime role may not delete audit rows (R-16)");
+      return;
+    }
+    throw error;
+  }
 });
 
 describe("F-03 durable audit log", () => {

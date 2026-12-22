@@ -33,9 +33,11 @@ Date: 2026-12-22
 
 ## Nearest follow-up work
 
-1. RLS phase 2: per-user policies (`docs/security/RLS_POLICY_PROGRAMME.md`).
-   Today the `app_access` policy allows every row to the app role, so RLS is a
-   containment layer, not a per-user boundary.
+1. RLS phase 2 continued: the per-user layer is live for seven owner-only
+   tables (see `docs/security/RLS_POLICY_PROGRAMME.md`). The remaining private
+   tables keep the role-scoped policy because the product reads across users
+   (feeds, counts, leaderboards, presence, server notices, OAuth state, admin
+   views). The next pass adds a service context for those few call sites.
 2. CSRF: check the stored `csrfTokenHash` per write to bind the token to one
    session, and remove the old cookie aliases.
 3. CI: publish `.github/workflows/ci.yml` with a token that has `workflow`
@@ -57,8 +59,9 @@ Date: 2026-12-22
 ## Technical debt
 
 - No CI execution; checks are manual.
-- RLS policies are role-scoped only; server-side authorisation still guards
-  every row.
+- RLS per-user enforcement covers seven owner-only tables; the other private
+  tables are still role-scoped, so server-side authorisation remains the guard
+  there.
 - No session rotation or compromised-account handling (NOT STARTED).
 - No admin MFA (NOT STARTED).
 - `postgres` credentials remain available for migrations; rotate on exposure.

@@ -3,6 +3,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import { InsertUser, users } from "../drizzle/schema";
 import { ENV } from "./_core/env";
+import { scopedDatabase } from "./_core/userScope";
 
 let _db: ReturnType<typeof drizzle> | null = null;
 let _pool: Pool | null = null;
@@ -36,6 +37,8 @@ export async function closeDb(): Promise<void> {
 }
 
 export async function getDb() {
+  const scoped = scopedDatabase();
+  if (scoped) return scoped;
   if (!_db) {
     try {
       _pool = createPool();

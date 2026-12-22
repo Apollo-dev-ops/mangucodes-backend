@@ -9,8 +9,12 @@
   `docs/security/` and is canonical in `Apollo-dev-ops/mangucodes-backend`, the
   repository Railway builds.
 - The security work is in source as migrations `0001`-`0014`, including
-  `0013_rls_per_user_policies.sql` and `0014_rls_service_context.sql`, plus
-  `server/_core/userScope.ts`. `mangucodes-app` has `0001`-`0012` only.
+  `0013_rls_per_user_policies.sql`, `0014_rls_service_context.sql` and
+  `0015_security_audit_log_append_only.sql`, plus `server/_core/userScope.ts`.
+  `mangucodes-app` has `0001`-`0012` only.
+- Migration `0015` makes `security_audit_log` append-only for the runtime role
+  (SELECT and INSERT only). It passes locally and in CI; production has not
+  received it.
 - Local Phase 0 evidence: RLS coverage 90/90 tables, 10/10 per-user checks,
   backend suite 45 files / 436 tests, app suite 44 files / 428 tests.
 - Production evidence in this pass is limited to `GET /api/health` returning

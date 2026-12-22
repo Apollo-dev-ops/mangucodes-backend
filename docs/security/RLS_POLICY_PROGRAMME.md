@@ -44,9 +44,13 @@ Run on a fresh local PostgreSQL 19 cluster, schema pushed from
 
 Gaps this pass found:
 
-- The runtime role can `UPDATE` and `DELETE` `security_audit_log` rows, because
-  migration 0012 gives every table one permissive `app_access` policy and full
-  DML grants. A later migration should narrow that table to `SELECT, INSERT`.
+- CLOSED IN SOURCE: migration 0012 gave every table one permissive `app_access`
+  policy and full DML grants, so the runtime role could `UPDATE` and `DELETE`
+  `security_audit_log` rows. Migration
+  `0015_security_audit_log_append_only.sql` replaces that policy with
+  `audit_read` (SELECT) and `audit_append` (INSERT) and grants only
+  `SELECT, INSERT`. `scripts/audit-log-immutability.mjs` checks it as the
+  runtime role and is a CI step. Production still needs the deploy (R-19).
 - Migration `0014` has no recorded production deploy. The last development
   deployment with RLS evidence is `4637e31b` (commit `bf40d0e`), before 0014.
 
@@ -95,7 +99,7 @@ Group tables before writing per-user policies:
 | Public content | `courses`, `lessons`, `problems`, `resources`, `learning_paths` | anyone | admin only |
 | Member content | `posts`, `comments`, `projects`, `commons_messages` | members / public where the feature allows | author or moderator |
 | User private | `auth_sessions`, `github_connections`, `notifications`, `support_tickets`, `practice_submissions`, `legal_acceptances` | owner | owner |
-| Server only | `rate_limit_counters`, `security_audit_log`, `bot_tokens`, `model_versions`, `seed_meta` | app role only | app role only |
+| Server only | `rate_limit_counters`, `security_audit_log`, `bot_tokens`, `model_versions`, `seed_meta` | app role only | app role only (`security_audit_log`: insert only, no update or delete; migration `0015`) |
 
 ### Phase 2 - per-user policies (done 2026-12-22, partial by table)
 

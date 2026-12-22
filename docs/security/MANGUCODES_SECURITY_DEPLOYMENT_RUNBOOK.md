@@ -43,6 +43,82 @@ Manual steps required:
 6. Set environment variables on Railway if changed (none new for these migrations).
 7. Run smoke tests: /api/health, /api/auth/me, channel creation, direct message, voice.token.
 
+## Phase 0.1 migrations (pending production)
+
+Status: NOT APPLIED. Prepared and verified on isolated databases only. A deploy
+needs separate owner approval.
+
+Pending, in this order:
+
+1. `drizzle/migrations/0014_rls_service_context.sql` (risk R-18).
+2. `drizzle/migrations/0015_security_audit_log_append_only.sql` (risk R-19).
+
+### Migration 0015: audit log append-only
+
+Purpose: the runtime role `mangucodes_app` may `SELECT` and `INSERT` audit rows
+and may not `UPDATE`, `DELETE` or `TRUNCATE` them.
+
+Expected change: the `app_access` policy on `security_audit_log` is dropped and
+replaced by `audit_read` (SELECT) and `audit_append` (INSERT); table privileges
+are revoked from `PUBLIC` and from `mangucodes_app`, then `SELECT, INSERT` are
+granted back. No row is changed, moved or deleted. No column or index changes.
+
+Preconditions:
+
+- Migration `0010` has run, so the table exists. The migration raises an
+exception if it does not.
+- Run as the database owner, not as `mangucodes_app`.
+- Take a backup or confirm the provider backup window first.
+- No code change is needed with this migration. `recordAuditEvent` only inserts.
+
+Apply:
+
+```
+psql "<owner connection string>" -v ON_ERROR_STOP=1 \
+  -f drizzle/migrations/0015_security_audit_log_append_only.sql
+```
+
+Do not use `pnpm db:push` against production.
+
+Validation queries (read-only, as the owner):
+
+```sql
+-- 1. policies: expect only audit_read | SELECT and audit_append | INSERT
+select policyname, cmd, roles from pg_policies
+ where schemaname = 'public' and tablename = 'security_audit_log';
+
+-- 2. privileges: expect select=t, insert=t, update=f, delete=f, truncate=f
+select has_table_privilege('mangucodes_app','public.security_audit_log','SELECT') as sel,
+       has_table_privilege('mangucodes_app','public.security_audit_log','INSERT') as ins,
+       has_table_privilege('mangucodes_app','public.security_audit_log','UPDATE') as upd,
+       has_table_privilege('mangucodes_app','public.security_audit_log','DELETE') as del,
+       has_table_privilege('mangucodes_app','public.security_audit_log','TRUNCATE') as tr;
+
+-- 3. no PUBLIC grant: expect 0 rows
+select * from information_schema.role_table_grants
+ where table_name = 'security_audit_log' and grantee = 'PUBLIC';
+
+-- 4. row count is unchanged from before the migration
+select count(*) from security_audit_log;
+```
+
+Post-deployment checks:
+
+- `APP_DATABASE_URL=<runtime role> node scripts/audit-log-immutability.mjs`
+  exits 0. This is the real proof; the SQL above only shows the catalog state.
+- Trigger one auth logout or logout-all. A new `security_audit_log` row appears
+  and no error is logged for the audit insert.
+- Record the deploy id and commit in `PHASE_4_HANDOVER.md` after the deploy.
+
+Failure handling:
+
+- The migration is idempotent. Re-running it is safe.
+- If the post-check fails with `42501` on INSERT, the grant step did not
+  complete. Re-run the file as the owner; do not grant UPDATE or DELETE.
+- There is no rollback that restores UPDATE or DELETE. Repair forward. If the
+  runtime role must change audit rows for a data repair, do it as the table
+  owner as a reviewed, logged operation.
+
 ## Smoke test checklist (production)
 
 - Auth: sign in, /api/auth/me returns user.

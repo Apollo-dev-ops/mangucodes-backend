@@ -24,9 +24,10 @@ deployment id; Phase 0 did not re-run it.
 | R-13 | storageProxy relies on Forge validation for path traversal | Low | ACCEPTED RISK |
 | R-14 | Request IDs not implemented | Low | RESOLVED (local); production header not observed |
 | R-15 | Account export/deletion not implemented | Medium | OPEN |
-| R-16 | Runtime role can UPDATE and DELETE `security_audit_log` rows | Medium | OPEN |
+| R-16 | Runtime role can UPDATE and DELETE `security_audit_log` rows | Medium | FIXED IN SOURCE (migration `0015`); production migration NOT APPLIED |
 | R-17 | Two repositories hold different security source; `mangucodes-app` lacks migrations 0013/0014 and `userScope.ts` | Medium | OPEN |
 | R-18 | Migration 0014 (service context) has no recorded production deploy | High | OPEN |
+| R-19 | Migration 0015 (audit-log append-only) not applied in production | Medium | OPEN (source only) |
 
 ## Detail
 
@@ -39,11 +40,18 @@ deployment id; Phase 0 did not re-run it.
   rejection records exist for mismatch, missing token, missing origin and
   unbound token.
 - R-06/R-16: `security_audit_log` exists (migration 0010) and receives CSRF and
-  auth events with request ids. The `app_access` policy and grants let the
-  runtime role update or delete rows. Phase 0 proved this in a rolled-back
-  local transaction. Integrity still depends on application behaviour, not
-  database privileges. A follow-up migration should give the runtime role
-  `SELECT, INSERT` only.
+  auth events with request ids. Phase 0 showed the `app_access` policy and the
+  grants let the runtime role update or delete rows.
+  Migration `0015_security_audit_log_append_only.sql` now replaces that policy
+  with `audit_read` (SELECT) and `audit_append` (INSERT), and revokes every
+  table privilege before granting `SELECT, INSERT` back. `scripts/audit-log-
+  immutability.mjs` runs as `mangucodes_app` and checks the grants, that PUBLIC
+  holds nothing, the policies, and that INSERT succeeds while UPDATE, DELETE and
+  TRUNCATE fail with `42501`. Local result: 18/18 checks pass on a fresh
+  `phase01_rls` database. Negative control: the same script against a database
+  with only `0010`-`0014` fails 7 checks, so the check detects the defect.
+  Still open: the table owner and any superuser can change rows, so a separate
+  owner-run retention job is required. Production has not received `0015`.
 - R-07: `BACKUP_POLICY.md` describes the provider backup and restore drill. The
   row-count result comes from a prior report; no backup or restore command was
   run in Phase 0.
@@ -60,6 +68,13 @@ deployment id; Phase 0 did not re-run it.
   `scripts/rls-per-user-check.mjs`, CSRF binding, session and service-context
   changes. The app's copies of the server code and security docs are behind.
   Do not overwrite either repository; port the security files deliberately.
+- R-19: migration `0015` is committed on the Phase 0.1 branch and passes
+  locally. It changes privileges only, keeps every existing audit row, and is
+  idempotent. Production keeps the old wide grants until a deploy runs it, so
+  the runtime role can still rewrite audit rows in production today. The
+  deployment runbook section "Phase 0.1 migrations (pending production)" gives
+  the exact order, checks and forward-fix. No rollback that restores UPDATE or
+  DELETE is prepared, by design.
 - R-18: `d6bae95` adds migration 0014 and the service-context code. The
   deployment records stop at `d26e033`. Treat 0014 as applied locally and in
   source only until a deploy and a production check are recorded.

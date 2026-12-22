@@ -49,8 +49,11 @@ Date: 2026-12-22
 3. CI: add the RLS steps that the new backend workflow runs to the app
    workflow only after the app repository receives migrations 0013/0014 and
    `userScope.ts` (R-17).
-4. Audit-log integrity: restrict the runtime role to `SELECT, INSERT` on
-   `security_audit_log` (R-16).
+4. Audit-log integrity: migration `0015_security_audit_log_append_only.sql`
+   restricts the runtime role to `SELECT, INSERT` on `security_audit_log`
+   (R-16). Local: `scripts/audit-log-immutability.mjs` 18/18, test 4/4. It is
+   in CI after the migration list. Production deploy still pending (R-19);
+   forward-only, no rollback that restores UPDATE or DELETE.
 
 ## Deferred infrastructure improvements
 
@@ -71,7 +74,11 @@ Date: 2026-12-22
 - RLS per-user enforcement covers 31 private tables. Public content and the
   tables the product reads across users keep the role-scoped `app_access`
   policy, so server-side authorisation remains the first guard there.
-- The runtime role can update and delete audit rows (R-16).
+- The runtime role can update and delete audit rows in production until
+  migration `0015` is deployed (R-16 fixed in source, R-19 open).
+- Audit retention has no owner-run job yet. A retention job must run as the
+  table owner, delete by age in reviewed batches, and record its own audit
+  event.
 - No session rotation or compromised-account handling (NOT STARTED).
 - No admin MFA (NOT STARTED).
 - `postgres` credentials remain available for migrations; rotate on exposure.

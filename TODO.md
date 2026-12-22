@@ -19,13 +19,18 @@
   or is superuser.
 - [x] Reconcile the security docs with the evidence (see the risk register).
 - [x] CI evidence: backend run `51177641701` on `180f496` passed every step,
-  including schema, migrations `0010`-`0014`, seed, RLS coverage, per-user RLS,
-  435 tests and build. App run `51177637356` on `8a00c63` passed quality and
+  including schema, migrations `0010`-`0015`, seed, RLS coverage, per-user RLS,
+  audit-log immutability, 435 tests and build. App run `51177637356` on `8a00c63` passed quality and
   security (428 tests, dependency audit, secret scan).
 - [ ] Production application of migration `0014` and a production per-user
   check (R-18).
-- [ ] Narrow `security_audit_log` grants to `SELECT, INSERT` for the runtime
-  role (R-16).
+- [x] Narrow `security_audit_log` to `SELECT, INSERT` for the runtime role
+  (R-16): migration `0015_security_audit_log_append_only.sql`,
+  `scripts/audit-log-immutability.mjs` (18/18 checks as `mangucodes_app`) and
+  `tests/audit-log-immutability.test.ts` (4/4). The new CI step runs the script
+  after the migration list.
+- [ ] Apply migration `0015` in production and record the deploy (R-19). Until
+  then the runtime role can still change audit rows there.
 - [ ] Port the security files to `mangucodes-app`, or decide that the app is
   not a deployment source (R-17).
 - [ ] Malware scanning (P3-06) stays deferred by owner decision.

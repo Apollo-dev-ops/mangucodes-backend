@@ -22,12 +22,12 @@ deployment id; Phase 0 did not re-run it.
 | R-11 | Security alerting no destination | Low | BLOCKED |
 | R-12 | channels.slug uniqueness global not per community | Low | ACCEPTED RISK |
 | R-13 | storageProxy relies on Forge validation for path traversal | Low | ACCEPTED RISK |
-| R-14 | Request IDs not implemented | Low | RESOLVED (local); production header not observed |
+| R-14 | Request IDs not implemented | Low | RESOLVED (production header `X-Request-Id` observed 2026-12-22) |
 | R-15 | Account export/deletion not implemented | Medium | OPEN |
-| R-16 | Runtime role can UPDATE and DELETE `security_audit_log` rows | Medium | FIXED IN SOURCE (migration `0015`); production migration NOT APPLIED |
+| R-16 | Runtime role can UPDATE and DELETE `security_audit_log` rows | Medium | RESOLVED (production, deploy `a11af1ec`) |
 | R-17 | Two repositories hold different security source; `mangucodes-app` lacks migrations 0013/0014 and `userScope.ts` | Medium | OPEN |
 | R-18 | Migration 0014 (service context) has no recorded production deploy | High | OPEN |
-| R-19 | Migration 0015 (audit-log append-only) not applied in production | Medium | OPEN (source only) |
+| R-19 | Migration 0015 (audit-log append-only) not applied in production | Medium | RESOLVED (production, deploy `a11af1ec`) |
 
 ## Detail
 
@@ -68,13 +68,17 @@ deployment id; Phase 0 did not re-run it.
   `scripts/rls-per-user-check.mjs`, CSRF binding, session and service-context
   changes. The app's copies of the server code and security docs are behind.
   Do not overwrite either repository; port the security files deliberately.
-- R-19: migration `0015` is committed on the Phase 0.1 branch and passes
-  locally. It changes privileges only, keeps every existing audit row, and is
-  idempotent. Production keeps the old wide grants until a deploy runs it, so
-  the runtime role can still rewrite audit rows in production today. The
-  deployment runbook section "Phase 0.1 migrations (pending production)" gives
-  the exact order, checks and forward-fix. No rollback that restores UPDATE or
-  DELETE is prepared, by design.
+- R-19: migration `0015` is committed on `main` (commit `01c658d`) and was
+  applied to the production database on 2026-12-22 as the owner role. Before
+  and after: 12 audit rows, none changed. Catalog after: policies `audit_read`
+  (SELECT) and `audit_append` (INSERT) only; `mangucodes_app` has SELECT and
+  INSERT, and no UPDATE, DELETE, TRUNCATE, REFERENCES or TRIGGER; PUBLIC holds
+  nothing. Proof: `scripts/audit-log-immutability.mjs` run on the production
+  database with the Railway runtime-role `DATABASE_URL`: 18/18 checks pass,
+  exit 0. Backend deployed as `a11af1ec` (SUCCESS, commit `01c658d`);
+  `/api/health` 200 and `/api/auth/me` 401 after the deploy.
+  Residual: the table owner and superusers can still change rows, so a
+  separate owner-run retention job is still required.
 - R-18: `d6bae95` adds migration 0014 and the service-context code. The
   deployment records stop at `d26e033`. Treat 0014 as applied locally and in
   source only until a deploy and a production check are recorded.

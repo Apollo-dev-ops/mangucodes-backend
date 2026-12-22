@@ -59,8 +59,9 @@ this Phase 0 pass did not re-run it.
   - Local evidence (`phase01_rls`): `scripts/audit-log-immutability.mjs` 18/18
     checks pass as `mangucodes_app`; UPDATE, DELETE and TRUNCATE fail with
     `42501`. `tests/audit-log-immutability.test.ts` 4/4 pass.
-  - Production: NOT APPLIED. Until the deploy runs `0015`, the runtime role can
-    still change audit rows there (risk R-19).
+  - Production: APPLIED 2026-12-22 with deploy `a11af1ec` (commit `01c658d`).
+    `scripts/audit-log-immutability.mjs` run as `mangucodes_app` on the
+    production database: 18/18 checks pass, exit 0. Audit rows stayed at 12.
   - Residual: the table owner and superusers can still change rows. Retention
     must be a separate, reviewed owner-run job.
 
@@ -78,9 +79,9 @@ this Phase 0 pass did not re-run it.
 - Rate-limit cleanup: IMPLEMENTED
 - Safe errors: IMPLEMENTED
 - Request IDs: IMPLEMENTED (`X-Request-Id`, validated or generated; test)
-  - Caveat: the public health response in this pass did not show
-    `X-Request-Id`. The Railway edge may strip it. Production propagation is
-    not independently confirmed.
+  - Production 2026-12-22 after deploy `a11af1ec`: `GET /api/health` returned
+    200 with `x-request-id: d54f1990-eb58-4301-85ce-8b131a0cc2fa`. Propagation
+    is confirmed. The earlier missing header came from the older build.
 
 ## Storage
 - Presigned URL TTL: ACCEPTED RISK (Forge-controlled)

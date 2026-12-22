@@ -23,14 +23,16 @@
   audit-log immutability, 435 tests and build. App run `51177637356` on `8a00c63` passed quality and
   security (428 tests, dependency audit, secret scan).
 - [ ] Production application of migration `0014` and a production per-user
-  check (R-18).
+  check (R-18). Not part of the 0015 deploy: 0015 does not depend on 0014.
 - [x] Narrow `security_audit_log` to `SELECT, INSERT` for the runtime role
   (R-16): migration `0015_security_audit_log_append_only.sql`,
   `scripts/audit-log-immutability.mjs` (18/18 checks as `mangucodes_app`) and
   `tests/audit-log-immutability.test.ts` (4/4). The new CI step runs the script
   after the migration list.
-- [ ] Apply migration `0015` in production and record the deploy (R-19). Until
-  then the runtime role can still change audit rows there.
+- [x] Apply migration `0015` in production and record the deploy (R-19).
+  Applied 2026-12-22 as the owner role; backend deployment `a11af1ec` (SUCCESS,
+  commit `01c658d`); `scripts/audit-log-immutability.mjs` as `mangucodes_app`
+  18/18 pass, exit 0; audit rows 12 before and after.
 - [ ] Port the security files to `mangucodes-app`, or decide that the app is
   not a deployment source (R-17).
 - [ ] Malware scanning (P3-06) stays deferred by owner decision.

@@ -21,7 +21,10 @@ Date: 2026-12-22
   readable `__Host-` cookie) plus the Origin / Fetch Metadata guard. Contract in
   `docs/security/CSRF_CONTRACT.md`; 25 tests. Deployed 2026-12-22 as commit
   `109dbf5e` (deployment `8514709b`); forged writes return 403 and the audit row
-  now records the rejection reason.
+  now records the rejection reason. Also merged into `main` (merge commit
+  `4f457b3b`, pushed 2026-12-22), so the next `main` deploy keeps the fix. The
+  conflicts in `csrf.ts` and `firebaseAuth.ts` were resolved in favour of
+  `security/phase-2-remediation`.
 - F-03 durable audit log: FIXED AND VERIFIED (production).
 - F-04 request tracing: FIXED AND VERIFIED (production).
 - F-05 backup/restore: VERIFIED (90 tables, 15,793 rows, 0 mismatches).

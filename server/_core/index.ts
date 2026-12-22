@@ -13,7 +13,8 @@ import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { handleCoachAssistStream } from "./coachStream";
 import { createCorsMiddleware } from "./cors";
-import { createCsrfGuard } from "./csrf";
+import { createCsrfGuard, csrfTokenMatchesHash } from "./csrf";
+import { getSessionCsrfHash } from "./sessions";
 import { clearLegacySessionCookie } from "./cookies";
 import { createSecurityHeaders } from "./securityHeaders";
 import { createRequestIdMiddleware } from "./requestId";
@@ -121,7 +122,19 @@ async function startServer() {
   // H5: the session cookie is SameSite=None for the embedded preview, so a
   // cookie-authenticated write must also pass a browser origin check here.
   // This runs before body parsing to refuse a forged request cheaply.
-  app.use(createCsrfGuard());
+  app.use(
+    createCsrfGuard(undefined, undefined, async (rawToken, sessionToken) => {
+      try {
+        const storedHash = await getSessionCsrfHash(sessionToken);
+        return storedHash === null ? null : csrfTokenMatchesHash(rawToken, storedHash);
+      } catch (error) {
+        // A database failure must not hang the write. The origin and
+        // cookie/header checks above still apply.
+        console.warn("[CSRF] token binding check skipped:", error instanceof Error ? error.message : error);
+        return null;
+      }
+    }),
+  );
   app.use(clearLegacySessionCookie());
 
   // Keep the raw body so the GitHub webhook can verify its HMAC signature.

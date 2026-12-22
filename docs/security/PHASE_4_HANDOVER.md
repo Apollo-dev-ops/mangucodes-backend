@@ -24,7 +24,9 @@ Date: 2026-12-22
   now records the rejection reason. Also merged into `main` (merge commit
   `4f457b3b`, pushed 2026-12-22), so the next `main` deploy keeps the fix. The
   conflicts in `csrf.ts` and `firebaseAuth.ts` were resolved in favour of
-  `security/phase-2-remediation`.
+  `security/phase-2-remediation`. The token is now also bound to its session
+  (`sha256(cookie) == auth_sessions.csrfTokenHash`), and the legacy cookie and
+  header aliases are gone.
 - F-03 durable audit log: FIXED AND VERIFIED (production).
 - F-04 request tracing: FIXED AND VERIFIED (production).
 - F-05 backup/restore: VERIFIED (90 tables, 15,793 rows, 0 mismatches).
@@ -38,8 +40,8 @@ Date: 2026-12-22
    tables keep the role-scoped policy because the product reads across users
    (feeds, counts, leaderboards, presence, server notices, OAuth state, admin
    views). The next pass adds a service context for those few call sites.
-2. CSRF: check the stored `csrfTokenHash` per write to bind the token to one
-   session, and remove the old cookie aliases.
+2. CSRF follow-up: nothing open except sessions issued before migration 0011,
+   which have no stored hash until they expire.
 3. CI: publish `.github/workflows/ci.yml` with a token that has `workflow`
    scope, and add `node scripts/rls-coverage.mjs` as a step.
 

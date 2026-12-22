@@ -83,6 +83,22 @@ export function clearCsrfCookies(req: Request, res: Response): void {
   });
 }
 
+/**
+ * The stored CSRF token hash for a live session, or null when the session is
+ * unknown, revoked or was issued before migration 0011.
+ */
+export async function getSessionCsrfHash(token: string): Promise<string | null> {
+  const db = await getDb();
+  if (!db) return null;
+  const rows = await db
+    .select({ csrfTokenHash: authSessions.csrfTokenHash, revokedAt: authSessions.revokedAt })
+    .from(authSessions)
+    .where(eq(authSessions.tokenHash, sessionHash(token)))
+    .limit(1);
+  if (!rows[0] || rows[0].revokedAt) return null;
+  return rows[0].csrfTokenHash ?? null;
+}
+
 export type AuthResult = { user: User; tokenHash: string } | null;
 
 export async function authenticateSession(token: string): Promise<AuthResult> {

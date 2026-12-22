@@ -13,8 +13,11 @@
   `0015_security_audit_log_append_only.sql`, plus `server/_core/userScope.ts`.
   `mangucodes-app` has `0001`-`0012` only.
 - Migration `0015` makes `security_audit_log` append-only for the runtime role
-  (SELECT and INSERT only). It passes locally and in CI; production has not
-  received it.
+  (SELECT and INSERT only). Applied in production 2026-12-22 with backend
+  deployment `a11af1ec`; `scripts/audit-log-immutability.mjs` 18/18 as
+  `mangucodes_app`; audit rows 12 before and after.
+- Production 2026-12-22: `GET /api/health` 200 with `X-Request-Id`, and
+  `GET /api/auth/me` 401.
 - Local Phase 0 evidence: RLS coverage 90/90 tables, 10/10 per-user checks,
   backend suite 45 files / 436 tests, app suite 44 files / 428 tests.
 - Production evidence in this pass is limited to `GET /api/health` returning

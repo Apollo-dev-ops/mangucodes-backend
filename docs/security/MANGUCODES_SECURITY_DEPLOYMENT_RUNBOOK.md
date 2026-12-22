@@ -43,15 +43,19 @@ Manual steps required:
 6. Set environment variables on Railway if changed (none new for these migrations).
 7. Run smoke tests: /api/health, /api/auth/me, channel creation, direct message, voice.token.
 
-## Phase 0.1 migrations (pending production)
+## Phase 0.1 migrations
 
-Status: NOT APPLIED. Prepared and verified on isolated databases only. A deploy
-needs separate owner approval.
+Status 2026-12-22: `0015` APPLIED (owner-approved). Backend deployed as
+`a11af1ec` (SUCCESS, commit `01c658d`). `0014` status is still unverified in
+production (risk R-18).
 
-Pending, in this order:
+Order used:
 
-1. `drizzle/migrations/0014_rls_service_context.sql` (risk R-18).
+1. `drizzle/migrations/0014_rls_service_context.sql` (risk R-18). Not confirmed
+   in production.
 2. `drizzle/migrations/0015_security_audit_log_append_only.sql` (risk R-19).
+   APPLIED 2026-12-22. Proof: `scripts/audit-log-immutability.mjs` as
+   `mangucodes_app`, 18/18 pass, exit 0. Audit rows 12 before and 12 after.
 
 ### Migration 0015: audit log append-only
 

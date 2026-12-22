@@ -1,9 +1,14 @@
 import { createHash, randomBytes } from "node:crypto";
-import type { Request, Response } from "express";
+import type { CookieOptions, Request, Response } from "express";
 import { and, eq, gt, isNull } from "drizzle-orm";
 import { getDb } from "../db";
 import { authSessions, users } from "../../drizzle/schema";
 import { getSessionCookieName, getSessionCookieOptions } from "./cookies";
+import {
+  CSRF_COOKIE_NAME,
+  HOST_CSRF_COOKIE_NAME,
+  csrfCookieName,
+} from "./csrf";
 import type { User } from "../../drizzle/schema";
 
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -19,20 +24,63 @@ export function deviceLabel(req: Request): string {
   return (value || "unknown").slice(0, 120);
 }
 
+export { CSRF_COOKIE_NAME, HOST_CSRF_COOKIE_NAME };
+
+export function issueCsrfToken(): { raw: string; hash: string } {
+  const raw = randomBytes(32).toString("base64url");
+  return { raw, hash: sessionHash(raw) };
+}
+
+export function csrfCookieOptions(req: Request): Pick<
+  CookieOptions,
+  "httpOnly" | "path" | "sameSite" | "secure"
+> {
+  const secure = getSessionCookieOptions(req).secure;
+  return {
+    // Readable by client JavaScript so it can be echoed back in the
+    // X-CSRF-Token header (double-submit pattern).
+    httpOnly: false,
+    path: "/",
+    sameSite: secure ? "none" : "lax",
+    secure,
+  };
+}
+
 export async function issueSession(req: Request, res: Response, userId: number): Promise<string> {
   const db = await getDb();
   if (!db) throw new Error("Database is unavailable");
   const token = randomBytes(32).toString("base64url");
+  const csrf = issueCsrfToken();
   const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
   await db.insert(authSessions).values({
     userId,
     tokenHash: sessionHash(token),
+    csrfTokenHash: csrf.hash,
     expiresAt,
     lastUsedAt: new Date(),
     deviceLabel: deviceLabel(req),
   });
   res.cookie(getSessionCookieName(req), token, { ...getSessionCookieOptions(req), maxAge: SESSION_TTL_MS });
+  res.cookie(csrfCookieName(req), csrf.raw, { ...csrfCookieOptions(req), maxAge: SESSION_TTL_MS });
   return token;
+}
+
+/**
+ * Clear every CSRF cookie name this server may have written, so a sign-out or
+ * a password change cannot leave a usable token behind. A `__Host-` cookie can
+ * only be cleared with Secure, Path=/ and no Domain.
+ */
+export function clearCsrfCookies(req: Request, res: Response): void {
+  const base = getSessionCookieOptions(req);
+  res.clearCookie(csrfCookieName(req), { ...base, httpOnly: false, maxAge: 0 });
+  res.clearCookie(CSRF_COOKIE_NAME, { ...base, httpOnly: false, maxAge: 0 });
+  res.clearCookie(HOST_CSRF_COOKIE_NAME, {
+    httpOnly: false,
+    path: "/",
+    sameSite: "none",
+    secure: true,
+    maxAge: 0,
+  });
 }
 
 export type AuthResult = { user: User; tokenHash: string } | null;

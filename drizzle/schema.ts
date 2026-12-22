@@ -35,6 +35,9 @@ export const authSessions = pgTable(
     id: serial("id").primaryKey(),
     userId: integer("userId").notNull(),
     tokenHash: varchar("tokenHash", { length: 64 }).notNull().unique(),
+    // Double-submit CSRF token hash (SHA-256 of the raw token also held in a
+    // readable cookie). Null for sessions issued before this column existed.
+    csrfTokenHash: varchar("csrfTokenHash", { length: 64 }),
     expiresAt: timestamp("expiresAt").notNull(),
     revokedAt: timestamp("revokedAt"),
     // Idle tracking: updated on every authenticated use; an idle session is

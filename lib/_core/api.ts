@@ -1,6 +1,7 @@
 import { Platform } from "react-native";
 import { getApiBaseUrl } from "@/constants/api";
 import * as Auth from "./auth";
+import { CSRF_HEADER_NAME, readCsrfToken } from "./csrfToken";
 
 export class ApiError extends Error {
   constructor(message: string, public readonly status: number, public readonly code?: string) {
@@ -18,6 +19,9 @@ export async function apiCall<T>(endpoint: string, options: RequestInit = {}): P
     headers["X-ManguCodes-Client"] = "native";
     const token = await Auth.getSessionToken();
     if (token && !headers.Authorization) headers.Authorization = `Bearer ${token}`;
+  } else {
+    const csrf = readCsrfToken();
+    if (csrf && !headers[CSRF_HEADER_NAME]) headers[CSRF_HEADER_NAME] = csrf;
   }
   const baseUrl = getApiBaseUrl().replace(/\/$/, "");
   const endpointPath = endpoint.startsWith("/") ? endpoint : `/${endpoint}`;

@@ -75,3 +75,6 @@ Thumbs.db
 _.env
 .env
 .env.local
+
+# Backups (contain data)
+/backups/

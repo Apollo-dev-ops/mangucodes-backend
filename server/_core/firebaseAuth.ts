@@ -6,7 +6,7 @@ import { recordAttempt } from "./rateLimit";
 import { resolveClientIp } from "./clientIp";
 import { setRetryAfterHeader } from "./retryAfter";
 import { profiles, users } from "../../drizzle/schema";
-import { issueSession, authenticateSession, revokeSession, revokeAllForUser, revokeAllSessionsOnPasswordChange, listSessions, sessionHash, revokeSessionById } from "./sessions";
+import { issueSession, authenticateSession, revokeSession, revokeAllForUser, revokeAllSessionsOnPasswordChange, listSessions, sessionHash, revokeSessionById, clearCsrfCookies } from "./sessions";
 import { recordAuditEvent } from "./auditLog";
 import { currentSessionCookie, getSessionCookieName, getSessionCookieOptions } from "./cookies";
 import { isValidUsername, normalizeUsername, passwordPolicyMessage } from "../../shared/password-policy";
@@ -279,6 +279,7 @@ export function registerFirebaseAuthRoutes(app: Express) {
       const count = await revokeAllSessionsOnPasswordChange(result.user.id);
       void recordAuditEvent({ eventType: "auth.password_changed", actorId: result.user.id, outcome: "success", requestId: (req as { requestId?: string }).requestId ?? null, metadata: { revoked: count } });
       res.clearCookie(getSessionCookieName(req), { ...getSessionCookieOptions(req), maxAge: 0 });
+      clearCsrfCookies(req, res);
       res.json({ success: true, revoked: count });
     } catch {
       res.status(503).json({ code: "AUTH_UNAVAILABLE" });
@@ -292,6 +293,7 @@ export function registerFirebaseAuthRoutes(app: Express) {
       void recordAuditEvent({ eventType: "auth.logout", outcome: "success", requestId: (req as { requestId?: string }).requestId ?? null });
     }
     res.clearCookie(getSessionCookieName(req), { ...getSessionCookieOptions(req), maxAge: 0 });
+    clearCsrfCookies(req, res);
     res.json({ success: true });
   });
 }

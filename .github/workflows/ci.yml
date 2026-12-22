@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: mangucodes_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      # The owner role builds the schema and seeds rows. It bypasses RLS, so it
+      # is only used to prepare and clean the isolated test database.
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mangucodes_test
+      SUPABASE_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mangucodes_test
+      # The runtime role, with RLS enforced. The per-user checks and the tRPC
+      # RLS suite connect with this URL.
+      APP_DATABASE_URL: postgresql://mangucodes_app:ci_app_password@127.0.0.1:5432/mangucodes_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.12.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Typecheck
+        run: pnpm exec tsc --noEmit
+      - name: Lint
+        run: pnpm exec expo lint
+      - name: Apply schema to test database
+        run: pnpm exec drizzle-kit push --force
+      - name: Apply security migrations
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          for file in \
+            drizzle/migrations/0010_security_audit_log.sql \
+            drizzle/migrations/0012_rls_app_role_policies.sql \
+            drizzle/migrations/0013_rls_per_user_policies.sql \
+            drizzle/migrations/0014_rls_service_context.sql; do
+            echo "applying $file"
+            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f "$file"
+          done
+      - name: Give the runtime role a test login
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c \
+            "alter role mangucodes_app login password 'ci_app_password'"
+      - name: Seed test database
+        run: pnpm exec tsx -e "const m=require('./server/seed'); m.seedDatabase().then(r=>{console.log(JSON.stringify(r));process.exit(0)}).catch(e=>{console.error(e);process.exit(1)})"
+      - name: RLS coverage of every public table
+        env:
+          DB_URL: postgresql://postgres:postgres@127.0.0.1:5432/mangucodes_test
+        run: node scripts/rls-coverage.mjs
+      - name: Per-user RLS and service-context checks
+        run: node scripts/rls-per-user-check.mjs
+      - name: Tests
+        # The evaluation suite calls the live NVIDIA API. This repository holds
+        # no provider secret, so the suite is excluded here and runs locally and
+        # in the app repository, which holds the key. See the Phase 0 report.
+        run: pnpm exec vitest run --fileParallelism=false --exclude tests/evaluation.test.ts
+      - name: Build
+        run: pnpm build

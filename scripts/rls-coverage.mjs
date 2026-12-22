@@ -62,6 +62,15 @@ try {
   const { rolbypassrls, rolsuper } = bypass.rows[0];
 
   console.log(`role: ${role} (bypassrls=${rolbypassrls}, superuser=${rolsuper})`);
+
+  // A role that bypasses RLS makes every policy below meaningless, so this is
+  // a hard failure, not a warning.
+  if (rolbypassrls || rolsuper) {
+    console.error(`role ${role} bypasses RLS (bypassrls=${rolbypassrls}, superuser=${rolsuper}); policies do not apply`);
+    client.release();
+    process.exit(1);
+  }
+
   console.log(`public tables: ${rows.length}`);
   console.log(`tables with RLS off: ${rows.filter((row) => !row.rls).length}`);
   console.log(`tables with no policy for ${role}: ${rows.filter((row) => row.role_policies === 0).length}`);

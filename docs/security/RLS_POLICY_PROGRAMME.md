@@ -20,10 +20,35 @@ could not replace it: with no policy, the role reads 0 rows and the app stops.
 | Tables with a policy for `mangucodes_app` | 90 |
 | Tables with no policy at all | 0 |
 | Supabase `anon` / `authenticated` | Default-deny, except the 9 tables with a `public read` policy |
-| Migrations | `0012_rls_app_role_policies.sql`, `0013_rls_per_user_policies.sql`, `0014_rls_service_context.sql` (all applied local + production) |
+| Migrations | `0012` and `0013` applied locally and in production (documented). `0014` applied locally and in source only; no production deploy evidence yet. |
 | Owner policies | 31 private tables (phase 2 + phase 2b) |
 | Coverage check | `node scripts/rls-coverage.mjs` (exit 0 = covered) |
 | Per-user check | `node scripts/rls-per-user-check.mjs` (exit 0 = 10 checks pass) |
+| CI guard | `mangucodes-backend` workflow: coverage + per-user check on an isolated PostgreSQL service |
+
+## Phase 0 re-verification (2026-12-22)
+
+Run on a fresh local PostgreSQL 19 cluster, schema pushed from
+`drizzle/schema.ts`, then migrations `0010`, `0012`, `0013`, `0014`:
+
+- `scripts/rls-coverage.mjs`: role `mangucodes_app` (`bypassrls=false`,
+  `superuser=false`), 90 public tables, 0 without RLS, 0 without a policy.
+  The script now exits 1 if the runtime role can bypass RLS or is superuser.
+- `scripts/rls-per-user-check.mjs`: 10/10 checks pass as the runtime role.
+- Full suite as the owner role with `APP_DATABASE_URL` on the runtime role:
+  45 files, 436 tests pass, including `tests/rls-user-scope.test.ts` (4/4).
+- Full suite pointed at the runtime role for every query: 15 tests fail with
+  `42501` (permission denied by WITH CHECK). This is correct behaviour, and the
+  reason CI keeps two URLs: an owner URL to build fixtures, and
+  `APP_DATABASE_URL` for the RLS checks.
+
+Gaps this pass found:
+
+- The runtime role can `UPDATE` and `DELETE` `security_audit_log` rows, because
+  migration 0012 gives every table one permissive `app_access` policy and full
+  DML grants. A later migration should narrow that table to `SELECT, INSERT`.
+- Migration `0014` has no recorded production deploy. The last development
+  deployment with RLS evidence is `4637e31b` (commit `bf40d0e`), before 0014.
 
 Policy shape on the tables that still carry the role-scoped policy:
 

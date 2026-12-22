@@ -58,7 +58,8 @@ jobs:
             drizzle/migrations/0010_security_audit_log.sql \
             drizzle/migrations/0012_rls_app_role_policies.sql \
             drizzle/migrations/0013_rls_per_user_policies.sql \
-            drizzle/migrations/0014_rls_service_context.sql; do
+            drizzle/migrations/0014_rls_service_context.sql \
+            drizzle/migrations/0015_security_audit_log_append_only.sql; do
             echo "applying $file"
             psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f "$file"
           done
@@ -76,6 +77,10 @@ jobs:
         run: node scripts/rls-coverage.mjs
       - name: Per-user RLS and service-context checks
         run: node scripts/rls-per-user-check.mjs
+      - name: Audit log is append-only for the runtime role
+        # R-16: the runtime role may only SELECT and INSERT audit rows.
+        # The check runs as APP_DATABASE_URL, not as the owner.
+        run: node scripts/audit-log-immutability.mjs
       - name: Tests
         # The evaluation suite calls the live NVIDIA API. This repository holds
         # no provider secret, so the suite is excluded here and runs locally and

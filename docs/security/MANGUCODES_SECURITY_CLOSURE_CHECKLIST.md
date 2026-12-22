@@ -50,8 +50,19 @@ this Phase 0 pass did not re-run it.
 - Foreign-key integrity: IMPLEMENTED
 - Channel backfill preparation: IMPLEMENTED (0007)
 - Migration validation: VERIFIED (local 0001-0014 applied in order)
-- Audit-log integrity: PARTIAL (see risk R-16: the runtime role can update and
-  delete `security_audit_log` rows)
+- Audit-log integrity: IMPLEMENTED AND VERIFIED (local); production migration
+  pending
+  - Migration `0015_security_audit_log_append_only.sql` replaces the permissive
+    `app_access` policy with `audit_read` (SELECT) and `audit_append` (INSERT),
+    and revokes all table privileges from the runtime role before granting
+    `SELECT, INSERT` back.
+  - Local evidence (`phase01_rls`): `scripts/audit-log-immutability.mjs` 18/18
+    checks pass as `mangucodes_app`; UPDATE, DELETE and TRUNCATE fail with
+    `42501`. `tests/audit-log-immutability.test.ts` 4/4 pass.
+  - Production: NOT APPLIED. Until the deploy runs `0015`, the runtime role can
+    still change audit rows there (risk R-19).
+  - Residual: the table owner and superusers can still change rows. Retention
+    must be a separate, reviewed owner-run job.
 
 ## API
 - CSRF token protection: VERIFIED (local)

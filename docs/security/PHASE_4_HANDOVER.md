@@ -7,7 +7,8 @@ Date: 2026-12-22
 - Expo SDK 58 / React Native 0.88 / React 19 / TypeScript 6 frontend.
 - Express 4 + tRPC 11 backend, Drizzle ORM, PostgreSQL (Supabase host).
 - Firebase auth (email/password + Google), custom opaque server sessions.
-- Railway production deployment (service 0f4bf3b8, env 7c4f2851).
+- Railway production deployment (service `mangucodes-backend` 0f4bf3b8, env 7c4f2851; this service owns the public domain `mangucodes-backend-production.up.railway.app`).
+- The build runs from `Apollo-dev-ops/mangucodes-backend`. The public domain belongs to service `mangucodes-backend`; service `mellow-elegance` (ade4f3a0) builds the same repository and has no domain. Deploy a specific commit with `serviceInstanceDeployV2(serviceId, environmentId, commitSha)`; without `commitSha` Railway re-deploys the last commit it built.
 - Manus Forge presigned S3 uploads.
 - Supabase is DB host + Realtime transport only, not auth provider.
 
@@ -18,7 +19,9 @@ Date: 2026-12-22
   role; `anon`/`authenticated` stay default-deny.
 - F-02 CSRF: FIXED AND VERIFIED. Double-submit token (`X-CSRF-Token` against a
   readable `__Host-` cookie) plus the Origin / Fetch Metadata guard. Contract in
-  `docs/security/CSRF_CONTRACT.md`; 25 tests.
+  `docs/security/CSRF_CONTRACT.md`; 25 tests. Deployed 2026-12-22 as commit
+  `109dbf5e` (deployment `8514709b`); forged writes return 403 and the audit row
+  now records the rejection reason.
 - F-03 durable audit log: FIXED AND VERIFIED (production).
 - F-04 request tracing: FIXED AND VERIFIED (production).
 - F-05 backup/restore: VERIFIED (90 tables, 15,793 rows, 0 mismatches).

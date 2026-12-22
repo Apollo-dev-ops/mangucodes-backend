@@ -18,7 +18,10 @@ Date: 2026-12-22
 - Contract: `docs/security/CSRF_CONTRACT.md`.
 - Defects found in review and fixed: `X-CSRF-Token` was missing from `Access-Control-Allow-Headers`, so cross-origin web writes could not pass preflight; token comparison was not constant time; the cookie had no `__Host-` prefix; the CSRF rejection audit row had no reason.
 - Tests: `tests/csrf.test.ts` now has 25 tests (was 17) covering match, mismatch, missing header, foreign origin, missing origin signal, `__Host-` name, legacy path and the CORS header list. All pass.
+- Deployed: commit `109dbf5e`, Railway service `mangucodes-backend` (`0f4bf3b8`), deployment `8514709b`, 2026-12-22. The same commit also built on service `mellow-elegance` (`ade4f3a0`, deployment `fbba5736`), which has no public domain.
+- Verification (production, 2026-12-22 09:51 UTC): a forged session plus CSRF cookie and a different `X-CSRF-Token` gets 403 `{"error":"csrf_rejected"}`; so does a missing header and a missing origin signal; an equal token passes the guard (tRPC then answers 405). `security_audit_log` ids 6, 7 and 8 carry `reason` = `csrf_token_mismatch`, `missing_csrf_token`, `fetch_metadata_missing`.
 - Known gaps: the stored hash is not yet re-checked per request; sessions from before migration 0011 have no token (origin check only) until they expire; extra cookie aliases are still read.
+- Build fix on the same commit: `react-native-css-interop` is now a direct dependency (0.2.7, the version nativewind 4.2.7 locks) and the Dockerfile copies `.npmrc` before install, so Metro resolves `react-native-css-interop/jsx-runtime` under the hoisted layout.
 
 ### F-03 Medium - Durable security audit log: FIXED AND VERIFIED
 - Area: database schema / server/_core/auditLog.ts
@@ -45,7 +48,8 @@ Date: 2026-12-22
 - Actual state: .github/workflows/ci.yml implemented locally (TypeScript, lint, tests, builds, web export). GitHub token lacks `workflow` scope; publication blocked. 0 CI runs.
 - Impact: no automated CI verification; manual checks only.
 - Compensating controls: local tsc/lint/vitest/build/web-export all pass.
-- Reason not published: token scopes are admin:repo_hook, public_repo, repo:invite, repo:status, repo_deployment, security_events — no `workflow`. Publish attempt via Contents API returned 404 (workflow scope required); push of the branch with the workflow file was rejected as non-fast-forward against a divergent remote.
+- Reason not published: token scopes are admin:repo_hook, public_repo, repo:invite, repo:status, repo_deployment, security_events — no `workflow`. Publish attempt via Contents API returned 404 (workflow scope required); push of the branch with the workflow file was rejected.
+- Workaround used for the 2026-12-22 deploy: commit `109dbf5e` dropped `.github/workflows/ci.yml` from the pushed branch, because GitHub rejects any push that adds a workflow file without `workflow` scope. The file is still in history at `d5939faf`; restore it with `git checkout d5939faf -- .github/workflows/ci.yml`.
 - Future treatment: owner uploads the workflow with a token that has `workflow` scope, or grants it. The new `scripts/rls-coverage.mjs` should then run in CI.
 - Owner acceptance: carried into Phase 4.
 

@@ -1,11 +1,100 @@
+import { createHash, timingSafeEqual } from "node:crypto";
 import type { Request, RequestHandler } from "express";
-import { currentSessionCookie } from "./cookies";
+import { parse as parseCookieHeader } from "cookie";
+import { currentSessionCookie, getSessionCookieOptions } from "./cookies";
 import { recordAuditEvent } from "./auditLog";
 import {
   isAllowedRequestOrigin,
   isLoopbackApiHost,
   trustedExpoWebOrigins,
 } from "./cors";
+
+/**
+ * Double-submit CSRF contract (F-02).
+ *
+ * A cookie-authenticated write must carry a token that a cross-site page
+ * cannot read. The server issues a random token in a JavaScript-readable
+ * cookie and stores only its SHA-256 hash on the session row. The client
+ * echoes the raw value in `X-CSRF-Token`, and the guard requires the two to
+ * match exactly.
+ *
+ * Summary of the contract:
+ * - Canonical cookie in production: `__Host-mangucodes_csrf_token`
+ *   (Secure, Path=/, no Domain). `mangucodes_csrf_token` is the local and
+ *   legacy name.
+ * - Canonical header: `X-CSRF-Token`.
+ * - The guard runs for every unsafe method and keeps the older Origin /
+ *   Sec-Fetch-Site check. Both checks must pass.
+ * - A request with no session cookie is out of scope: no cookie, nothing to
+ *   forge. Native clients use a Bearer token and keep no cookie.
+ * - A session issued before the token existed has no CSRF cookie. Such a
+ *   request is still accepted so a deploy does not sign every user out. This
+ *   legacy path expires with the 30-day session lifetime.
+ *
+ * The full written contract is docs/security/CSRF_CONTRACT.md.
+ */
+export const CSRF_COOKIE_NAME = "mangucodes_csrf_token";
+export const HOST_CSRF_COOKIE_NAME = `__Host-${CSRF_COOKIE_NAME}`;
+export const CSRF_HEADER_NAME = "X-CSRF-Token";
+
+/** Canonical name first, then the legacy and third-party aliases. */
+const CSRF_COOKIE_NAMES = [
+  HOST_CSRF_COOKIE_NAME,
+  CSRF_COOKIE_NAME,
+  "csrf_token",
+  "XSRF-TOKEN",
+  "_csrf",
+];
+const CSRF_HEADER_NAMES = ["x-csrf-token", "x-xsrf-token", "x-csrftoken"];
+
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
+export function isSafeMethod(method: string | undefined): boolean {
+  return SAFE_METHODS.has((method ?? "GET").toUpperCase());
+}
+
+/** The cookie name this server writes for the current request. */
+export function csrfCookieName(req: Request): string {
+  return getSessionCookieOptions(req).secure ? HOST_CSRF_COOKIE_NAME : CSRF_COOKIE_NAME;
+}
+
+export type CsrfDecision = "allowed" | "rejected";
+
+export type CsrfRejectionReason =
+  | "origin_not_allowed"
+  | "fetch_metadata_missing"
+  | "missing_csrf_token"
+  | "csrf_token_mismatch";
+
+export type CsrfEvaluation =
+  | { allowed: true; reason: "safe_method" | "no_session_cookie" | "origin_trusted" | "fetch_metadata_same_origin" | "legacy_session" }
+  | { allowed: false; reason: CsrfRejectionReason };
+
+/** Compare two strings without leaking their contents through timing. */
+export function tokensMatch(cookieValue: string, headerValue: string): boolean {
+  const left = createHash("sha256").update(cookieValue).digest();
+  const right = createHash("sha256").update(headerValue).digest();
+  return timingSafeEqual(left, right);
+}
+
+function csrfCookieValue(req: Request): string | null {
+  const cookies = parseCookieHeader(req.headers.cookie || "");
+  for (const name of CSRF_COOKIE_NAMES) {
+    const value = cookies[name];
+    if (typeof value === "string" && value !== "") return value;
+  }
+  return null;
+}
+
+function csrfHeaderValues(req: Request): string[] {
+  const values: string[] = [];
+  for (const name of CSRF_HEADER_NAMES) {
+    const value = req.headers[name];
+    if (typeof value === "string" && value !== "") values.push(value);
+    else if (Array.isArray(value)) values.push(...value.filter((v) => typeof v === "string" && v !== ""));
+  }
+  return values;
+}
 
 /**
  * H5: the session cookie is `SameSite=None` in production because the hosted
@@ -22,38 +111,56 @@ import {
  * origin, and only the allow-list may vouch for one.
  *
  * An `Authorization` header does not skip the check when the session cookie is
- * also present. Any page can add that header, so its shape proves nothing. Only a
- * request with no session cookie is out of CSRF scope.
+ * also present. Any page can add that header, so its shape proves nothing. Only
+ * a request with no session cookie is out of CSRF scope.
  */
-const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+export function evaluateCsrf(
+  req: Request,
+  allowedOrigins: Set<string> = trustedExpoWebOrigins(),
+  localApiRequest: (hostname: string) => boolean = isLoopbackApiHost,
+): CsrfEvaluation {
+  // Reads cannot change state.
+  if (isSafeMethod(req.method)) return { allowed: true, reason: "safe_method" };
+  // Nothing to forge: the request has no session cookie to ride on.
+  if (!currentSessionCookie(req)) return { allowed: true, reason: "no_session_cookie" };
 
-export function isSafeMethod(method: string | undefined): boolean {
-  return SAFE_METHODS.has((method ?? "GET").toUpperCase());
+  const cookieValue = csrfCookieValue(req);
+  const headerValues = csrfHeaderValues(req);
+
+  // Origin and Fetch Metadata decide first, so an untrusted origin never
+  // reaches the token comparison.
+  const origin = req.headers.origin;
+  if (typeof origin === "string" && origin !== "") {
+    if (!isAllowedRequestOrigin(req, origin, allowedOrigins, localApiRequest)) {
+      return { allowed: false, reason: "origin_not_allowed" };
+    }
+  } else {
+    const fetchSite = req.headers["sec-fetch-site"];
+    if (fetchSite !== "same-origin" && fetchSite !== "none") {
+      return { allowed: false, reason: "fetch_metadata_missing" };
+    }
+  }
+
+  // A session from before the token existed carries no CSRF cookie. There is
+  // nothing to echo, so the origin check above is the only control until that
+  // session expires or the user signs in again.
+  if (cookieValue === null) return { allowed: true, reason: "legacy_session" };
+
+  if (headerValues.length === 0) return { allowed: false, reason: "missing_csrf_token" };
+  const match = headerValues.some((value) => tokensMatch(cookieValue, value));
+  if (!match) return { allowed: false, reason: "csrf_token_mismatch" };
+
+  return typeof origin === "string" && origin !== ""
+    ? { allowed: true, reason: "origin_trusted" }
+    : { allowed: true, reason: "fetch_metadata_same_origin" };
 }
-
-export type CsrfDecision = "allowed" | "rejected";
 
 export function csrfDecision(
   req: Request,
   allowedOrigins: Set<string> = trustedExpoWebOrigins(),
   localApiRequest: (hostname: string) => boolean = isLoopbackApiHost,
 ): CsrfDecision {
-  // Reads cannot change state.
-  if (isSafeMethod(req.method)) return "allowed";
-  // Nothing to forge: the request has no session cookie to ride on. Native
-  // clients send a Bearer token and keep no cookie, so they land here too.
-  if (!currentSessionCookie(req)) return "allowed";
-
-  const origin = req.headers.origin;
-  if (typeof origin === "string" && origin !== "") {
-    return isAllowedRequestOrigin(req, origin, allowedOrigins, localApiRequest)
-      ? "allowed"
-      : "rejected";
-  }
-
-  const fetchSite = req.headers["sec-fetch-site"];
-  const sameOriginFetch = fetchSite === "same-origin" || fetchSite === "none";
-  return sameOriginFetch ? "allowed" : "rejected";
+  return evaluateCsrf(req, allowedOrigins, localApiRequest).allowed ? "allowed" : "rejected";
 }
 
 export function createCsrfGuard(
@@ -61,12 +168,13 @@ export function createCsrfGuard(
   localApiRequest: (hostname: string) => boolean = isLoopbackApiHost,
 ): RequestHandler {
   return (req, res, next) => {
-    if (csrfDecision(req, allowedOrigins, localApiRequest) === "rejected") {
+    const evaluation = evaluateCsrf(req, allowedOrigins, localApiRequest);
+    if (!evaluation.allowed) {
       void recordAuditEvent({
         eventType: "csrf.rejected",
         outcome: "denied",
         requestId: (req as { requestId?: string }).requestId ?? null,
-        metadata: { method: req.method, path: req.path },
+        metadata: { method: req.method, path: req.path, reason: evaluation.reason },
       });
       res.status(403).json({ error: "csrf_rejected" });
       return;

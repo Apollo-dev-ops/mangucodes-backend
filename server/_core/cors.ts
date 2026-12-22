@@ -140,9 +140,11 @@ export function createCorsMiddleware(
       "Access-Control-Allow-Methods",
       "GET, POST, PUT, PATCH, DELETE, OPTIONS",
     );
+    // X-CSRF-Token must be listed, or a browser blocks the preflighted
+    // cross-origin write before the CSRF guard ever sees it (F-02).
     res.header(
       "Access-Control-Allow-Headers",
-      "Content-Type, Accept, Authorization, X-Requested-With",
+      "Content-Type, Accept, Authorization, X-Requested-With, X-CSRF-Token",
     );
     res.header("Access-Control-Allow-Credentials", "true");
     if (req.method === "OPTIONS") {

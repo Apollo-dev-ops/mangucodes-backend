@@ -1,13 +1,29 @@
 # Phase 3 Risk Register
 
-Date: 2026-12-21
+Date: 2026-12-22
 
 ## Closed / verified
+
+### F-01 High - Database runtime role bypassed RLS: FIXED AND VERIFIED
+- Area: PostgreSQL roles and RLS policies.
+- Cause: production ran as `postgres` (`rolbypassrls=true`); 81 of 90 public tables had RLS enabled but no policy, so a restricted role read 0 rows.
+- Fix: migration `0012_rls_app_role_policies.sql` creates `mangucodes_app` (`NOSUPERUSER`, `NOBYPASSRLS`, `NOCREATEROLE`) and adds one `app_access` policy plus grants per public table. Railway `SUPABASE_DATABASE_URL` and `DATABASE_URL` now use `mangucodes_app`.
+- Verification (production): 90/90 tables have RLS enabled and a policy for the role; `scripts/rls-coverage.mjs` exits 0; row-count parity `postgres` vs `mangucodes_app` on 90 tables gives 0 mismatches; insert/update/delete/sequence work for the role; `learn.paths` returns 200 with rows; a CSRF rejection wrote `security_audit_log` id 4 as the app role; `pg_stat_activity` shows the app connections as `mangucodes_app`.
+- Verification (local): same migration, 0 mismatches over 90 tables; a policy-less probe role sees 0 rows on every table.
+- Residual limit: policies are role-scoped, not per-user. RLS does not yet restrict rows per user; tRPC authorisation still does. Tracked in `docs/security/RLS_POLICY_PROGRAMME.md` phases 1-4.
+- Credential: `mangucodes_app` password lives only in Railway variables; it is not in the repository.
+
+### F-02 Medium - No double-submit CSRF token: FIXED AND VERIFIED
+- Implementation: `auth_sessions."csrfTokenHash"` (migration 0011) stores the token hash. `issueSession` sets a JavaScript-readable cookie (`__Host-mangucodes_csrf_token` over HTTPS, `mangucodes_csrf_token` locally). The guard requires the cookie value to equal `X-CSRF-Token` in constant time, and keeps the Origin / Fetch Metadata check. Sign-out and password change clear every token cookie.
+- Contract: `docs/security/CSRF_CONTRACT.md`.
+- Defects found in review and fixed: `X-CSRF-Token` was missing from `Access-Control-Allow-Headers`, so cross-origin web writes could not pass preflight; token comparison was not constant time; the cookie had no `__Host-` prefix; the CSRF rejection audit row had no reason.
+- Tests: `tests/csrf.test.ts` now has 25 tests (was 17) covering match, mismatch, missing header, foreign origin, missing origin signal, `__Host-` name, legacy path and the CORS header list. All pass.
+- Known gaps: the stored hash is not yet re-checked per request; sessions from before migration 0011 have no token (origin check only) until they expire; extra cookie aliases are still read.
 
 ### F-03 Medium - Durable security audit log: FIXED AND VERIFIED
 - Area: database schema / server/_core/auditLog.ts
 - Implementation: security_audit_log table (migration 0010), recordAuditEvent helper. Wired into CSRF rejection and auth logout/logout-all/password-change.
-- Production: migration applied; insert+read verified; 0 rows at baseline (cleaned test row).
+- Production: migration applied; insert+read verified; CSRF rejections observed in production.
 - Tests: tests/audit-log.test.ts (4 tests) pass.
 - Sensitive data: passwords/tokens/cookies/private messages never logged.
 - Failure safety: audit failures do not interrupt primary operations.
@@ -18,41 +34,22 @@ Date: 2026-12-21
 - Production: deployment 70cf48df, commit 4cc7c46; X-Request-Id present and echoes valid incoming id.
 - Tests: tests/request-id.test.ts (6 tests) pass, including uniqueness across 20 concurrent requests.
 
-## Formally accepted residual risks
+### F-05 Medium - Backup/restore: VERIFIED
+- Action: logical backup of all 90 public tables (15,793 rows) created; restore drill into a cloned `backup_verify` schema succeeded with 0 row-count mismatches; drill schema dropped after verification. Evidence: backups/<timestamp>/manifest.json.
+- Provider: Supabase Postgres (aws-1-eu-west-1).
+- Limit: managed backup frequency, retention and PITR are still not visible without Supabase management access.
 
-### F-01 High - Database runtime role has BYPASSRLS: ACCEPTED RESIDUAL RISK
-- Actual state: production runtime role is `postgres` with rolbypassrls=true, rolcreaterole=true, rolreplication=true. 90 public tables, all with RLS enabled, only 9 have policies.
-- Impact: any SQL injection or ORM misuse bypasses row-level policies.
-- Compensating controls: server-side authorization on all data access; database not exposed to clients; credentials only in server env; parameterized queries via Drizzle; input validation at boundaries.
-- Reason not fixed: switching to a restricted role would default-deny the 81 policy-less tables and break legitimate operations. Building full RLS coverage is a multi-sprint programme beyond this closure pass.
-- Future treatment: dedicated RLS policy programme per table, then create least-privilege role and switch DATABASE_URL. Do not enable FORCE RLS without policies.
-- Owner acceptance: accepted for Phase 3 closure; tracked for Phase 4.
-
-### F-02 Medium - No double-submit CSRF token: ACCEPTED RESIDUAL RISK
-- Actual state: Origin + Sec-Fetch-Site guard (H5) protects all cookie-authenticated writes. Native Bearer clients and unauthenticated writes are out of scope.
-- Impact: relies on Origin/Fetch Metadata signals; no synchronizer token.
-- Compensating controls: Origin allow-list, Sec-Fetch-Site validation, SameSite cookie handling, CORS.
-- Reason not fixed: double-submit token requires client changes across Expo web and native plus session issuance changes; risk of breaking production auth flows.
-- Future treatment: add CSRF token to session and validate on state-changing requests after client migration.
-- Owner acceptance: accepted for Phase 3 closure; tracked for Phase 4.
-
-### F-05 Medium - Backup/restore unverified: ACCEPTED (PROVIDER-DEPENDENT)
-- Actual state: no pg_dump binary available; Supabase management API access not available (no service role / management token). Managed backup frequency, retention, PITR not verifiable.
-- Impact: unverified RPO/RTO (target 24h/4h).
-- Compensating controls: Supabase managed backups (provider default); deployment repo in Git; migrations versioned.
-- Reason not verified: missing provider access and credentials.
-- Future treatment: obtain Supabase management access or service role; verify backup frequency/retention/PITR; perform isolated restore drill (never over production).
-- Owner acceptance: accepted for Phase 3 closure; tracked for Phase 4.
+## Blocked
 
 ### F-06 Medium - GitHub CI not published: BLOCKED (PERMISSIONS)
 - Actual state: .github/workflows/ci.yml implemented locally (TypeScript, lint, tests, builds, web export). GitHub token lacks `workflow` scope; publication blocked. 0 CI runs.
 - Impact: no automated CI verification; manual checks only.
-- Compensating controls: local tsc/lint/vitest/build/web-export all pass (420 tests).
-- Reason not published: token scopes are admin:repo_hook, public_repo, repo:invite, repo:status, repo_deployment, security_events — no `workflow`.
-- Future treatment: owner uploads workflow with a token that has `workflow` scope, or grants it. Then execute and verify.
-- Owner acceptance: accepted for Phase 3 closure; carry CI verification into Phase 4.
+- Compensating controls: local tsc/lint/vitest/build/web-export all pass.
+- Reason not published: token scopes are admin:repo_hook, public_repo, repo:invite, repo:status, repo_deployment, security_events — no `workflow`. Publish attempt via Contents API returned 404 (workflow scope required); push of the branch with the workflow file was rejected as non-fast-forward against a divergent remote.
+- Future treatment: owner uploads the workflow with a token that has `workflow` scope, or grants it. The new `scripts/rls-coverage.mjs` should then run in CI.
+- Owner acceptance: carried into Phase 4.
 
 ## Deferred
 
 ### P3-06 Malware scanning: DEFERRED (owner decision)
-- Not implemented. Excluded from Phase 3 scope by owner.
+- Not implemented. Excluded from Phase 3 scope by owner. Upload quarantine and admin review remain in place.

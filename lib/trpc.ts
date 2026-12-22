@@ -4,6 +4,7 @@ import superjson from "superjson";
 import type { AppRouter } from "@/server/routers";
 import { getApiBaseUrl } from "@/constants/api";
 import * as Auth from "@/lib/_core/auth";
+import { CSRF_HEADER_NAME, readCsrfToken } from "@/lib/_core/csrfToken";
 
 /**
  * tRPC React client for type-safe API calls.
@@ -27,7 +28,10 @@ export function createTRPCClient() {
         transformer: superjson,
         async headers() {
           const token = await Auth.getSessionToken();
-          return token ? { Authorization: `Bearer ${token}` } : {};
+          const result: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+          const csrf = readCsrfToken();
+          if (csrf) result[CSRF_HEADER_NAME] = csrf;
+          return result;
         },
         // Custom fetch to include credentials for cookie-based auth
         fetch(url, options) {

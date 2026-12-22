@@ -205,3 +205,125 @@ describe("H5 cookie-authenticated write guard", () => {
     expect(isSafeMethod("PATCH")).toBe(false);
   });
 });
+
+/**
+ * F-02 double-submit contract. The cookie and the header must carry the same
+ * value, and the Origin / Fetch Metadata check must still pass.
+ */
+describe("F-02 double-submit CSRF token", () => {
+  const TOKEN = "b7N0a1Qx9k3y_token_value";
+
+  function withCookies(...cookies: string[]): string {
+    return [sessionCookie(), ...cookies].join("; ");
+  }
+
+  it("accepts a write when the header matches the cookie", async () => {
+    const base = await testServer();
+    const response = await fetch(`${base}/write`, {
+      method: "POST",
+      headers: {
+        "X-Forwarded-Proto": "https",
+        Cookie: withCookies(`mangucodes_csrf_token=${TOKEN}`),
+        Origin: TRUSTED_ORIGIN,
+        "X-CSRF-Token": TOKEN,
+      },
+    });
+    expect(response.status).toBe(200);
+  });
+
+  it("accepts the __Host- cookie name", async () => {
+    const base = await testServer();
+    const response = await fetch(`${base}/write`, {
+      method: "POST",
+      headers: {
+        "X-Forwarded-Proto": "https",
+        Cookie: withCookies(`__Host-mangucodes_csrf_token=${TOKEN}`),
+        "Sec-Fetch-Site": "same-origin",
+        "X-CSRF-Token": TOKEN,
+      },
+    });
+    expect(response.status).toBe(200);
+  });
+
+  it("refuses a write when the token header is missing", async () => {
+    const base = await testServer();
+    const response = await fetch(`${base}/write`, {
+      method: "POST",
+      headers: {
+        "X-Forwarded-Proto": "https",
+        Cookie: withCookies(`mangucodes_csrf_token=${TOKEN}`),
+        Origin: TRUSTED_ORIGIN,
+      },
+    });
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "csrf_rejected" });
+  });
+
+  it("refuses a write when the token header differs", async () => {
+    const base = await testServer();
+    const response = await fetch(`${base}/write`, {
+      method: "POST",
+      headers: {
+        "X-Forwarded-Proto": "https",
+        Cookie: withCookies(`mangucodes_csrf_token=${TOKEN}`),
+        Origin: TRUSTED_ORIGIN,
+        "X-CSRF-Token": `${TOKEN}-different`,
+      },
+    });
+    expect(response.status).toBe(403);
+  });
+
+  it("refuses a matching token from a foreign origin", async () => {
+    const base = await testServer();
+    const response = await fetch(`${base}/write`, {
+      method: "POST",
+      headers: {
+        "X-Forwarded-Proto": "https",
+        Cookie: withCookies(`mangucodes_csrf_token=${TOKEN}`),
+        Origin: "https://evil.example.test",
+        "X-CSRF-Token": TOKEN,
+      },
+    });
+    expect(response.status).toBe(403);
+  });
+
+  it("refuses a matching token when the browser gives no origin signal", async () => {
+    const base = await testServer();
+    const response = await fetch(`${base}/write`, {
+      method: "POST",
+      headers: {
+        "X-Forwarded-Proto": "https",
+        Cookie: withCookies(`mangucodes_csrf_token=${TOKEN}`),
+        "X-CSRF-Token": TOKEN,
+      },
+    });
+    expect(response.status).toBe(403);
+  });
+
+  it("keeps a session without a CSRF cookie on the legacy path", async () => {
+    const base = await testServer();
+    const response = await fetch(`${base}/write`, {
+      method: "POST",
+      headers: {
+        "X-Forwarded-Proto": "https",
+        Cookie: sessionCookie(),
+        Origin: TRUSTED_ORIGIN,
+      },
+    });
+    expect(response.status).toBe(200);
+  });
+
+  it("lists X-CSRF-Token in the CORS preflight response", async () => {
+    const base = await testServer();
+    const response = await fetch(`${base}/write`, {
+      method: "OPTIONS",
+      headers: {
+        Origin: TRUSTED_ORIGIN,
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "x-csrf-token",
+      },
+    });
+    expect(response.status).toBe(204);
+    expect(response.headers.get("access-control-allow-headers")?.toLowerCase()).toContain("x-csrf-token");
+  });
+});

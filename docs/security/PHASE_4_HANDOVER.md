@@ -1,6 +1,6 @@
 # Phase 4 Handover
 
-Date: 2026-12-21
+Date: 2026-12-22
 
 ## Confirmed production architecture
 
@@ -13,52 +13,65 @@ Date: 2026-12-21
 
 ## Final Phase 3 security posture
 
+- F-01 DB least-privilege: FIXED AND VERIFIED. Runtime role is `mangucodes_app`
+  (no BYPASSRLS). All 90 public tables have RLS enabled and a policy for that
+  role; `anon`/`authenticated` stay default-deny.
+- F-02 CSRF: FIXED AND VERIFIED. Double-submit token (`X-CSRF-Token` against a
+  readable `__Host-` cookie) plus the Origin / Fetch Metadata guard. Contract in
+  `docs/security/CSRF_CONTRACT.md`; 25 tests.
 - F-03 durable audit log: FIXED AND VERIFIED (production).
 - F-04 request tracing: FIXED AND VERIFIED (production).
-- F-01 DB least-privilege: ACCEPTED RESIDUAL RISK (postgres role BYPASSRLS; 90 tables, 9 policies).
-- F-02 CSRF: ACCEPTED RESIDUAL RISK (Origin + Fetch Metadata guard; no double-submit token).
-- F-05 backup/restore: ACCEPTED (provider-dependent, unverified).
-- F-06 GitHub CI: BLOCKED (token lacks workflow scope; workflow local only).
+- F-05 backup/restore: VERIFIED (90 tables, 15,793 rows, 0 mismatches).
+- F-06 GitHub CI: BLOCKED (token lacks `workflow` scope; workflow local only).
 - P3-06 malware scanning: DEFERRED (owner decision).
 
-## Accepted residual risks
+## Nearest follow-up work
 
-See PHASE_3_RISK_REGISTER.md. All have compensating controls and owner acceptance.
+1. RLS phase 2: per-user policies (`docs/security/RLS_POLICY_PROGRAMME.md`).
+   Today the `app_access` policy allows every row to the app role, so RLS is a
+   containment layer, not a per-user boundary.
+2. CSRF: check the stored `csrfTokenHash` per write to bind the token to one
+   session, and remove the old cookie aliases.
+3. CI: publish `.github/workflows/ci.yml` with a token that has `workflow`
+   scope, and add `node scripts/rls-coverage.mjs` as a step.
 
 ## Deferred infrastructure improvements
 
-- RLS policy programme for 81 policy-less tables.
-- Least-privilege DB role creation and switch.
-- Double-submit CSRF token after client migration.
-- Supabase backup verification and restore drill.
+- RLS per-user policies and FORCE RLS on sensitive tables.
+- Supabase backup frequency/retention/PITR verification.
 - GitHub CI publication and execution.
 - Malware scanning (owner-deferred).
 
 ## Outstanding provider and GitHub permissions
 
-- Supabase management/service-role access for backup verification.
 - GitHub token with `workflow` scope for CI publication.
+- Supabase management/service-role access for backup policy verification.
 - Railway free-plan service limit (5/5) blocks new service provisioning.
 
 ## Technical debt
 
-- 420 tests pass locally; no CI execution.
-- FORCE RLS not enabled; relies on server-side auth.
+- No CI execution; checks are manual.
+- RLS policies are role-scoped only; server-side authorisation still guards
+  every row.
 - No session rotation or compromised-account handling (NOT STARTED).
 - No admin MFA (NOT STARTED).
+- `postgres` credentials remain available for migrations; rotate on exposure.
 
 ## Operational monitoring requirements
 
 - Monitor X-Request-Id correlation in logs.
-- Monitor security_audit_log for csrf.rejected and auth events.
+- Monitor security_audit_log for `csrf.rejected` (now with a `reason`) and auth
+  events.
 - Monitor rate-limit and auth failures.
+- Watch for `permission denied` after any migration; run
+  `node scripts/rls-coverage.mjs` against production.
 - Verify backup status via provider dashboard.
 
 ## Recommended Phase 4 priorities
 
-1. RLS policy programme (F-01 follow-up).
-2. CSRF token migration (F-02 follow-up).
-3. Backup verification and restore drill (F-05 follow-up).
-4. GitHub CI publication and execution (F-06 follow-up).
+1. RLS per-user policies (F-01 phase 2).
+2. CSRF hash binding and cookie alias removal (F-02 follow-up).
+3. GitHub CI publication and execution (F-06 follow-up).
+4. Backup policy verification (F-05 follow-up).
 5. Session rotation and compromised-account handling.
 6. Admin MFA.

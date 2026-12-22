@@ -18,6 +18,10 @@
 - [x] Make `scripts/rls-coverage.mjs` fail when the runtime role has BYPASSRLS
   or is superuser.
 - [x] Reconcile the security docs with the evidence (see the risk register).
+- [x] CI evidence: backend run `51177641701` on `180f496` passed every step,
+  including schema, migrations `0010`-`0014`, seed, RLS coverage, per-user RLS,
+  435 tests and build. App run `51177637356` on `8a00c63` passed quality and
+  security (428 tests, dependency audit, secret scan).
 - [ ] Production application of migration `0014` and a production per-user
   check (R-18).
 - [ ] Narrow `security_audit_log` grants to `SELECT, INSERT` for the runtime

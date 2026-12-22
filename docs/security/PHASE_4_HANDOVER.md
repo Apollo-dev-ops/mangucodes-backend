@@ -36,7 +36,8 @@ Date: 2026-12-22
 ## Nearest follow-up work
 
 1. RLS phase 2 continued: the per-user layer is live for seven owner-only
-   tables (see `docs/security/RLS_POLICY_PROGRAMME.md`). The remaining private
+   tables (migration `0013`, deployed as commit `f0eab3b8`, deployment
+   `1d8e6038`, 2026-12-22; see `docs/security/RLS_POLICY_PROGRAMME.md`). The remaining private
    tables keep the role-scoped policy because the product reads across users
    (feeds, counts, leaderboards, presence, server notices, OAuth state, admin
    views). The next pass adds a service context for those few call sites.

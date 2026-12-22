@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM node:20-alpine AS build
+FROM node:22-alpine AS build
 WORKDIR /app
 COPY package.json pnpm-lock.yaml .npmrc ./
 RUN corepack enable && pnpm install --frozen-lockfile
@@ -14,7 +14,7 @@ RUN pnpm build && pnpm build:web
 # Fail the build when the web export did not produce a usable app.
 RUN test -f web-build/index.html && test -f dist/index.js && test -n "$(ls -A web-build/_expo/static/js/web | head -1)"
 
-FROM node:20-alpine AS run
+FROM node:22-alpine AS run
 WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=build /app/dist ./dist

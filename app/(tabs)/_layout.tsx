@@ -14,7 +14,7 @@ const TABS: { name: string; title: string; icon: keyof typeof Feather.glyphMap }
   { name: "index", title: "Home", icon: "home" },
   { name: "learn", title: "Learn", icon: "book-open" },
   { name: "practice", title: "Practise", icon: "code" },
-  { name: "community", title: "Commons", icon: "message-square" },
+  { name: "community", title: "Connect", icon: "message-square" },
   { name: "me", title: "Profile", icon: "user" },
 ];
 

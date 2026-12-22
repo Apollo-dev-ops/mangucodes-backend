@@ -7,6 +7,11 @@ export default defineConfig({
     testTimeout: 30_000,
     // H3: refuses a remote database host before any test runs.
     setupFiles: ["./tests/setup.ts"],
+    exclude: [
+      "**/node_modules/**",
+      "mangucodes/**",
+      "dist/**",
+    ],
   },
   resolve: {
     alias: {

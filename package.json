@@ -13,7 +13,7 @@
     "check": "tsc --noEmit",
     "lint": "expo lint",
     "format": "prettier --write .",
-    "test": "vitest run",
+    "test": "cross-env SUPABASE_DATABASE_URL=postgresql://mangu:mangu@127.0.0.1:55432/mangucodes_test vitest run --fileParallelism=false",
     "db:push": "drizzle-kit generate && drizzle-kit migrate",
     "catalog:sync": "tsx scripts/sync-external-catalogs.ts",
     "books:import": "tsx scripts/import-book-library.ts",

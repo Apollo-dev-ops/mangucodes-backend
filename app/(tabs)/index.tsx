@@ -26,8 +26,8 @@ function todayLine() {
 const EXPLORE: { label: string; hint: string; icon: keyof typeof Feather.glyphMap; route: Href }[] = [
   { label: "Build", hint: "Projects", icon: "folder", route: "/projects" },
   { label: "Compete", hint: "Contests", icon: "award", route: "/contests" },
-  { label: "Connect", hint: "Events", icon: "calendar", route: "/events" },
-  { label: "Library", hint: "Books", icon: "book", route: "/library" },
+  { label: "Reflect", hint: "Reflection", icon: "eye", route: "/library" },
+  { label: "Improve", hint: "Goals and progress", icon: "trending-up", route: "/(tabs)/learn" },
 ];
 
 export default function HomeScreen() {

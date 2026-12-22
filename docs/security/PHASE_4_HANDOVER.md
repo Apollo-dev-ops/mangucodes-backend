@@ -30,21 +30,27 @@ Date: 2026-12-22
 - F-03 durable audit log: FIXED AND VERIFIED (production).
 - F-04 request tracing: FIXED AND VERIFIED (production).
 - F-05 backup/restore: VERIFIED (90 tables, 15,793 rows, 0 mismatches).
-- F-06 GitHub CI: BLOCKED (token lacks `workflow` scope; workflow local only).
+- F-06 GitHub CI: RESOLVED. `mangucodes-app` CI run 51153837353 is green for
+  quality and security. `mangucodes-backend` now has `.github/workflows/ci.yml`
+  (typecheck, lint, schema, migrations 0010-0014, seed, RLS coverage, per-user
+  RLS, full tests, build); its first run is recorded in the Phase 0 report.
 - P3-06 malware scanning: DEFERRED (owner decision).
 
 ## Nearest follow-up work
 
-1. RLS phase 2 continued: the per-user layer is live for seven owner-only
-   tables (migration `0013`, deployed as commit `f0eab3b8`, deployment
-   `1d8e6038`, 2026-12-22; see `docs/security/RLS_POLICY_PROGRAMME.md`). The remaining private
-   tables keep the role-scoped policy because the product reads across users
-   (feeds, counts, leaderboards, presence, server notices, OAuth state, admin
-   views). The next pass adds a service context for those few call sites.
+1. RLS phase 2b: migration `0014` and the service context are in source and
+   pass locally (10/10 per-user checks, 45 files / 436 tests). The per-user
+   layer for the first seven tables is live (migration `0013`, commit
+   `f0eab3b8`, deployment `1d8e6038`). No deploy record exists yet for `0014`,
+   so production still needs the migration plus the committed code, then a
+   `scripts/rls-per-user-check.mjs` run as `mangucodes_app`. See R-18.
 2. CSRF follow-up: nothing open except sessions issued before migration 0011,
    which have no stored hash until they expire.
-3. CI: publish `.github/workflows/ci.yml` with a token that has `workflow`
-   scope, and add `node scripts/rls-coverage.mjs` as a step.
+3. CI: add the RLS steps that the new backend workflow runs to the app
+   workflow only after the app repository receives migrations 0013/0014 and
+   `userScope.ts` (R-17).
+4. Audit-log integrity: restrict the runtime role to `SELECT, INSERT` on
+   `security_audit_log` (R-16).
 
 ## Deferred infrastructure improvements
 
@@ -61,10 +67,11 @@ Date: 2026-12-22
 
 ## Technical debt
 
-- No CI execution; checks are manual.
-- RLS per-user enforcement covers seven owner-only tables; the other private
-  tables are still role-scoped, so server-side authorisation remains the guard
-  there.
+- The backend workflow is new; watch its first runs.
+- RLS per-user enforcement covers 31 private tables. Public content and the
+  tables the product reads across users keep the role-scoped `app_access`
+  policy, so server-side authorisation remains the first guard there.
+- The runtime role can update and delete audit rows (R-16).
 - No session rotation or compromised-account handling (NOT STARTED).
 - No admin MFA (NOT STARTED).
 - `postgres` credentials remain available for migrations; rotate on exposure.

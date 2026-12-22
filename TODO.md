@@ -1,5 +1,31 @@
 # ManguCodes delivery tracker
 
+## Phase 0 production-readiness (2026-12-22)
+
+- [x] Compare `main` of `mangucodes-app` and `mangucodes-backend`; record the
+  shared files and the differences. The backend holds the security source; the
+  app holds AETHER UI work, dependency upgrades and its CI.
+- [x] Identify missing migrations: the app has `0001`-`0012`; the backend also
+  has `0013_rls_per_user_policies.sql` and `0014_rls_service_context.sql`.
+- [x] Identify missing security modules in the app: `server/_core/userScope.ts`
+  and `scripts/rls-per-user-check.mjs`, plus the CSRF session binding and
+  pool-guard changes in `server/`.
+- [x] Verify RLS locally on an isolated PostgreSQL cluster: 90/90 tables
+  covered, 31 owner policies, 10/10 per-user checks, 4/4 tRPC RLS tests.
+- [x] Add a backend CI workflow: typecheck, lint, schema, security migrations,
+  seed, RLS coverage, per-user RLS, full tests, build. Two database URLs: an
+  owner URL for fixtures and `APP_DATABASE_URL` for the runtime role.
+- [x] Make `scripts/rls-coverage.mjs` fail when the runtime role has BYPASSRLS
+  or is superuser.
+- [x] Reconcile the security docs with the evidence (see the risk register).
+- [ ] Production application of migration `0014` and a production per-user
+  check (R-18).
+- [ ] Narrow `security_audit_log` grants to `SELECT, INSERT` for the runtime
+  role (R-16).
+- [ ] Port the security files to `mangucodes-app`, or decide that the app is
+  not a deployment source (R-17).
+- [ ] Malware scanning (P3-06) stays deferred by owner decision.
+
 ## Completed baseline and Phase 3 evidence
 
 - [x] Existing app audit, route inventory and architecture review completed.

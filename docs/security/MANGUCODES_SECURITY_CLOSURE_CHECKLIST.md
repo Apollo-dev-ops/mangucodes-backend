@@ -2,8 +2,12 @@
 
 Status values: NOT STARTED, INVESTIGATING, IMPLEMENTED, TESTING, VERIFIED, BLOCKED, DEFERRED, ACCEPTED RISK.
 
+Evidence rule: a status marked VERIFIED needs a command result or a deployed
+check with a commit and deployment id. "Documented" means a report claims it but
+this Phase 0 pass did not re-run it.
+
 ## Foundation
-- Full repository reassessment: VERIFIED (local)
+- Full repository reassessment: VERIFIED (source review of both repositories)
 - Threat model: IMPLEMENTED (docs)
 - Security architecture documentation: IMPLEMENTED
 
@@ -17,28 +21,43 @@ Status values: NOT STARTED, INVESTIGATING, IMPLEMENTED, TESTING, VERIFIED, BLOCK
 
 ## Authentication
 - Session rotation: NOT STARTED
-- Idle expiration: NOT STARTED
-- Absolute expiration: IMPLEMENTED (30-day TTL)
-- Session listing: NOT STARTED
-- Session revocation: IMPLEMENTED (logout)
-- Sign out everywhere: NOT STARTED
-- Password-change revocation: DONE (POST /api/auth/password-changed, 7 session tests pass)
+- Idle expiration: IMPLEMENTED (7-day idle, `sessions.ts`; tests)
+- Absolute expiration: IMPLEMENTED (30-day TTL; tests)
+- Session listing: IMPLEMENTED (`listSessions`)
+- Session revocation: IMPLEMENTED (logout, per-session revoke)
+- Sign out everywhere: IMPLEMENTED (`revokeAllForUser`)
+- Password-change revocation: IMPLEMENTED (7 session tests)
 - Compromised-account handling: NOT STARTED
 - Admin MFA: NOT STARTED
 - Step-up authentication: NOT STARTED
 
 ## Database
-- Least-privilege runtime role: BLOCKED (no role created; privileged role in use)
-- RLS second-layer protections: IMPLEMENTED (existing)
-- Statement timeouts: NOT STARTED
+- Least-privilege runtime role: VERIFIED (local; production documented)
+  - Local: role `mangucodes_app` has `NOBYPASSRLS`, `NOSUPERUSER`; coverage
+    check exit 0 over 90/90 public tables (Phase 0, 2026-12-22).
+  - Production: role switch and row-count parity recorded for deployment
+    `1d8e6038`; not re-run in this pass.
+- RLS second-layer protections: VERIFIED (local)
+  - 31 private tables carry `owner_access`; the other tables carry the
+    role-scoped `app_access` policy.
+  - `scripts/rls-per-user-check.mjs` 10/10, `tests/rls-user-scope.test.ts` 4/4.
+- Statement timeouts: IMPLEMENTED (`statement_timeout` 30 s,
+  `idle_in_transaction_session_timeout` 120 s in `userScope.ts`)
+- Connection-pool safeguard: IMPLEMENTED (`DB_POOL_MAX - 2` transaction
+  slots, `DB_TX_WAIT_MS` queue limit, 40-request burst test)
 - Transaction safety: VERIFIED (channel/group/direct)
 - Unique constraints: VERIFIED (0005, 0007, 0008)
 - Foreign-key integrity: IMPLEMENTED
 - Channel backfill preparation: IMPLEMENTED (0007)
-- Migration validation: VERIFIED (local + production)
+- Migration validation: VERIFIED (local 0001-0014 applied in order)
+- Audit-log integrity: PARTIAL (see risk R-16: the runtime role can update and
+  delete `security_audit_log` rows)
 
 ## API
-- CSRF token protection: PARTIAL (origin guard; no double-submit token) -> IMPLEMENTED (origin-based)
+- CSRF token protection: VERIFIED (local)
+  - Double-submit token, canonical cookie/header names only, Origin /
+    Fetch Metadata guard, and binding to the session token hash.
+  - `tests/csrf.test.ts` 29 tests; production rejection rows recorded.
 - Secure cookies: IMPLEMENTED (HttpOnly, Secure, SameSite)
 - CORS restrictions: IMPLEMENTED
 - Input validation: IMPLEMENTED (Zod)
@@ -47,7 +66,10 @@ Status values: NOT STARTED, INVESTIGATING, IMPLEMENTED, TESTING, VERIFIED, BLOCK
 - IP hashing: VERIFIED (sha256)
 - Rate-limit cleanup: IMPLEMENTED
 - Safe errors: IMPLEMENTED
-- Request IDs: NOT STARTED
+- Request IDs: IMPLEMENTED (`X-Request-Id`, validated or generated; test)
+  - Caveat: the public health response in this pass did not show
+    `X-Request-Id`. The Railway edge may strip it. Production propagation is
+    not independently confirmed.
 
 ## Storage
 - Presigned URL TTL: ACCEPTED RISK (Forge-controlled)
@@ -66,20 +88,26 @@ Status values: NOT STARTED, INVESTIGATING, IMPLEMENTED, TESTING, VERIFIED, BLOCK
 - Idempotency: IMPLEMENTED
 
 ## DevSecOps
-- GitHub Actions: IMPLEMENTED (local file)
-- Dependency audit: LOCAL (not run in CI)
-- Secret scanning: IMPLEMENTED (gitleaks)
+- GitHub Actions: IMPLEMENTED
+  - `mangucodes-app`: typecheck, lint, tests, build, dependency audit, secret scan.
+  - `mangucodes-backend`: typecheck, lint, schema + migrations, seed, RLS
+    coverage, per-user RLS, tests, build.
+- Dependency audit: IMPLEMENTED in `mangucodes-app` CI (`--audit-level=high`).
+  The backend lockfile still has older ranges; its CI does not run the audit.
+- Secret scanning: IMPLEMENTED (gitleaks, app CI)
 - Static analysis: NOT STARTED
 - Branch protection recommendations: DOCUMENTED
 - Secure CI credentials: IMPLEMENTED (least-privilege permissions)
 
 ## Operations
-- Security audit trail: PARTIAL (existing tables)
+- Security audit trail: VERIFIED (local; `security_audit_log`, request id)
 - Error tracking: NOT STARTED
 - Security monitoring: NOT STARTED
 - Alerting: BLOCKED (no destination)
-- Backup verification: BLOCKED (no pg_dump tool; Supabase managed)
-- Restore drill: BLOCKED
+- Backup verification: DOCUMENTED (production drill: 90 tables, 15,793 rows,
+  0 mismatches; policy in `BACKUP_POLICY.md`). No tool-level proof was
+  available in this pass.
+- Restore drill: DOCUMENTED (same drill; not re-run)
 
 ## Privacy
 - Account export: NOT STARTED
@@ -88,4 +116,4 @@ Status values: NOT STARTED, INVESTIGATING, IMPLEMENTED, TESTING, VERIFIED, BLOCK
 - Administrative access auditing: PARTIAL
 
 ## Explicitly deferred
-- P3-06 malware scanning: DEFERRED
+- P3-06 malware scanning: DEFERRED (owner decision; keep explicit)

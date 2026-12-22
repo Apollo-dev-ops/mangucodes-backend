@@ -1,19 +1,65 @@
 # ManguCodes Security Risk Register
 
+Date: 2026-12-22 (Phase 0 reconciliation)
+
+Evidence: "verified local" means a command in the Phase 0 pass produced the
+named result. "Documented production" means a deployment record in
+`PHASE_3_RISK_REGISTER.md` / `PHASE_4_HANDOVER.md` names a commit and
+deployment id; Phase 0 did not re-run it.
+
 | ID | Risk | Severity | Status |
 |---|---|---|---|
-| R-01 | Least-privilege DB role not implemented; runtime uses BYPASSRLS | High | BLOCKED |
-| R-02 | Session lifecycle implemented (idle expiry, revoke, password-change revocation) | High | RESOLVED |
-| R-03 | No double-submit CSRF token (origin guard only) | Medium | OPEN |
+| R-01 | Least-privilege DB role | High | RESOLVED |
+| R-02 | Session lifecycle (idle expiry, revoke, password-change revocation) | High | RESOLVED |
+| R-03 | CSRF protection | Medium | RESOLVED |
 | R-04 | Open LiveKit ad-hoc rooms reachable by any authenticated user | Medium | ACCEPTED RISK |
 | R-05 | Forge presigned URL expiry controlled by provider | Low | ACCEPTED RISK |
-| R-06 | No unified durable audit log table | Medium | OPEN |
-| R-07 | Backup/restore not verified | High | BLOCKED |
-| R-08 | CI not executed in GitHub | Medium | OPEN |
-| R-09 | Application not redeployed with security branch | High | OPEN |
+| R-06 | No unified durable audit log table | Medium | RESOLVED |
+| R-07 | Backup/restore not verified | High | PARTIAL (documented drill; no independent proof) |
+| R-08 | CI not executed in GitHub | Medium | RESOLVED (app CI green; backend CI added) |
+| R-09 | Application not redeployed with security branch | High | RESOLVED (deployments 4637e31b and 1d8e6038) |
 | R-10 | Malware scanning deferred (P3-06) | Medium | DEFERRED |
 | R-11 | Security alerting no destination | Low | BLOCKED |
 | R-12 | channels.slug uniqueness global not per community | Low | ACCEPTED RISK |
 | R-13 | storageProxy relies on Forge validation for path traversal | Low | ACCEPTED RISK |
-| R-14 | Request IDs not implemented | Low | OPEN |
+| R-14 | Request IDs not implemented | Low | RESOLVED (local); production header not observed |
 | R-15 | Account export/deletion not implemented | Medium | OPEN |
+| R-16 | Runtime role can UPDATE and DELETE `security_audit_log` rows | Medium | OPEN |
+| R-17 | Two repositories hold different security source; `mangucodes-app` lacks migrations 0013/0014 and `userScope.ts` | Medium | OPEN |
+| R-18 | Migration 0014 (service context) has no recorded production deploy | High | OPEN |
+
+## Detail
+
+- R-01: `mangucodes_app` is `NOSUPERUSER`, `NOBYPASSRLS`, `NOCREATEROLE`. Local
+  Phase 0: coverage 90/90 tables, 0 without a policy, 10/10 per-user checks.
+  Production role switch and parity are documented for deployment `1d8e6038`.
+- R-03: double-submit token bound to the session (`sha256(cookie)` equals
+  `auth_sessions."csrfTokenHash"`), legacy aliases removed, Origin and
+  Fetch Metadata guard kept. `tests/csrf.test.ts` 29 tests pass; production
+  rejection records exist for mismatch, missing token, missing origin and
+  unbound token.
+- R-06/R-16: `security_audit_log` exists (migration 0010) and receives CSRF and
+  auth events with request ids. The `app_access` policy and grants let the
+  runtime role update or delete rows. Phase 0 proved this in a rolled-back
+  local transaction. Integrity still depends on application behaviour, not
+  database privileges. A follow-up migration should give the runtime role
+  `SELECT, INSERT` only.
+- R-07: `BACKUP_POLICY.md` describes the provider backup and restore drill. The
+  row-count result comes from a prior report; no backup or restore command was
+  run in Phase 0.
+- R-08: `mangucodes-app` CI run 51153837353 passed quality and security.
+  `mangucodes-backend` now has a workflow that runs the RLS checks; its first
+  run is recorded in the Phase 0 report.
+- R-14: `createRequestIdMiddleware` validates or generates the id and sets
+  `X-Request-Id`. A production `/api/health` response did not include the
+  header. Confirm whether the edge strips it, or whether the deployed build
+  predates F-04.
+- R-17: `mangucodes-app` and `mangucodes-backend` share most source but not all.
+  The app has AETHER UI work, dependency upgrades and CI. The backend has the
+  security work: migrations 0013/0014, `server/_core/userScope.ts`,
+  `scripts/rls-per-user-check.mjs`, CSRF binding, session and service-context
+  changes. The app's copies of the server code and security docs are behind.
+  Do not overwrite either repository; port the security files deliberately.
+- R-18: `d6bae95` adds migration 0014 and the service-context code. The
+  deployment records stop at `d26e033`. Treat 0014 as applied locally and in
+  source only until a deploy and a production check are recorded.

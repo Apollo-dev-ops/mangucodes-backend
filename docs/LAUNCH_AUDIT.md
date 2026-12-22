@@ -1,7 +1,26 @@
 # ManguCodes Mobile — Launch Audit
 
 **Audit date:** 11 December 2026
-**Scope:** Source import, humanization pass, Expo build repair, categorized book-library import, Phase 2 legal/private-library integration, Phase 3 offline entitlements, AETHER design-system foundation, managed runtime verification, and independent QA/security review.
+**Scope:** Source import, humanization pass, Expo build repair, categorized book-library import, Phase 2 legal/private-library integration, Phase 3 offline entitlements, AETHER design-system foundation, managed runtime verification, independent QA/security review, and the Phase 0 production-readiness reconciliation (2026-12-22).
+
+## Phase 0 reconciliation (2026-12-22)
+
+- This document is the launch view of the product. The security record lives in
+  `docs/security/` and is canonical in `Apollo-dev-ops/mangucodes-backend`, the
+  repository Railway builds.
+- The security work is in source as migrations `0001`-`0014`, including
+  `0013_rls_per_user_policies.sql` and `0014_rls_service_context.sql`, plus
+  `server/_core/userScope.ts`. `mangucodes-app` has `0001`-`0012` only.
+- Local Phase 0 evidence: RLS coverage 90/90 tables, 10/10 per-user checks,
+  backend suite 45 files / 436 tests, app suite 44 files / 428 tests.
+- Production evidence in this pass is limited to `GET /api/health` returning
+  HTTP 200. The deployment records for migrations `0012` and `0013` and the
+  CSRF binding are documented; migration `0014` has no deploy record yet.
+- Malware scanning (P3-06) stays explicitly deferred. There is no scanner in
+  the request path.
+- The app remains a development checkpoint, not a launch sign-off: live auth
+  journeys, the responsive/accessibility device pass and the security items
+  above are open.
 
 ## Current outcome
 

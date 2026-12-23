@@ -218,3 +218,43 @@ application configuration. No real email or push was sent.
 Phase 4 is **not complete**. The blocking gap is automated end-to-end journey
 coverage for practice, projects, events and support, and the R-17 divergence.
 No Critical functional defect was found.
+
+## 6. Closure update — 2026-12-23: the four critical journeys
+
+The four journeys named as lacking end-to-end coverage — practice submit,
+project create, event register, support create — now have integration tests in
+`tests/phase4-journeys.test.ts` (9 tests, all pass, LOCAL INTEGRATION). Each
+test calls the real tRPC procedure through `appRouter`, then reads the row back
+from the local database.
+
+| Journey | What the test proves |
+|---|---|
+| Practice submit | Submission stored and judged (`status: reviewed`, score, feedback, judge evidence); only its owner sees it; guest, unsupported language and external problem rejected; judge `unavailable` keeps the row with `needs_revision`; a second submit within cooldown returns `TOO_MANY_REQUESTS` |
+| Project create/edit | Row created with a slug and the caller's id; owner can view and edit; another member gets `FORBIDDEN` on update; guest `UNAUTHORIZED`; short title rejected by zod; a manual GitHub repository URL is rejected without the picker |
+| Event register | One registration row after a repeated register; count and state visible to another member; cancel removes only the caller's row; cancelled and full events rejected; guest `UNAUTHORIZED`; unknown id `NOT_FOUND` |
+| Support create | Ticket row with the caller's id, priority and `open` state; a `Support ticket received` notification row is written; the list is per-user; guest and short description rejected |
+
+Limits, stated so they are not read as more than they are:
+
+- The tests run as the database owner, like the rest of the suite. They prove
+  the server checks and the stored rows, not RLS. RLS stays covered by
+  `scripts/rls-per-user-check.mjs`.
+- `judgeCode` is mocked; the HTTP call to Judge0, its retry and its timeout are
+  still not exercised. Judge0 is still **not** claimed production-ready.
+- Realtime, attachments, GitHub OAuth and profile settings remain uncovered.
+
+Updated exit gate:
+
+| Gate | Result |
+|---|---|
+| Every critical journey has a documented outcome | Pass |
+| Critical journeys have automated regression coverage | **Pass for the four named journeys**; Judge0, realtime and GitHub OAuth remain uncovered |
+| Backend authorization verified independently of UI | Pass (local) |
+| Cross-repository contracts consistent | **Partial** — R-17 open |
+| Integrations have truthful operational status | Pass |
+| Failure and recovery states handled | Partial — judge failure tested; reconnect not tested |
+| No Critical or High functional defect | Pass |
+| Planned features separated from implemented | Pass |
+
+Phase 4 remains **not complete**, now because of R-17 and the uncovered live
+integrations, not because of the four journeys.

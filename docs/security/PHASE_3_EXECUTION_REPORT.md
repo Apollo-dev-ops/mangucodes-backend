@@ -197,3 +197,21 @@ that way in production.
 
 Phase 3 is **complete for code and verification**, and **blocked on recovery
 proof** (R-07) and the R-20 approval. It is not "release approved".
+
+## 7. Closure update — 2026-12-23
+
+- R-20: `0016` reviewed independently; forward, idempotency and rollback
+  re-checked on the isolated database (seeded 1260 grants → check exit 1 →
+  apply twice → 0 grants, exit 0; `mangucodes_app` keeps 358 grants and reads
+  rows). Review and runbook: `MIGRATION_0016_REVIEW_AND_RUNBOOK.md`. Status:
+  **BLOCKED** on owner approval. Production still shows 630 grants per role.
+- R-07: logical restore drill executed (90 tables, 15,936 rows, 0 mismatches,
+  17.9 s). Report: `R07_RECOVERY_EXERCISE_REPORT.md`. Status: **PARTIALLY
+  CLOSED**.
+- Incident: a `drizzle-kit push` run during drill setup hit production and
+  dropped `security_audit_log` and every RLS policy. Table and policies were
+  restored and verified; 12 audit rows are lost. `drizzle.config.ts` now
+  refuses a remote host. Full record:
+  `INCIDENT_2026_12_23_PRODUCTION_DRIZZLE_PUSH.md`.
+- Backend suite after this round: 46 files passed, 2 skipped; 450 tests passed,
+  8 skipped; exit 0.

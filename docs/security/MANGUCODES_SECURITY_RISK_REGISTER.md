@@ -15,7 +15,7 @@ deployment id; Phase 0 did not re-run it.
 | R-04 | Open LiveKit ad-hoc rooms reachable by any authenticated user | Medium | ACCEPTED RISK |
 | R-05 | Forge presigned URL expiry controlled by provider | Low | ACCEPTED RISK |
 | R-06 | No unified durable audit log table | Medium | RESOLVED |
-| R-07 | Backup/restore not verified | High | PARTIAL (documented drill; no independent proof — Free plan has no PITR) |
+| R-07 | Backup/restore not verified | High | PARTIALLY CLOSED (logical restore drill proven 2026-12-23; provider backup and PITR not verified — Free plan) |
 | R-08 | CI not executed in GitHub | Medium | RESOLVED (app CI green; backend CI added) |
 | R-09 | Application not redeployed with security branch | High | RESOLVED (deployments 4637e31b and 1d8e6038) |
 | R-10 | Malware scanning deferred (P3-06) | Medium | DEFERRED |
@@ -28,8 +28,9 @@ deployment id; Phase 0 did not re-run it.
 | R-17 | Two repositories hold different security source; `mangucodes-app` lacks migrations 0013/0014 and `userScope.ts` | Medium | OPEN |
 | R-18 | Migration 0014 (service context) has no recorded production deploy | High | RESOLVED (production read-only, 2026-12-23) |
 | R-19 | Migration 0015 (audit-log append-only) not applied in production | Medium | RESOLVED (production, deploy `a11af1ec`) |
-| R-20 | `anon` and `authenticated` hold all 7 privileges on all 90 public tables, including TRUNCATE, REFERENCES and TRIGGER | High | OPEN — fix prepared, not applied |
-| R-21 | No owner-run retention job for old audit rows | Medium | OPEN — design complete |
+| R-20 | `anon` and `authenticated` hold all 7 privileges on all 90 public tables, including TRUNCATE, REFERENCES and TRIGGER | High | BLOCKED — 0016 reviewed and verified locally; not applied, needs approval |
+| R-21 | No owner-run retention job for old audit rows | Medium | DEFERRED — design complete, nothing built |
+| I-1 | Production `drizzle-kit push` dropped `security_audit_log` and all RLS policies | Critical | REPAIRED — policies and table restored and verified; 12 audit rows lost; remote-host guard added |
 
 ## Detail
 

@@ -29,12 +29,13 @@ production web build at `mangucodes-backend-production.up.railway.app`.
 
 | ID | Severity | Screen | Observed | Correction | Retest |
 |---|---|---|---|---|---|
-| P5-01 | High (screen-reader navigation) | `/welcome`, `/forgot-password`, `/courses`, `/support` | Zero heading elements. A screen reader has no heading list and no level to jump between. The visual headline "Learn code. Build things. Together." is styled text only. | Fix the shared `Screen` container and the welcome headline. Done in source: `components/kit.tsx` gives the screen shell `role="main"`, `app/welcome.tsx` gives the headline `role="heading"` with `aria-level={1}` and a label. | Source + typecheck only. Production renders the old build, so the fix is not rendered yet |
-| P5-02 | Medium | All screens | Zero `main` / `nav` landmarks in the rendered output. | `role="main"` on the shared `Screen` covers every screen that uses it. Navigation landmarks are not added; the header is a plain view. | Not rendered |
-| P5-03 | Medium | `/forgot-password`, `/courses`, `/support` | Their screen titles are also plain text, so P5-01's fix covers the welcome screen only. | Add `role="heading"` with `aria-level={1}` to the title of each remaining screen. Owner action, not done in this pass to keep the change reviewable. | Not retested |
+| P5-00 | Medium | Web export | `expo export` stops at `_ws(...).WebSocketServer is not a constructor`. The lockfile pins `ws@7.5.14`, and `@expo/cli` calls the `ws` 8 export name. | **Not fixed in the repo.** The export ran only with a session-only in-memory alias (`ws.WebSocketServer = ws.Server`). A lasting fix needs an owner decision on the `ws` pin. | Reproduced twice |
+| P5-01 | High (screen-reader navigation) | `/welcome`, `/forgot-password`, `/courses`, `/support` | Zero heading elements. A screen reader has no heading list and no level to jump between. The visual headline "Learn code. Build things. Together." is styled text only. | Fix the shared `Screen` container and the welcome headline. Done in source: `components/kit.tsx` gives the screen shell `role="main"`, `app/welcome.tsx` gives the headline `role="heading"` with `aria-level={1}` and a label. | **Rendered on the local export**: 1 level-1 heading on `/welcome`, `/forgot-password` ("Reset password."), `/about` ("ManguCodes"), `/legal`, `/support`, `/discover`, `/library`, `/courses`, `/events`, `/contests`, and on the tab screens `/learn`, `/practice`, `/community` |
+| P5-02 | Medium | All screens | Zero `main` / `nav` landmarks in the rendered output. | `role="main"` on the shared `Screen` covers every screen that uses it. Navigation landmarks are not added; the header is a plain view. | **Rendered**: 1 `main` landmark on each public screen tested (2 when a screen in the stack stays mounted under the new one) |
+| P5-03 | Medium | `/forgot-password`, `/courses`, `/support` | Their screen titles are also plain text, so P5-01's fix covers the welcome screen only. | Done in source: `Txt` now takes `level={1}`, which sets `role="heading"` and `aria-level={1}`. Applied to the title of every public screen and of the four tab screens. | **Rendered**: every screen in the list for P5-01 shows its own level-1 heading |
 | P5-04 | Low | `/welcome` | Keyboard focus is visible but thin: browser default `1px auto`, no custom ring. | Add a shared focus ring to the pressable primitives. | Not retested |
 | P5-05 | Low | Web build | `document.title` is empty on `/welcome`. | Set a per-screen title through Expo Router's `Head`. | Not retested |
-| P5-06 | Medium | `/welcome`, 390 px | The three benefit bullets render an empty box instead of the Feather icon in the rendered production build (see `shots/phase5-welcome-390.png`). The icon font does not load in that build. | Confirm the icon font is bundled in the web export; fall back to a text marker when the glyph is missing. | Not fixed — no rendered build to verify against |
+| P5-06 | Medium | `/welcome`, 390 px | The three benefit bullets render an empty box instead of the Feather icon in the rendered production build (see `shots/phase5-welcome-390.png`). The icon font does not load in that build. | Cause found: the build that was served had no font files at all, so the Feather font was never fetched. A fresh `expo export` writes `assets/node_modules/@expo/vector-icons/.../Feather.ttf`. The icons are `book-open`, `code` and `users`. | **Rendered**: `document.fonts` reports `feather:loaded`, 22 icon nodes use the font, and `shots/phase5-welcome-390-fixed.png` shows all three glyphs |
 
 No contrast measurement was made. Contrast needs a pixel or computed-colour
 check on the real theme; it is not claimed. No screen-reader output was tested
@@ -92,12 +93,65 @@ observation, not a resilience test.
 |---|---|
 | Critical supported-platform journeys tested | **Fail** — web only, and sign-in was not completed; no device |
 | Native verification has device evidence | **Fail** — no device available |
-| Accessibility issues resolved or dispositioned | Partial — P5-01 fixed in source, P5-02…P5-05 recorded with owners |
+| Accessibility issues resolved or dispositioned | Partial — P5-01, P5-02 (main landmark), P5-03 and P5-06 fixed and rendered; navigation landmarks (P5-02), focus ring (P5-04) and page titles (P5-05) still open |
 | Performance baselines exist | Partial — web landing only |
 | Material performance defects fixed and retested | Not applicable — none found |
 | Network interruption and recovery tested | **Fail** — not tested |
 | Dependency findings triaged | Partial — CI evidence only |
-| No unresolved Critical or High platform blocker | **Fail** — P5-01 is High for screen-reader users and is fixed only in source |
+| No unresolved Critical or High platform blocker | Partial — P5-01 is fixed and rendered on the local export; it is not yet in a deployed build |
 
 Phase 5 is **not complete**. The blockers are external: no Android/iOS device
 or build environment, and no rendered retest of the accessibility fix.
+
+## 8. Closure update — 2026-12-23: rendered retest
+
+A fresh web export was built from the current app source and served from the
+local build. Chromium loaded 14 public routes. This section supersedes the
+P5-04 and P5-05 rows in §2 and the accessibility rows in §7.
+
+| Route | `document.title` | `main` | own level-1 heading | nav / tablist | overflow |
+|---|---|---|---|---|---|
+| `/welcome` | Welcome · ManguCodes | 2 | “Learn code. Build things. Together.” | 1 / 1 | none |
+| `/forgot-password` | Reset password · ManguCodes | 2 | “Reset password.” | 2 / 1 | none |
+| `/about` | About · ManguCodes | 2 | “ManguCodes” | 2 / 1 | none |
+| `/legal` | Legal · ManguCodes | 2 | “The fine print.” | 2 / 1 | none |
+| `/support` | Support · ManguCodes | 2 | “Support.” | 2 / 1 | none |
+| `/discover` | Discover · ManguCodes | 2 | “Discover.” | 2 / 1 | none |
+| `/library` | Library · ManguCodes | 2 | “Your books” | 2 / 1 | none |
+| `/courses` | Courses · ManguCodes | 2 | “A full programme.” | 2 / 1 | none |
+| `/events` | Events · ManguCodes | 2 | “Events.” | 2 / 1 | none |
+| `/contests` | Contests · ManguCodes | 1 | “Contests.” | 1 / 1 | none |
+| `/learn` | Learn · ManguCodes | 1 | “Learn by doing.” | 1 / 1 | none |
+| `/practice` | Practise · ManguCodes | 1 | “Practise.” | 1 / 1 | none |
+| `/community` | Connect · ManguCodes | 1 | “The Commons.” | 1 / 1 | none |
+
+`/` redirected a guest to `/welcome`. Two `main` elements appear when the tab
+screen stays mounted under an opened screen; each route still has exactly one
+`main` for its own content (the last one), and the totals are recorded as they
+were measured.
+
+What changed in source:
+
+| Finding | Change | Rendered result |
+|---|---|---|
+| P5-02 | `role="navigation"` and `aria-label="Main navigation"` on `BrandHeader`; `role="navigation"` on `BackBar` | `nav` on every route; the tab bar adds a `tablist` |
+| P5-04 | `focusRing()` in `Button`, `IconButton`, `Chip`, `ListRow` (box shadow, because React Native Web 0.21 drops `outlineStyle`) | focused “Sign in” and “Browse as a guest” show `box-shadow: 0 0 0 2px` in the primary colour |
+| P5-05 | `Head` from `expo-router/head` inside the shared `Screen`, with a route→title map | a title on every route tested |
+| P5-06 | fresh export with the font assets | `feather:loaded` true, 22 icon nodes on the font, screenshot at `shots/phase5-welcome-390-final.png`; no overflow at 390, 768 or 1440 px |
+
+Updated exit gate:
+
+| Gate | Result |
+|---|---|
+| Critical supported-platform journeys tested | **Fail** — web only; sign-in not completed; no device |
+| Native verification has device evidence | **Fail** — no device available |
+| Accessibility issues resolved or dispositioned | **Pass for P5-01…P5-06**, with rendered evidence; contrast and screen-reader output still not measured |
+| Performance baselines exist | Partial — web landing only |
+| Material performance defects fixed and retested | Not applicable |
+| Network interruption and recovery tested | **Fail** — not tested |
+| Dependency findings triaged | Partial — CI evidence only |
+| No unresolved Critical or High platform blocker | Partial — P5-00 (export `ws`) is still blocked on a lockfile decision |
+
+Not measured, therefore not claimed: colour contrast, VoiceOver/TalkBack
+output, keyboard traversal of a full screen, reduced motion, and native
+rendering.

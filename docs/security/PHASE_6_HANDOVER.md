@@ -122,3 +122,38 @@ Two High findings are open in production: R-20 (unused `anon`/
 `authenticated` grants, fix prepared) and R-07 (no recovery proof). One High
 accessibility finding (P5-01) is fixed in source but unverified in a rendered
 build. The five-person council review is in `PHASE_3_5_COUNCIL_REVIEW.md`.
+
+## 9. Closure round — 2026-12-23
+
+Read this section before §2: it updates the status of several rows.
+
+| Item | Status now | Evidence |
+|---|---|---|
+| P5-01, P5-02, P5-03 | CLOSED | 14 routes rendered: each has its own level-1 heading, a `main`, and a `nav` or `tablist` |
+| P5-04 | CLOSED | focus ring rendered as `box-shadow: 0 0 0 2px` on two controls |
+| P5-05 | CLOSED | `document.title` set on all 14 routes |
+| P5-06 | CLOSED | Feather font loaded, 22 icon nodes, screenshot at 390 px, no overflow at 390/768/1440 |
+| Phase 4 journeys (practice, projects, events, support) | CLOSED | `tests/phase4-journeys.test.ts`, 9/9 pass, part of the 450-test suite |
+| R-07 | PARTIALLY CLOSED | logical restore drill: 90 tables, 15,936 rows, 0 mismatches, 17.9 s |
+| R-20 | BLOCKED | `MIGRATION_0016_REVIEW_AND_RUNBOOK.md`; production still 630 grants per role |
+| R-17 | OPEN | app has `0001`–`0012` and none of the three Phase 3 server files |
+| R-11, R-21, R-15 | BLOCKED / DEFERRED | unchanged |
+| P5-00 | BLOCKED | plain `expo export` still fails on the `ws` pin; this round used a session-only alias |
+
+**Incident.** During R-07 setup a `drizzle-kit push` fell back to the production
+URL and dropped `security_audit_log` and every RLS policy. The table, policies
+and grants were restored and verified (coverage script exit 0, 0014 markers exit
+0, `/api/health` 200, `/api/auth/me` 401), and **12 audit rows are permanently
+lost**. `drizzle.config.ts` now refuses a remote host without
+`ALLOW_REMOTE_DRIZZLE=1`. Record:
+`INCIDENT_2026_12_23_PRODUCTION_DRIZZLE_PUSH.md`.
+
+Verification for this round: backend 450 tests pass / 8 skipped, typecheck and
+lint exit 0, build exit 0; app 428 tests pass, typecheck and lint exit 0, export
+exit 0; local RLS coverage and audit immutability exit 0. No merge, deploy or
+secret change was made. Detail: `FINAL_VERIFICATION_REPORT.md` and
+`PHASE_3_5_CLOSURE_REGISTER.md`.
+
+The decision stays **READY FOR FURTHER REVIEW**, not release approval. Phase 5
+still fails the device gate, R-20 and R-07 are open in production, and the
+incident shows the recovery position is weaker than the Free-plan note implied.

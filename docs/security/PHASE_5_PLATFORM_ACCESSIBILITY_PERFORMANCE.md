@@ -34,6 +34,7 @@ production web build at `mangucodes-backend-production.up.railway.app`.
 | P5-03 | Medium | `/forgot-password`, `/courses`, `/support` | Their screen titles are also plain text, so P5-01's fix covers the welcome screen only. | Add `role="heading"` with `aria-level={1}` to the title of each remaining screen. Owner action, not done in this pass to keep the change reviewable. | Not retested |
 | P5-04 | Low | `/welcome` | Keyboard focus is visible but thin: browser default `1px auto`, no custom ring. | Add a shared focus ring to the pressable primitives. | Not retested |
 | P5-05 | Low | Web build | `document.title` is empty on `/welcome`. | Set a per-screen title through Expo Router's `Head`. | Not retested |
+| P5-06 | Medium | `/welcome`, 390 px | The three benefit bullets render an empty box instead of the Feather icon in the rendered production build (see `shots/phase5-welcome-390.png`). The icon font does not load in that build. | Confirm the icon font is bundled in the web export; fall back to a text marker when the glyph is missing. | Not fixed — no rendered build to verify against |
 
 No contrast measurement was made. Contrast needs a pixel or computed-colour
 check on the real theme; it is not claimed. No screen-reader output was tested

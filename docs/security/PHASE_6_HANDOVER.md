@@ -108,14 +108,17 @@ Full detail: `PHASE_3_EXECUTION_REPORT.md`, `PHASE_4_JOURNEY_ACCEPTANCE.md`,
 
 ## 8. Production-readiness decision
 
-**PHASE 3–5 COMPLETE, PHASE 6 REQUIRED** for the backend work, with these
-exceptions recorded plainly:
+**READY FOR FURTHER REVIEW.** Not release approval.
 
-- Phase 4 has no end-to-end journeys for practice, projects, events and
-  support, so "complete" there means documented and partially covered.
-- Phase 5 has no Android or iOS device evidence and no rendered retest of the
-  accessibility fix.
+Why not "complete": the Phase 4 and Phase 5 exit gates below do not pass.
 
-Not ready for release approval. Two High findings are open: R-20 (production
-grants) and R-07 (recovery proof). One High finding (P5-01) is fixed in source
-but unverified in a rendered build.
+| Phase | Gate result |
+|---|---|
+| Phase 3 | Code and verification pass; recovery proof (R-07) fails; the branch is not deployed |
+| Phase 4 | No end-to-end journeys for practice, projects, events and support |
+| Phase 5 | No Android or iOS device evidence; accessibility fix not rendered |
+
+Two High findings are open in production: R-20 (unused `anon`/
+`authenticated` grants, fix prepared) and R-07 (no recovery proof). One High
+accessibility finding (P5-01) is fixed in source but unverified in a rendered
+build. The five-person council review is in `PHASE_3_5_COUNCIL_REVIEW.md`.

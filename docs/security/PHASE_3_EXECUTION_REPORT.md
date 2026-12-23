@@ -149,10 +149,17 @@ All commands ran in this workspace on 2026-12-23. Local database:
 | App typecheck | `tsc --noEmit` in `work/app` | exit 0 |
 | App tests | `vitest run --fileParallelism=false` in `work/app` | 44 files, 428 tests pass, exit 0 |
 
-Evidence classes: everything above is LOCAL INTEGRATION VERIFIED or LOCAL
-TEST, except the two production reads, which are PRODUCTION READ-ONLY VERIFIED.
-No CI run exists yet for this branch, and nothing was deployed, so no claim is
-CI VERIFIED or PRODUCTION behaviour verified for the new code.
+CI evidence, after the draft pull request opened:
+
+| Check | Run | Result |
+|---|---|---|
+| Backend workflow on `phase-3/reliability-and-operations` (PR #6) | `51209218348` | success, including the new 0014 marker check, the R-20 privilege check and migration `0016` in the migration list |
+| App workflow on `phase-3/reliability-and-operations` (PR #7) | `51209222644` | success |
+
+Evidence classes: everything above is LOCAL INTEGRATION VERIFIED, LOCAL TEST
+or CI VERIFIED (the two runs). The two catalog reads are PRODUCTION READ-ONLY
+VERIFIED. Nothing was deployed, so no claim is made that the new code behaves
+that way in production.
 
 ## 5. Open items and blockers
 

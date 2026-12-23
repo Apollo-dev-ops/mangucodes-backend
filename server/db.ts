@@ -15,6 +15,14 @@ let _pool: Pool | null = null;
  */
 export const DB_POOL_MAX = Number(process.env.DB_POOL_MAX ?? 10);
 
+/**
+ * Phase 3: a statement may not hold a pooled connection forever. 30 seconds is
+ * far above the slowest product query and far below the Railway request budget.
+ * `DB_STATEMENT_TIMEOUT_MS=0` turns the limit off for a deliberate maintenance
+ * task such as a large backfill.
+ */
+export const DB_STATEMENT_TIMEOUT_MS = Number(process.env.DB_STATEMENT_TIMEOUT_MS ?? 30_000);
+
 function createPool() {
   const url = process.env.SUPABASE_DATABASE_URL || process.env.DATABASE_URL;
   if (!url) return null;
@@ -23,6 +31,9 @@ function createPool() {
     max: DB_POOL_MAX,
     idleTimeoutMillis: 240_000,
     connectionTimeoutMillis: 15_000,
+    // Shown in pg_stat_activity, so a slow query is easy to attribute.
+    application_name: "mangucodes-api",
+    ...(DB_STATEMENT_TIMEOUT_MS > 0 ? { statement_timeout: DB_STATEMENT_TIMEOUT_MS } : {}),
   });
   pool.on("error", (error) => {
     console.error("[Database] Pool error:", error instanceof Error ? error.message : error);

@@ -49,6 +49,22 @@ jobs:
         run: pnpm exec expo lint
       - name: Apply schema to test database
         run: pnpm exec drizzle-kit push --force
+      - name: Create the Supabase API roles and grant them everything
+        # R-20: a real Supabase database starts with `anon` and `authenticated`
+        # holding every privilege. Build that state here so migration 0016 and
+        # its check are exercised, not skipped.
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q <<'SQL'
+          do $$ begin
+            if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon nologin; end if;
+            if not exists (select 1 from pg_roles where rolname = 'authenticated') then create role authenticated nologin; end if;
+          end $$;
+          grant all privileges on all tables in schema public to anon, authenticated;
+          grant all privileges on all sequences in schema public to anon, authenticated;
+          SQL
       - name: Apply security migrations
         env:
           PGPASSWORD: postgres
@@ -59,7 +75,8 @@ jobs:
             drizzle/migrations/0012_rls_app_role_policies.sql \
             drizzle/migrations/0013_rls_per_user_policies.sql \
             drizzle/migrations/0014_rls_service_context.sql \
-            drizzle/migrations/0015_security_audit_log_append_only.sql; do
+            drizzle/migrations/0015_security_audit_log_append_only.sql \
+            drizzle/migrations/0016_revoke_public_api_role_privileges.sql; do
             echo "applying $file"
             psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f "$file"
           done
@@ -77,6 +94,14 @@ jobs:
         run: node scripts/rls-coverage.mjs
       - name: Per-user RLS and service-context checks
         run: node scripts/rls-per-user-check.mjs
+      - name: Supabase API roles hold no privilege (R-20)
+        env:
+          DB_URL: postgresql://postgres:postgres@127.0.0.1:5432/mangucodes_test
+        run: node scripts/public-role-privileges.mjs
+      - name: Migration 0014 markers are present (R-18)
+        env:
+          DB_URL: postgresql://postgres:postgres@127.0.0.1:5432/mangucodes_test
+        run: node scripts/verify-migration-0014.mjs
       - name: Audit log is append-only for the runtime role
         # R-16: the runtime role may only SELECT and INSERT audit rows.
         # The check runs as APP_DATABASE_URL, not as the owner.

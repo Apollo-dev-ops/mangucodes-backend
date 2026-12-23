@@ -22,8 +22,10 @@
   including schema, migrations `0010`-`0015`, seed, RLS coverage, per-user RLS,
   audit-log immutability, 435 tests and build. App run `51177637356` on `8a00c63` passed quality and
   security (428 tests, dependency audit, secret scan).
-- [ ] Production application of migration `0014` and a production per-user
-  check (R-18). Not part of the 0015 deploy: 0015 does not depend on 0014.
+- [x] Confirm migration `0014` in production (R-18, closed 2026-12-23).
+  `scripts/verify-migration-0014.mjs` reads the catalog only: both helpers
+  present, no PUBLIC EXECUTE, 31/31 tables with `owner_access`, exit 0. No
+  migration was applied.
 - [x] Narrow `security_audit_log` to `SELECT, INSERT` for the runtime role
   (R-16): migration `0015_security_audit_log_append_only.sql`,
   `scripts/audit-log-immutability.mjs` (18/18 checks as `mangucodes_app`) and
@@ -78,3 +80,20 @@
 
 - Real device/browser visual verification is still required at 360, 390, 768, 1024 and 1440px, including keyboard focus, screen-reader output, native status bars, splash transitions, deep links and light/dark/System theme changes.
 - The full route-by-route AETHER visual migration is intentionally not marked complete; the foundation and high-traffic shell changes landed without renaming routes or changing APIs.
+
+## Expanded Phase 3–5 (2026-12-23)
+
+- [x] Separate liveness from readiness: `/api/ready` (DB check, 503 on failure).
+- [x] Background workers: one run in flight, counted failures, throttled logs.
+- [x] Pool: `statement_timeout` 30 s and `application_name`.
+- [x] Close R-18 with a read-only production check.
+- [x] Audit-log retention design (no implementation, no production run).
+- [ ] R-20 (High): apply `0016_revoke_public_api_role_privileges.sql` in
+  production after approval; then run `scripts/public-role-privileges.mjs`.
+- [ ] Deploy this branch and verify `/api/ready`, the worker log line and the
+  pool settings in production.
+- [ ] R-07 (High): prove a restore, or move to Supabase Pro for PITR.
+- [ ] P5 accessibility: add a heading role to each remaining screen title, then
+  re-render and retest.
+- [ ] Phase 4 gap: end-to-end journey tests for practice, projects, events and
+  support.

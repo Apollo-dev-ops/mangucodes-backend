@@ -22,6 +22,8 @@ import { seedDatabase } from "../seed";
 import { getDb, closeDb } from "../db";
 import { shouldSeed, trustProxySetting, warnsAboutUntrustedEdge } from "./startupConfig";
 import { createShutdownHandler } from "./shutdown";
+import { createReadinessHandler, databaseReadinessCheck, livenessHandler } from "./health";
+import { startBackgroundWorkers } from "./backgroundWorkers";
 
 /**
  * Find the exported page for a URL path. Expo static export writes files like
@@ -166,9 +168,11 @@ async function startServer() {
   registerDiscordRoutes(app);
   registerGithubWebhookRoutes(app);
 
-  app.get("/api/health", (_req, res) => {
-    res.json({ ok: true, timestamp: Date.now() });
-  });
+  // Liveness stays free of I/O. Readiness checks the pool and answers 503 when
+  // the database cannot serve, so a broken instance drains instead of looking
+  // healthy. Neither body names a host, role or driver message.
+  app.get("/api/health", livenessHandler);
+  app.get("/api/ready", createReadinessHandler(databaseReadinessCheck(getDb)));
 
   // Streaming coach answer (server-sent events). Registered as a plain Express
   // route so the response can be written chunk by chunk. tRPC cannot do this
@@ -235,15 +239,29 @@ async function startServer() {
     console.log("[api] server listening");
   });
 
-  // Background bot event worker.
-  const botWorker = setInterval(() => {
-    import("../bots").then(({ processPendingEvents }) => processPendingEvents(50)).catch(() => {});
-  }, 10000);
-
-  // Outgoing Discord bridge worker. It does nothing until DISCORD_BOT_TOKEN is set.
-  const discordWorker = setInterval(() => {
-    import("../ecosystem").then(({ processDiscordRelayQueue }) => processDiscordRelayQueue(20)).catch(() => {});
-  }, 15000);
+  // Background queues: the bot event worker and the outgoing Discord bridge.
+  // The runner keeps one run in flight per task and logs failures instead of
+  // swallowing them. The Discord task does nothing until DISCORD_BOT_TOKEN is set.
+  const workers = startBackgroundWorkers({
+    tasks: [
+      {
+        name: "bots",
+        intervalMs: 10_000,
+        run: async () => {
+          const { processPendingEvents } = await import("../bots");
+          return processPendingEvents(50);
+        },
+      },
+      {
+        name: "discord",
+        intervalMs: 15_000,
+        run: async () => {
+          const { processDiscordRelayQueue } = await import("../ecosystem");
+          return processDiscordRelayQueue(20);
+        },
+      },
+    ],
+  });
 
   // Stop taking new work, finish open responses, then close the pool (M6).
   // Idle sockets close at once, active requests get a grace period, and a
@@ -253,10 +271,7 @@ async function startServer() {
     closeDatabase: closeDb,
     exit: (code) => process.exit(code),
   });
-  const stopWorkers = () => {
-    clearInterval(botWorker);
-    clearInterval(discordWorker);
-  };
+  const stopWorkers = () => workers.stop();
   process.on("SIGTERM", () => {
     stopWorkers();
     shutdown("SIGTERM");

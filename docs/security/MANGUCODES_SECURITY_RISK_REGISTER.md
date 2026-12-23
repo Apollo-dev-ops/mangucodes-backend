@@ -15,7 +15,7 @@ deployment id; Phase 0 did not re-run it.
 | R-04 | Open LiveKit ad-hoc rooms reachable by any authenticated user | Medium | ACCEPTED RISK |
 | R-05 | Forge presigned URL expiry controlled by provider | Low | ACCEPTED RISK |
 | R-06 | No unified durable audit log table | Medium | RESOLVED |
-| R-07 | Backup/restore not verified | High | PARTIAL (documented drill; no independent proof) |
+| R-07 | Backup/restore not verified | High | PARTIAL (documented drill; no independent proof — Free plan has no PITR) |
 | R-08 | CI not executed in GitHub | Medium | RESOLVED (app CI green; backend CI added) |
 | R-09 | Application not redeployed with security branch | High | RESOLVED (deployments 4637e31b and 1d8e6038) |
 | R-10 | Malware scanning deferred (P3-06) | Medium | DEFERRED |
@@ -26,8 +26,10 @@ deployment id; Phase 0 did not re-run it.
 | R-15 | Account export/deletion not implemented | Medium | OPEN |
 | R-16 | Runtime role can UPDATE and DELETE `security_audit_log` rows | Medium | RESOLVED (production, deploy `a11af1ec`) |
 | R-17 | Two repositories hold different security source; `mangucodes-app` lacks migrations 0013/0014 and `userScope.ts` | Medium | OPEN |
-| R-18 | Migration 0014 (service context) has no recorded production deploy | High | OPEN |
+| R-18 | Migration 0014 (service context) has no recorded production deploy | High | RESOLVED (production read-only, 2026-12-23) |
 | R-19 | Migration 0015 (audit-log append-only) not applied in production | Medium | RESOLVED (production, deploy `a11af1ec`) |
+| R-20 | `anon` and `authenticated` hold all 7 privileges on all 90 public tables, including TRUNCATE, REFERENCES and TRIGGER | High | OPEN — fix prepared, not applied |
+| R-21 | No owner-run retention job for old audit rows | Medium | OPEN — design complete |
 
 ## Detail
 
@@ -79,6 +81,24 @@ deployment id; Phase 0 did not re-run it.
   `/api/health` 200 and `/api/auth/me` 401 after the deploy.
   Residual: the table owner and superusers can still change rows, so a
   separate owner-run retention job is still required.
-- R-18: `d6bae95` adds migration 0014 and the service-context code. The
-  deployment records stop at `d26e033`. Treat 0014 as applied locally and in
-  source only until a deploy and a production check are recorded.
+- R-18: resolved 2026-12-23. `scripts/verify-migration-0014.mjs` reads the
+  production catalog only and reports: `current_user_id()` and
+  `is_service_request()` present, PUBLIC has no EXECUTE on either, all 31
+  tables listed in 0014 have `owner_access` and none keeps `app_access`;
+  script exit 0. The earlier OPEN status came from a missing deploy record, not
+  from a missing migration. No migration was applied in this pass.
+- R-20: found by a read-only catalog read of production on 2026-12-23.
+  `information_schema.table_privileges` shows 630 grants per role, 7 privileges
+  on each of 90 tables, for `anon` and `authenticated`. RLS covers SELECT,
+  INSERT, UPDATE and DELETE (neither role has a policy), but TRUNCATE ignores
+  RLS, and REFERENCES and TRIGGER let a role change how another role's query
+  behaves. The app has no Supabase Auth users and never calls PostgREST, so the
+  grants are unused attack surface. Fix:
+  `drizzle/migrations/0016_revoke_public_api_role_privileges.sql` plus
+  `scripts/public-role-privileges.mjs`. Local proof: with the grants seeded the
+  check fails 1260 grants (exit 1); after applying 0016 twice the check passes
+  (exit 0), the migration is idempotent, and `mangucodes_app` keeps its 360
+  grants and reads rows. Production is unchanged and still exposed.
+- R-21: `docs/security/AUDIT_LOG_RETENTION_DESIGN.md` defines the policy,
+  owner, archive, batched deletion, audit row and failure handling. No job was
+  built and nothing was run against production.

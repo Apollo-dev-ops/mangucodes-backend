@@ -45,9 +45,11 @@ Manual steps required:
 
 ## Phase 0.1 migrations
 
-Status 2026-12-22: `0015` APPLIED (owner-approved). Backend deployed as
-`a11af1ec` (SUCCESS, commit `01c658d`). `0014` status is still unverified in
-production (risk R-18).
+Status 2026-12-23: `0015` APPLIED (owner-approved). Backend deployed as
+`a11af1ec` (SUCCESS, commit `01c658d`). `0014` is APPLIED in production: the
+read-only check `node scripts/verify-migration-0014.mjs` reports both functions,
+no PUBLIC EXECUTE, and 31/31 tables with `owner_access`, exit 0 (R-18 closed
+2026-12-23).
 
 Order used:
 
@@ -122,6 +124,64 @@ Failure handling:
 - There is no rollback that restores UPDATE or DELETE. Repair forward. If the
   runtime role must change audit rows for a data repair, do it as the table
   owner as a reviewed, logged operation.
+
+## Phase 3 grant revocation (migration 0016, R-20) — NOT APPLIED
+
+Status: prepared, approved? **No.** Production still grants `anon` and
+`authenticated` every privilege on all 90 tables (630 grants each).
+
+Purpose: remove the unused Supabase API role grants, including TRUNCATE, which
+ignores RLS.
+
+1. Read the target: `DB_URL=<owner> node scripts/public-role-privileges.mjs`
+   → expected exit 1 with the grant counts.
+2. Apply as the owner: `drizzle/migrations/0016_revoke_public_api_role_privileges.sql`.
+3. Re-run step 1 → expected exit 0.
+4. Re-run `node scripts/audit-log-immutability.mjs` as `mangucodes_app` → 18/18.
+5. Smoke test: `/api/health` 200, `/api/auth/me` 401, one signed-in read.
+
+Expected effect: the app is unaffected; it never uses either role. Realtime
+uses its own subscription role and is unaffected.
+
+Rollback (only if a previously unknown consumer breaks):
+`GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO anon,
+authenticated;` then investigate before leaving it in place.
+
+Risk: low for the app, medium for anything else that uses the public anon key
+against PostgREST. Nothing in either repository does so.
+
+## Health and readiness checks (Phase 3)
+
+- `GET /api/health` — liveness. No I/O. 200 while the process runs.
+- `GET /api/ready` — readiness. One `select 1` on the pool. 200 when the
+  database answers, 503 when it does not. The body never names a host, a role
+  or a driver message.
+- Both endpoints carry `X-Request-Id`. Use it to find the matching server log
+  line; the client error path reports the same id.
+- `/api/ready` was added on `phase-3/reliability-and-operations` and is not
+  deployed yet; production returns 404 for it until the next deploy.
+
+## Background worker diagnosis (Phase 3)
+
+- Workers: `bots` (10 s) and `discord` (15 s). One run per task at a time.
+- A failure logs `[worker:<name>] run failed: <message> (failures=N)` at most
+  once a minute per task. Repeated lines mean a persistent fault.
+- Shutdown logs `[worker] stopping with failures: <name>=<count>` when a task
+  failed during the process lifetime.
+- Overlapping runs are counted as `skippedOverlaps`; a rising count means the
+  queue drains slower than the interval.
+
+## Database connection diagnosis (Phase 3)
+
+- Pool: 10 connections by default (`DB_POOL_MAX`), 15 s to acquire, 4 min idle
+  timeout, `statement_timeout` 30 s (`DB_STATEMENT_TIMEOUT_MS`, `0` disables).
+- Queries appear in `pg_stat_activity` with `application_name = mangucodes-api`.
+- `remaining connection slots are reserved` or a 503 from `/api/ready` means the
+  pool or the database is saturated. Check `/api/ready` first, then
+  `pg_stat_activity` for a long-running statement.
+- A `statement timeout` error means one query exceeded 30 s. Find it by
+  `application_name` and the request id in the log; do not raise the timeout
+  without naming the query.
 
 ## Smoke test checklist (production)
 

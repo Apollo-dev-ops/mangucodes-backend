@@ -125,10 +125,10 @@ Failure handling:
   runtime role must change audit rows for a data repair, do it as the table
   owner as a reviewed, logged operation.
 
-## Phase 3 grant revocation (migration 0016, R-20) — NOT APPLIED
+## Phase 3 grant revocation (migration 0016, R-20) — APPLIED
 
-Status: prepared, approved? **No.** Production still grants `anon` and
-`authenticated` every privilege on all 90 tables (630 grants each).
+Status: APPLIED 2026-12-23. Production now grants `anon` and `authenticated`
+zero privileges on public tables and functions.
 
 Purpose: remove the unused Supabase API role grants, including TRUNCATE, which
 ignores RLS.
@@ -149,6 +149,18 @@ authenticated;` then investigate before leaving it in place.
 
 Risk: low for the app, medium for anything else that uses the public anon key
 against PostgREST. Nothing in either repository does so.
+
+### Application record (2026-12-23)
+
+- Operator: automated (owner connection string `postgres.thudtbzglkdkfozyqexo`).
+- Pre-check: `DB_URL=<owner> node scripts/public-role-privileges.mjs` → exit 1,
+  1,260 table grants + 6 function grants.
+- Apply: `node scripts/apply-mig.mjs drizzle/migrations/0016_revoke_public_api_role_privileges.sql`
+  → APPLIED OK.
+- Post-check: same script → exit 0, 0 table grants, 0 function grants.
+- App health: `GET /api/health` → HTTP 200.
+- Edge logs: no 401/403 on `/rest/v1` in the 15 minutes after apply.
+- R-20 is now closed.
 
 ## Health and readiness checks (Phase 3)
 

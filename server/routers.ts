@@ -93,7 +93,7 @@ import { judgeCode, SUPPORTED_LANGUAGES } from "./judge";
 import { getSearchMeta, runSearch } from "./search/engine";
 import { recordAttempt } from "./_core/rateLimit";
 import { setRetryAfterHeader } from "./_core/retryAfter";
-import { storageGetSignedUrl } from "./storage";
+import { checkDownloadRate, isStorageError, storageGetSignedUrl } from "./storage";
 import {
   currentSessionCookie,
   getSessionCookieName,
@@ -1806,8 +1806,21 @@ export const appRouter = router({
         if (!accepted[0]) throw new TRPCError({ code: "FORBIDDEN", message: "Accept the current Terms before opening private library content." });
         const rows = await db.select({ storageKey: resourceAssets.storageKey }).from(resourceAssets).where(and(eq(resourceAssets.id, input.assetId), eq(resourceAssets.active, true))).limit(1);
         if (!rows[0]) throw new TRPCError({ code: "NOT_FOUND", message: "Library item not found." });
-        const url = await storageGetSignedUrl(rows[0].storageKey);
-        return { url, expiresInSeconds: 300 };
+        try {
+          await checkDownloadRate(ctx.user.id);
+          const url = await storageGetSignedUrl(rows[0].storageKey);
+          return { url, expiresInSeconds: 300 };
+        } catch (error) {
+          if (isStorageError(error)) {
+            if (error.code === "budget-exhausted" || error.code === "rate-limited") {
+              throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: error.message });
+            }
+            if (error.code === "not-configured" || error.code === "usage-unavailable" || error.code === "bucket-mismatch") {
+              throw new TRPCError({ code: "PRECONDITION_FAILED", message: error.message });
+            }
+          }
+          throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "The library file could not be opened. Try again later." });
+        }
       }),
 
     offlineEntitlements: protectedProcedure.query(async ({ ctx }) => {

@@ -1,97 +1,90 @@
-// Preconfigured storage helpers for Manus WebDev templates
-// Uploads via Forge Server presigned URL to S3 (PUT direct).
-// Downloads return /manus-storage/{key} paths served via 307 redirect.
+// Application file storage.
+//
+// Files go to the primary Cloudflare R2 bucket (variables ending in "2").
+// The encrypted backup bucket is a separate store with its own adapter
+// (`server/storage/recovery.ts`) and is never used for application files.
+//
+// The function names and the returned `/manus-storage/{key}` paths are kept
+// from the previous provider so the app and the existing API calls do not
+// change.
 
-import { ENV } from "./_core/env";
+import {
+  getPrimarySignedUrl,
+  primaryStorageConfigured,
+  putPrimaryObject,
+  type PutOptions,
+} from "./storage/primary";
 
-function getForgeConfig() {
-  const forgeUrl = ENV.forgeApiUrl;
-  const forgeKey = ENV.forgeApiKey;
-
-  if (!forgeUrl || !forgeKey) {
-    throw new Error(
-      "Storage config missing: set BUILT_IN_FORGE_API_URL and BUILT_IN_FORGE_API_KEY",
-    );
-  }
-
-  return { forgeUrl: forgeUrl.replace(/\/+$/, ""), forgeKey };
-}
-
-function normalizeKey(relKey: string): string {
-  return relKey.replace(/^\/+/, "");
-}
-
-function appendHashSuffix(relKey: string): string {
-  const hash = crypto.randomUUID().replace(/-/g, "").slice(0, 8);
-  const lastDot = relKey.lastIndexOf(".");
-  if (lastDot === -1) return `${relKey}_${hash}`;
-  return `${relKey.slice(0, lastDot)}_${hash}${relKey.slice(lastDot)}`;
+/** True when the application bucket is configured and separated. */
+export function storageConfigured(): boolean {
+  return primaryStorageConfigured();
 }
 
 export async function storagePut(
   relKey: string,
   data: Buffer | Uint8Array | string,
   contentType = "application/octet-stream",
+  options: PutOptions = {},
 ): Promise<{ key: string; url: string }> {
-  const { forgeUrl, forgeKey } = getForgeConfig();
-  const key = appendHashSuffix(normalizeKey(relKey));
-
-  // 1. Get presigned PUT URL from Forge
-  const presignUrl = new URL("v1/storage/presign/put", forgeUrl + "/");
-  presignUrl.searchParams.set("path", key);
-
-  const presignResp = await fetch(presignUrl, {
-    headers: { Authorization: `Bearer ${forgeKey}` },
-  });
-
-  if (!presignResp.ok) {
-    const msg = await presignResp.text().catch(() => presignResp.statusText);
-    throw new Error(`Storage presign failed (${presignResp.status}): ${msg}`);
-  }
-
-  const { url: s3Url } = (await presignResp.json()) as { url: string };
-  if (!s3Url) throw new Error("Forge returned empty presign URL");
-
-  // 2. PUT file directly to S3
-  const blob =
-    typeof data === "string"
-      ? new Blob([data], { type: contentType })
-      : new Blob([data as any], { type: contentType });
-
-  const uploadResp = await fetch(s3Url, {
-    method: "PUT",
-    headers: { "Content-Type": contentType },
-    body: blob,
-  });
-
-  if (!uploadResp.ok) {
-    throw new Error(`Storage upload to S3 failed (${uploadResp.status})`);
-  }
-
-  return { key, url: `/manus-storage/${key}` };
+  const stored = await putPrimaryObject(relKey, data, contentType, options);
+  return { key: stored.key, url: stored.url };
 }
 
 export async function storageGet(relKey: string): Promise<{ key: string; url: string }> {
-  const key = normalizeKey(relKey);
+  const key = relKey.replace(/^\/+/, "");
   return { key, url: `/manus-storage/${key}` };
 }
 
+/** A short-lived signed URL for one application object. */
 export async function storageGetSignedUrl(relKey: string): Promise<string> {
-  const { forgeUrl, forgeKey } = getForgeConfig();
-  const key = normalizeKey(relKey);
-
-  const getUrl = new URL("v1/storage/presign/get", forgeUrl + "/");
-  getUrl.searchParams.set("path", key);
-
-  const resp = await fetch(getUrl, {
-    headers: { Authorization: `Bearer ${forgeKey}` },
-  });
-
-  if (!resp.ok) {
-    const msg = await resp.text().catch(() => resp.statusText);
-    throw new Error(`Storage signed URL failed (${resp.status}): ${msg}`);
-  }
-
-  const { url } = (await resp.json()) as { url: string };
-  return url;
+  return getPrimarySignedUrl(relKey);
 }
+
+/* ------------------------------------------- primary bucket, full surface */
+
+export {
+  primaryStorageConfigured,
+  putPrimaryObject,
+  getPrimarySignedUrl,
+  primaryObjectExists,
+  deletePrimaryObject,
+  storageStatus,
+  uploadLimits,
+  type PutOptions,
+  type PutResult,
+  type StorageStatus,
+  type StorageRoleStatus,
+  type UploadLimits,
+} from "./storage/primary";
+
+/* ------------------------------------------ recovery bucket, its own adapter */
+
+export {
+  recoveryStorageConfigured,
+  putRecoveryObject,
+  recoverySignedUrl,
+  deleteRecoveryObject,
+  verifyRecoveryBucket,
+} from "./storage/recovery";
+
+/* ------------------------------------------------- cost protection helpers */
+
+export {
+  checkUploadRate,
+  checkDownloadRate,
+  checkProxyRate,
+  UPLOAD_RATE,
+  DOWNLOAD_RATE,
+  PROXY_RATE,
+} from "./storage/guards";
+export { StorageError, isStorageError, type StorageErrorCode } from "./storage/errors";
+export {
+  storageBudgets,
+  primaryBucketConfig,
+  recoveryBucketConfig,
+  bucketNames,
+  bucketsAreSeparated,
+  missingPrimaryVariables,
+  CLOUDFLARE_R2_FREE_TIER,
+  type StorageBudgets,
+} from "./storage/config";

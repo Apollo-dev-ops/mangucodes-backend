@@ -1,4 +1,5 @@
 import {
+  bigint,
   boolean,
   index,
   integer,
@@ -544,6 +545,40 @@ export const rateLimitCounters = pgTable(
     count: integer("count").default(0).notNull(),
   },
   (table) => [uniqueIndex("rate_limit_counters_window_unique").on(table.key, table.windowStart)],
+);
+
+/**
+ * Storage cost protection. One row per bucket and scope: "global" for the
+ * whole bucket and "user:<id>" for one member. Bytes are reserved before an
+ * upload starts and released when it fails or the object is deleted.
+ * Server only: no row-level security policy is added, like rate_limit_counters.
+ */
+export const storageUsageCounters = pgTable(
+  "storage_usage_counters",
+  {
+    bucket: varchar("bucket", { length: 128 }).notNull(),
+    scope: varchar("scope", { length: 80 }).notNull(),
+    bytesUsed: bigint("bytesUsed", { mode: "number" }).default(0).notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex("storage_usage_counters_bucket_scope_unique").on(table.bucket, table.scope)],
+);
+
+/** Monthly operation counts per bucket, used for the Class A and B budgets. */
+export const storageOperationCounters = pgTable(
+  "storage_operation_counters",
+  {
+    bucket: varchar("bucket", { length: 128 }).notNull(),
+    periodStart: timestamp("periodStart").notNull(),
+    classA: bigint("classA", { mode: "number" }).default(0).notNull(),
+    classB: bigint("classB", { mode: "number" }).default(0).notNull(),
+    uploads: bigint("uploads", { mode: "number" }).default(0).notNull(),
+    downloads: bigint("downloads", { mode: "number" }).default(0).notNull(),
+    deletes: bigint("deletes", { mode: "number" }).default(0).notNull(),
+    multipart: bigint("multipart", { mode: "number" }).default(0).notNull(),
+    blocked: bigint("blocked", { mode: "number" }).default(0).notNull(),
+  },
+  (table) => [uniqueIndex("storage_operation_counters_bucket_period_unique").on(table.bucket, table.periodStart)],
 );
 
 export const commonsCommunities = pgTable("commons_communities", {

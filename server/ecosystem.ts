@@ -25,6 +25,16 @@ import { ENV } from "./_core/env";
 import { getGithubConfigurationStatus, getGithubConnectionStatus, encryptGithubSecret, decryptGithubSecret } from "./_core/github";
 import { isNvidiaConfigured } from "./_core/nvidia";
 import { getDb } from "./db";
+import {
+  checkDownloadRate,
+  checkUploadRate,
+  deletePrimaryObject,
+  isStorageError,
+  missingPrimaryVariables,
+  primaryStorageConfigured,
+  storageBudgets,
+  storageStatus,
+} from "./storage";
 // service: an attachment list, a download and the admin review queue read
 // files that belong to other members.
 import { withServiceAccess } from "./_core/userScope";
@@ -79,7 +89,35 @@ function maxBytesFor(contentType: string) {
 }
 
 function storageConfigured() {
-  return Boolean(ENV.forgeApiUrl && ENV.forgeApiKey);
+  return primaryStorageConfigured();
+}
+
+/**
+ * Map a storage refusal to one clear API error. A cost-protection block is
+ * never hidden behind a generic server error.
+ */
+function storageTrpcError(error: unknown, fallback: string): TRPCError {
+  if (isStorageError(error)) {
+    switch (error.code) {
+      case "file-too-large":
+        return new TRPCError({ code: "BAD_REQUEST", message: error.message });
+      case "quota-exceeded":
+        return new TRPCError({ code: "FORBIDDEN", message: error.message });
+      case "budget-exhausted":
+      case "rate-limited":
+        return new TRPCError({ code: "TOO_MANY_REQUESTS", message: error.message });
+      case "usage-unavailable":
+      case "not-configured":
+      case "bucket-mismatch":
+        return new TRPCError({ code: "PRECONDITION_FAILED", message: error.message });
+      case "invalid-key":
+      case "recovery-protected":
+        return new TRPCError({ code: "BAD_REQUEST", message: error.message });
+      default:
+        break;
+    }
+  }
+  return new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: fallback });
 }
 
 type AttachmentRow = typeof attachments.$inferSelect;
@@ -117,14 +155,24 @@ async function canAccessAttachmentTarget(db: Db, row: AttachmentRow, viewer: Vie
 /* -------------------------------------------------------------- Attachments */
 
 export const attachmentsRouter = router({
-  config: publicProcedure.query(() => ({
-    configured: storageConfigured(),
-    maxBytes: MAX_UPLOAD_BYTES,
-    maxMediaBytes: MAX_MEDIA_UPLOAD_BYTES,
-    contentTypes: Array.from(ALLOWED_CONTENT_TYPES),
-    scanning: "none",
-    note: "Every upload stays quarantined until an administrator approves it. No virus scanner is connected.",
-  })),
+  config: publicProcedure.query(() => {
+    const budgets = storageBudgets();
+    return {
+      configured: storageConfigured(),
+      maxBytes: Math.min(MAX_UPLOAD_BYTES, budgets.maxFileBytes),
+      maxMediaBytes: Math.min(MAX_MEDIA_UPLOAD_BYTES, budgets.maxMediaBytes),
+      userQuotaBytes: budgets.userBytes,
+      contentTypes: Array.from(ALLOWED_CONTENT_TYPES),
+      scanning: "none",
+      note: "Every upload stays quarantined until an administrator approves it. No virus scanner is connected.",
+    };
+  }),
+
+  /** Admin view of both buckets. It never returns a credential. */
+  storageStatus: protectedProcedure.query(async ({ ctx }) => {
+    if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "Only an administrator can see storage usage." });
+    return storageStatus();
+  }),
 
   upload: protectedProcedure
     .input(
@@ -182,29 +230,49 @@ export const attachmentsRouter = router({
         if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "Only an administrator can attach lesson files." });
       }
 
+      // A burst of uploads is refused before any bytes are booked.
+      try {
+        await checkUploadRate(ctx.user.id);
+      } catch (error) {
+        throw storageTrpcError(error, "The file could not be stored. Try again later.");
+      }
+
       const sha256 = createHash("sha256").update(buffer).digest("hex");
       const safeName = input.fileName.replace(/[^\w.\- ]+/g, "_").slice(0, 120) || "file";
       let stored: { key: string };
       try {
         const { storagePut } = await import("./storage");
-        stored = await storagePut(`attachments/${ctx.user.id}/${sha256.slice(0, 16)}-${safeName}`, buffer, input.contentType);
-      } catch {
-        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "The file could not be stored. Try again later." });
+        stored = await storagePut(
+          `attachments/${ctx.user.id}/${sha256.slice(0, 16)}-${safeName}`,
+          buffer,
+          input.contentType,
+          { ownerId: ctx.user.id },
+        );
+      } catch (error) {
+        throw storageTrpcError(error, "The file could not be stored. Try again later.");
       }
-      const [inserted] = await db
-        .insert(attachments)
-        .values({
-          ownerId: ctx.user.id,
-          targetType: input.targetType,
-          targetId: input.targetId ?? null,
-          fileName: input.fileName.slice(0, 255),
-          contentType: input.contentType,
-          byteSize: buffer.length,
-          storageKey: stored.key,
-          sha256,
-          status: "quarantined",
-        })
-        .returning();
+      let inserted: AttachmentRow;
+      try {
+        [inserted] = await db
+          .insert(attachments)
+          .values({
+            ownerId: ctx.user.id,
+            targetType: input.targetType,
+            targetId: input.targetId ?? null,
+            fileName: input.fileName.slice(0, 255),
+            contentType: input.contentType,
+            byteSize: buffer.length,
+            storageKey: stored.key,
+            sha256,
+            status: "quarantined",
+          })
+          .returning();
+      } catch (error) {
+        // An object without a row can never be found or removed again, so it is
+        // removed now and its bytes go back to the budget.
+        await deletePrimaryObject(stored.key, { bytes: buffer.length, ownerId: ctx.user.id }).catch(() => undefined);
+        throw error;
+      }
       return { id: inserted.id, status: inserted.status };
     }),
 
@@ -252,6 +320,15 @@ export const attachmentsRouter = router({
     await withServiceAccess(() =>
       db.update(attachments).set({ status: input.approve ? "approved" : "blocked", reviewedBy: ctx.user.id, reviewedAt: new Date() }).where(eq(attachments.id, input.id)),
     );
+    if (!input.approve) {
+      // A rejected file is removed at once: it can never be downloaded, and its
+      // bytes must not stay booked against the owner's quota.
+      await deletePrimaryObject(rows[0].storageKey, { bytes: rows[0].byteSize, ownerId: rows[0].ownerId }).catch(
+        (error: unknown) => {
+          console.warn("[attachments] rejected file could not be removed", isStorageError(error) ? error.code : "unknown");
+        },
+      );
+    }
     return { status: input.approve ? "approved" : "blocked" };
   }),
 
@@ -268,9 +345,14 @@ export const attachmentsRouter = router({
       throw new TRPCError({ code: "FORBIDDEN", message: "You do not have access to this file." });
     }
     if (!storageConfigured()) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "File storage is not configured." });
-    const { storageGetSignedUrl } = await import("./storage");
-    const url = await storageGetSignedUrl(row.storageKey);
-    return { url, fileName: row.fileName, contentType: row.contentType };
+    try {
+      await checkDownloadRate(ctx.user.id);
+      const { storageGetSignedUrl } = await import("./storage");
+      const url = await storageGetSignedUrl(row.storageKey);
+      return { url, fileName: row.fileName, contentType: row.contentType };
+    } catch (error) {
+      throw storageTrpcError(error, "The file could not be opened. Try again later.");
+    }
   }),
 });
 
@@ -593,8 +675,8 @@ export const servicesRouter = router({
         configured: storageConfigured(),
         connected: storageConfigured(),
         account: null,
-        missing: storageConfigured() ? [] : ["BUILT_IN_FORGE_API_URL", "BUILT_IN_FORGE_API_KEY"],
-        note: "No virus scanner is connected. Uploads wait in quarantine.",
+        missing: storageConfigured() ? [] : missingPrimaryVariables(),
+        note: "Cloudflare R2, separate from the encrypted backup bucket. No virus scanner is connected. Uploads wait in quarantine.",
         href: "storage",
       },
       {

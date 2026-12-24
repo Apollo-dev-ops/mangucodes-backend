@@ -18,6 +18,13 @@ const ICONS: Record<string, keyof typeof Feather.glyphMap> = {
   judge: "terminal",
 };
 
+function formatBytes(bytes: number): string {
+  if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(2)} GB`;
+  if (bytes >= 1024 ** 2) return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
+  if (bytes >= 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${bytes} B`;
+}
+
 export default function ConnectedServicesScreen() {
   const C = useDesignColors();
   const responsive = useResponsive();
@@ -30,6 +37,7 @@ export default function ConnectedServicesScreen() {
   const discord = trpc.discord.status.useQuery(undefined, { enabled: Boolean(user) });
   const attachments = trpc.attachments.config.useQuery();
   const queue = trpc.attachments.reviewQueue.useQuery(undefined, { enabled: Boolean(user && discord.data?.isAdmin) });
+  const storageAdmin = trpc.attachments.storageStatus.useQuery(undefined, { enabled: Boolean(user && discord.data?.isAdmin) });
   const channels = trpc.commons.channels.list.useQuery(undefined, { enabled: Boolean(user && discord.data?.isAdmin) });
   const bridges = trpc.discord.bridges.useQuery(undefined, { enabled: Boolean(user && discord.data?.isAdmin) });
   const startGithubConnect = trpc.github.startConnect.useMutation();
@@ -151,6 +159,40 @@ export default function ConnectedServicesScreen() {
 
         {discord.data?.isAdmin ? (
           <>
+            <SectionHeader label="ADMIN" title="Storage budgets" />
+            {storageAdmin.isLoading ? <LoadingView label="Reading storage usage" /> : !storageAdmin.data ? (
+              <Txt variant="caption" color={C.faint}>Storage usage is not available.</Txt>
+            ) : (
+              <View style={{ gap: 8 }}>
+                <Card style={{ padding: 12, gap: 4 }}>
+                  <Txt variant="bodyBold" numberOfLines={1}>Primary application files</Txt>
+                  <Txt variant="monoSm" color={C.faint}>
+                    BUCKET {storageAdmin.data.primary.bucket ?? "NOT SET"} · {formatBytes(storageAdmin.data.primary.bytesUsed)} / {formatBytes(storageAdmin.data.primary.bytesLimit)} ({storageAdmin.data.primary.percentUsed}%)
+                  </Txt>
+                  <Txt variant="monoSm" color={C.faint}>
+                    CLASS A {storageAdmin.data.primary.classAUsed}/{storageAdmin.data.primary.classABudget} · CLASS B {storageAdmin.data.primary.classBUsed}/{storageAdmin.data.primary.classBBudget}
+                  </Txt>
+                  <Txt variant="monoSm" color={C.faint}>
+                    UPLOADS {storageAdmin.data.primary.uploads} · DOWNLOADS {storageAdmin.data.primary.downloads} · DELETES {storageAdmin.data.primary.deletes} · BLOCKED {storageAdmin.data.primary.blocked}
+                  </Txt>
+                  <Txt variant="caption" color={C.muted}>{storageAdmin.data.primary.note}</Txt>
+                </Card>
+                <Card style={{ padding: 12, gap: 4 }}>
+                  <Txt variant="bodyBold" numberOfLines={1}>Recovery backups</Txt>
+                  <Txt variant="monoSm" color={C.faint}>
+                    BUCKET {storageAdmin.data.recovery.bucket ?? "NOT SET IN THIS SERVICE"} · {formatBytes(storageAdmin.data.recovery.bytesUsed)} / {formatBytes(storageAdmin.data.recovery.bytesLimit)}
+                  </Txt>
+                  <Txt variant="caption" color={C.muted}>{storageAdmin.data.recovery.note}</Txt>
+                </Card>
+                <Txt variant="monoSm" color={storageAdmin.data.uploadsRestricted || storageAdmin.data.warning ? C.amber : C.green}>
+                  {storageAdmin.data.uploadsRestricted ? `RESTRICTED: ${storageAdmin.data.restrictionReason ?? "uploads are paused"}` : storageAdmin.data.warning ? "WARNING: USAGE IS NEAR A BUDGET" : "COST PROTECTION: NORMAL"}
+                </Txt>
+                <Txt variant="caption" color={C.faint}>
+                  {storageAdmin.data.estimates.application} {storageAdmin.data.estimates.cloudflareAccount}
+                </Txt>
+              </View>
+            )}
+
             <SectionHeader label="ADMIN" title="File quarantine" />
             {queue.isLoading ? <LoadingView label="Loading files" /> : !queue.data?.length ? (
               <Txt variant="caption" color={C.faint}>No files are waiting for review.</Txt>

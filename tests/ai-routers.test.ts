@@ -57,6 +57,18 @@ describe("new routers auth", () => {
     await expect(caller.aiSecurity.listIncidents()).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 
+  it("council.review requires admin", async () => {
+    const caller = appRouter.createCaller(makeCtx("user"));
+    await expect(caller.council.review({ question: "Is this design sound?" })).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("council.review requires auth", async () => {
+    const caller = appRouter.createCaller(makeCtx(null));
+    await expect(caller.council.review({ question: "Is this design sound?" })).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+  });
+
   it("modelVersions.register requires admin", async () => {
     const caller = appRouter.createCaller(makeCtx("user"));
     await expect(

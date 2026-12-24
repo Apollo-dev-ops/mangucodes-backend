@@ -1,5 +1,9 @@
 import { ENV } from "./env";
+import type { AssistantResult, ChatProviderRequest } from "./chatTypes";
 import type { Message } from "./messageTypes";
+
+/** The shared provider contract lives in `./chatTypes` so Groq can reuse it. */
+export type { AssistantResult, AssistantUsage } from "./chatTypes";
 
 /**
  * NVIDIA NIM client for the Nemotron reasoning model.
@@ -31,47 +35,8 @@ const MAX_TRANSPORT_ATTEMPTS = 3;
 const BASE_BACKOFF_MS = 600;
 const MAX_BACKOFF_MS = 20_000;
 
-export type AssistantUsage = {
-  promptTokens: number;
-  completionTokens: number;
-  reasoningTokens: number;
-  totalTokens: number;
-};
-
-export type AssistantResult = {
-  /** Final answer text. Empty string when the model produced no usable answer. */
-  content: string;
-  /** Private chain of thought. Never shown to users. */
-  reasoning: string;
-  model: string;
-  finishReason: string | null;
-  /** True when generation stopped at the token limit. */
-  truncated: boolean;
-  usage: AssistantUsage;
-  attempts: number;
-  latencyMs: number;
-};
-
-export type NvidiaRequest = {
-  messages: Message[];
-  /** Completion allowance. Clamped to the provider-supported range. */
-  maxTokens?: number;
-  /** Nemotron thinking mode. Disable for short, latency-sensitive answers. */
-  enableThinking?: boolean;
-  temperature?: number;
-  /** Per-attempt timeout. Defaults to N NVIDIA_TIMEOUT_MS or 60s. */
-  timeoutMs?: number;
-  signal?: AbortSignal;
-  /** Ask the provider for a JSON object response. */
-  jsonMode?: boolean;
-  /**
-   * Receive final answer text as it arrives. Private thinking is never passed
-   * to this callback. A call that is truncated mid-answer is retried, so the
-   * buffered text can be replaced by the retry text. The caller must treat
-   * streamed text as a draft until the final result arrives.
-   */
-  onDelta?: (delta: string, cumulative: string) => void;
-};
+/** The request and result types are shared with the Groq client. */
+export type NvidiaRequest = ChatProviderRequest;
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -169,7 +134,7 @@ async function callOnce(
   thinkingOverride?: boolean,
 ): Promise<SingleCall> {
   const payload: Record<string, unknown> = {
-    model: ENV.nvidiaModel,
+    model: request.model ?? ENV.nvidiaModel,
     messages: request.messages.map((message) => ({
       role: message.role,
       content: messageContentToText(message.content),
@@ -233,7 +198,7 @@ async function callOnce(
       result: {
         content,
         reasoning,
-        model: parsed.model ?? ENV.nvidiaModel,
+        model: parsed.model ?? request.model ?? ENV.nvidiaModel,
         finishReason,
         truncated: finishReason === "length",
         usage: {
@@ -263,7 +228,7 @@ async function callOnceStreaming(
   thinkingOverride?: boolean,
 ): Promise<SingleCall> {
   const payload: Record<string, unknown> = {
-    model: ENV.nvidiaModel,
+    model: request.model ?? ENV.nvidiaModel,
     messages: request.messages.map((message) => ({
       role: message.role,
       content: messageContentToText(message.content),
@@ -318,7 +283,7 @@ async function callOnceStreaming(
     let content = "";
     let reasoning = "";
     let finishReason: string | null = null;
-    let model = ENV.nvidiaModel;
+    let model = request.model ?? ENV.nvidiaModel;
     let usage: ProviderResponse["usage"];
 
     const handleEvent = (rawEvent: string) => {

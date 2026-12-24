@@ -109,7 +109,7 @@ import {
   startGithubInstall,
   unlinkGithubAccount,
 } from "./_core/github";
-import { protectedProcedure, publicProcedure, botProcedure, actorProcedure, router } from "./_core/trpc";
+import { protectedProcedure, publicProcedure, botProcedure, actorProcedure, adminProcedure, router } from "./_core/trpc";
 import {
   aiFeedback,
   aiSecurityIncidents,
@@ -120,6 +120,9 @@ import {
   toolAuditLog,
 } from "../drizzle/schema";
 import { isNvidiaConfigured, MAX_GENERATION_TOKENS } from "./_core/nvidia";
+import { isGroqConfigured } from "./_core/groq";
+import { councilFallbackModel, councilSeatCount, runCouncil } from "./_core/council";
+import { COUNCIL_SEATS } from "./_core/env";
 import { notifyUser } from "./notifications";
 import { coursesRouter, kahootRouter, studyRouter } from "./learning";
 import { attachmentsRouter, developerRouter, discordRouter, enqueueDiscordRelay, servicesRouter } from "./ecosystem";
@@ -3387,6 +3390,54 @@ export const appRouter = router({
         } catch (error) {
           throw toTrpcAiError(error);
         }
+      }),
+  }),
+
+  /**
+   * Engineering council, admin only. One question goes to several model seats
+   * in parallel, and each seat reports its own answer. A council answer is
+   * advice for a human approver, who stays the approver of record.
+   */
+  council: router({
+    status: adminProcedure.query(() => ({
+      seats: COUNCIL_SEATS,
+      defaultSeats: councilSeatCount(),
+      fallbackModel: councilFallbackModel(),
+      nvidiaConfigured: isNvidiaConfigured(),
+      groqConfigured: isGroqConfigured(),
+    })),
+
+    review: adminProcedure
+      .input(
+        z.object({
+          question: z.string().trim().min(3).max(4000),
+          /** Optional code or notes the seats should read with the question. */
+          context: z.string().max(20000).optional(),
+          seats: z.number().int().min(1).max(COUNCIL_SEATS.length).optional(),
+        }),
+      )
+      .mutation(async ({ input }) => {
+        const question = sanitizeInput(input.question);
+        if (containsInjection(question)) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Request blocked by safety filter." });
+        }
+        const context = input.context ? sanitizeInput(input.context) : "";
+        const content = context ? `${question}\n\n<context>\n${context}\n</context>` : question;
+
+        const outcome = await runCouncil({
+          messages: [{ role: "user", content }],
+          seats: input.seats,
+          maxTokens: 2048,
+          temperature: 0.3,
+        });
+
+        if (!outcome.ok) {
+          throw new TRPCError({
+            code: "SERVICE_UNAVAILABLE",
+            message: "No council seat answered. Try again later.",
+          });
+        }
+        return outcome;
       }),
   }),
 

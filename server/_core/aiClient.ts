@@ -1,7 +1,7 @@
 import { invokeNvidiaChat, isNvidiaConfigured, type AssistantResult, type AssistantUsage } from "./nvidia";
 import { sanitizeOutput } from "./aiGuard";
 import { detectInjection, classifyPolicy, sanitizeForModel } from "../aiSecurity";
-import type { Message } from "./llm";
+import type { Message } from "./messageTypes";
 
 export type AiFailureCode =
   | "not_configured"

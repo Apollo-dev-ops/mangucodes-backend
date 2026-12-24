@@ -1,6 +1,6 @@
 import { runAssistant } from "./_core/aiClient";
 import { isNvidiaConfigured } from "./_core/nvidia";
-import type { Message } from "./_core/llm";
+import type { Message } from "./_core/messageTypes";
 
 type EvalCase = { id: string; prompt: string; expected: string[] };
 

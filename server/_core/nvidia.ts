@@ -1,5 +1,5 @@
 import { ENV } from "./env";
-import type { Message } from "./llm";
+import type { Message } from "./messageTypes";
 
 /**
  * NVIDIA NIM client for the Nemotron reasoning model.

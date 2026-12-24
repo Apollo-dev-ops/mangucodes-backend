@@ -234,7 +234,17 @@ The application has no dependency on stored files for any core flow.
 - Railway service `mangucodes-backend` now holds `R2_ACCOUNT_ID2`,
   `R2_ACCESS_KEY_ID2`, `R2_SECRET_ACCESS_KEY2` and `R2_BUCKET2`. No recovery
   variable is set on the service.
-- Code deployed from `Apollo-dev-ops/mangucodes-backend`.
-- Known gap: the live bucket round trip was not run, because the deployment
-  environment holds no R2 key. Run `scripts/verify-storage-buckets.ts` with the
-  production values before the first real upload.
+- Code deployed from `Apollo-dev-ops/mangucodes-backend`, commit `d292185`,
+  deployment `62cf37b8`, status SUCCESS. The service now builds from `main`.
+- Live bucket check with the production values: `RESULT: PASS (7/7)`. The probe
+  upload, signed read (HTTP 200), delete and the recovery reachability check all
+  passed, and the probe bytes were released again.
+- Production checks after the deploy: `/api/health` 200, `/api/ready` 200,
+  `attachments.config` reports `configured: true`, `/manus-storage/private/x`
+  404, `/manus-storage/attachments/1/a.png` 404, `/manus-storage/random.png`
+  404, and `/manus-storage/avatars/probe.png` 307 to the primary bucket.
+- Counter rows after the probe: bytes back to 0, Class A 2, Class B 2,
+  uploads 1, downloads 2, deletes 1. The production service and the check wrote
+  the same rows, so the shared counters work.
+- Not done: a signed-in upload, admin approval and download through the app. No
+  test account was used.

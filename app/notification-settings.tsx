@@ -10,7 +10,7 @@ import { trpc } from "@/lib/trpc";
 export default function NotificationSettingsScreen() {
   const C = useDesignColors();
   const responsive = useResponsive();
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
   const prefs = trpc.commons.notificationPrefs.get.useQuery(undefined, { enabled: Boolean(user) });
   const update = trpc.commons.notificationPrefs.update.useMutation({ onSuccess: () => prefs.refetch() });
   const [readReceipts, setReadReceipts] = useState(false);
@@ -27,6 +27,8 @@ export default function NotificationSettingsScreen() {
   const replyVal = prefs.data ? prefs.data.replies : true;
   const dmVal = prefs.data ? prefs.data.dms : true;
 
+  // Hold the sign-in gate until the session check settles, without dropping the heading.
+  if (!user && loading) return <Screen responsive={responsive}><BackBar /><View style={{ padding: 24 }}><Txt variant="display" level={1}>Notifications.</Txt></View><LoadingView label="Checking your session" /></Screen>;
   if (!user) return <Screen responsive={responsive}><BackBar /><View style={{ padding: 24 }}><Txt variant="heading" level={1}>Sign in required</Txt></View></Screen>;
   if (prefs.isLoading) return <Screen responsive={responsive}><BackBar /><LoadingView label="Loading preferences" /></Screen>;
 

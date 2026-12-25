@@ -10,7 +10,7 @@ import { trpc } from "@/lib/trpc";
 export default function ModerationScreen() {
   const C = useDesignColors();
   const responsive = useResponsive();
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
   const gutter = responsive.horizontalGutter;
   const [showAudit, setShowAudit] = useState(false);
   const [reason, setReason] = useState("");
@@ -19,6 +19,9 @@ export default function ModerationScreen() {
   const audit = trpc.commons.moderation.audit.useQuery(undefined, { enabled: Boolean(user) && showAudit, retry: false });
   const resolve = trpc.commons.moderation.resolve.useMutation({ onSuccess: () => reports.refetch() });
 
+  // The heading stays in place while the session check runs, so a signed-in
+  // person sees neither the sign-in gate nor a missing heading.
+  if (!user && loading) return <Screen responsive={responsive}><BackBar /><View style={{ padding: 24 }}><Txt variant="display" level={1}>Moderation.</Txt></View><LoadingView label="Checking your session" /></Screen>;
   if (!user) return <Screen responsive={responsive}><BackBar /><View style={{ padding: 24, alignItems: "center" }}><Txt variant="heading" level={1}>Sign in required</Txt></View></Screen>;
   if (reports.isError) return <Screen responsive={responsive}><BackBar /><View style={{ padding: 24, alignItems: "center" }}><Txt variant="heading">Admin access required</Txt><Txt variant="body" color={C.muted} style={{ marginTop: 6, textAlign: "center" }}>Only an administrator can view moderation reports.</Txt></View></Screen>;
   if (reports.isLoading) return <Screen responsive={responsive}><BackBar /><LoadingView label="Loading reports" /></Screen>;

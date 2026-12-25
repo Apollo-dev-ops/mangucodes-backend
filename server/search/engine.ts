@@ -34,23 +34,14 @@ import {
   partitionTags,
   tagMatchesTexts,
   type ContentType,
+  type SearchItem,
   type TagDefinition,
-} from "./taxonomy";
+} from "../../shared/search/taxonomy";
 
 export type Db = NonNullable<Awaited<ReturnType<typeof getDb>>>;
 
-export type SearchItem = {
-  id: string;
-  type: ContentType;
-  title: string;
-  description: string;
-  /** Short metadata labels that suit the content type. */
-  meta: string[];
-  author?: string;
-  date?: string;
-  href: string;
-  tags: string[];
-};
+// The item shape is shared with the client, so it lives in `shared/`.
+export type { SearchItem };
 
 type SearchParams = {
   q: string;

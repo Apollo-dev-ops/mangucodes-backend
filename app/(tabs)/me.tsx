@@ -59,7 +59,7 @@ export default function MeScreen() {
   const responsive = useResponsive();
   const { isDesktop } = responsive;
   const router = useRouter();
-  const { user, logout } = useAuth();
+  const { user, loading, logout } = useAuth();
   const profile = trpc.profile.me.useQuery(undefined, { enabled: Boolean(user) });
   const learning = trpc.learn.myLearning.useQuery(undefined, { enabled: Boolean(user) });
   const notifications = trpc.notifications.list.useQuery(undefined, { enabled: Boolean(user) });
@@ -71,6 +71,25 @@ export default function MeScreen() {
     utils.invalidate();
     router.replace("/welcome");
   };
+
+  // Keep the title, heading and landmark in place while the session check runs,
+  // and never show the guest card to a person who may be signed in.
+  if (!user && loading) {
+    return (
+      <Screen responsive={responsive}>
+        <BrandHeader />
+        <View style={{ paddingHorizontal: gutter, paddingBottom: 40 }}>
+          <Txt variant="label" color={C.cobalt} style={{ marginTop: 12 }}>Your corner</Txt>
+          <Txt variant="display" level={1} style={{ marginTop: 4 }}>Profile.</Txt>
+          <View style={{ gap: 12, marginTop: 20 }}>
+            <Skeleton height={72} />
+            <Skeleton height={150} />
+            <Skeleton height={200} />
+          </View>
+        </View>
+      </Screen>
+    );
+  }
 
   if (!user) {
     return (

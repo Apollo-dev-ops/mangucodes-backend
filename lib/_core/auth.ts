@@ -90,6 +90,27 @@ export async function getUserInfo(): Promise<User | null> {
   }
 }
 
+/**
+ * Read the cached user without waiting for storage.
+ *
+ * On web the cache is in localStorage, so this is synchronous. The first
+ * render can then show the signed-in shell instead of a guest screen while the
+ * server session check runs. Native storage is async, so native returns null
+ * here and `getUserInfo` fills the cache.
+ */
+export function readUserInfoSync(): User | null {
+  if (Platform.OS !== "web") return null;
+  try {
+    const raw = window.localStorage.getItem(USER_INFO_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as User | null;
+    if (!parsed || typeof parsed.id !== "number") return null;
+    return { ...parsed, lastSignedIn: new Date(parsed.lastSignedIn) };
+  } catch {
+    return null;
+  }
+}
+
 export async function setUserInfo(user: User): Promise<void> {
   try {
     console.log("[Auth] Setting user info...");

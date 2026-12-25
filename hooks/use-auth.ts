@@ -16,11 +16,13 @@ const AuthContext = createContext<AuthState | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
-  const [user, setUser] = useState<Auth.User | null>(null);
+  // Start from the cached user on web so a signed-in person never sees a guest
+  // screen while the session check runs. The check still decides the result.
+  const [user, setUser] = useState<Auth.User | null>(() => Auth.readUserInfoSync());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
   const refreshGeneration = useRef(0);
-  const signedInUser = useRef<Auth.User | null>(null);
+  const signedInUser = useRef<Auth.User | null>(user);
 
   const refresh = useCallback(async () => {
     const requestGeneration = ++refreshGeneration.current;

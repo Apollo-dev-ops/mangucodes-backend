@@ -16,7 +16,7 @@ import { trpc } from "@/lib/trpc";
 export default function CouncilReviewScreen() {
   const C = useDesignColors();
   const responsive = useResponsive();
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
   const gutter = responsive.horizontalGutter;
   const [question, setQuestion] = useState("");
   const [context, setContext] = useState("");
@@ -24,6 +24,19 @@ export default function CouncilReviewScreen() {
   // The server owns the admin check: `council.status` refuses anyone else.
   const status = trpc.council.status.useQuery(undefined, { enabled: Boolean(user), retry: false });
   const review = trpc.council.review.useMutation();
+
+  // Hold the sign-in gate until the session check settles, without dropping the heading.
+  if (!user && loading) {
+    return (
+      <Screen responsive={responsive}>
+        <BackBar />
+        <View style={{ padding: 24 }}>
+          <Txt variant="display" level={1}>Council review.</Txt>
+        </View>
+        <LoadingView label="Checking your session" />
+      </Screen>
+    );
+  }
 
   if (!user) {
     return (

@@ -43,7 +43,9 @@ export default function CommunityScreen() {
   const responsive = useResponsive();
   const { isDesktop } = responsive;
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
+  // Hold guest-only content until the session check settles.
+  const guest = !loading && !user;
   const utils = trpc.useUtils();
   const [sort, setSort] = useState<"hot" | "new">("hot");
   const [community, setCommunity] = useState("all");
@@ -108,7 +110,7 @@ export default function CommunityScreen() {
         return (
           <View style={{ marginTop: 12, gap: 16 }}>
             <Txt variant="body" color={C.inkSoft}>
-              {user ? `Welcome back, ${user.name ?? "friend"}. Your conversations, communities and saved items.` : "Sign in to see your personal workspace."}
+              {loading ? "Loading your workspace…" : user ? `Welcome back, ${user.name ?? "friend"}. Your conversations, communities and saved items.` : "Sign in to see your personal workspace."}
             </Txt>
             {user ? (
               <>
@@ -208,6 +210,8 @@ export default function CommunityScreen() {
         />
         {user ? (
           <Button title="New post" icon="edit-3" small onPress={() => router.push("/post/new")} />
+        ) : loading ? (
+          <Skeleton height={36} width={110} />
         ) : (
           <Button title="Sign in to post" variant="outline" small onPress={() => router.push("/welcome")} />
         )}
@@ -267,7 +271,7 @@ export default function CommunityScreen() {
           ))}
         </Card>
       ) : (
-        <EmptyState icon="message-circle" title="Nothing here yet." body="Have a question or a build to share? Start the conversation." action={user ? "New post" : "Sign in"} onAction={() => router.push(user ? "/post/new" : "/welcome")} />
+        <EmptyState icon="message-circle" title="Nothing here yet." body="Have a question or a build to share? Start the conversation." action={loading ? undefined : user ? "New post" : "Sign in"} onAction={loading ? undefined : () => router.push(user ? "/post/new" : "/welcome")} />
       )}
 
       <View style={{ marginTop: 20, alignItems: "center" }}>
@@ -335,7 +339,7 @@ export default function CommunityScreen() {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="New post"
-          onPress={() => router.push(user ? "/post/new" : "/welcome")}
+          onPress={() => { if (loading) return; router.push(user ? "/post/new" : "/welcome"); }}
           style={({ pressed }) => [
             {
               position: "absolute",

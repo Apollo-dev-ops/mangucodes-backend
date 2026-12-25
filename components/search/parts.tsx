@@ -9,7 +9,7 @@ import { useReducedMotion } from "@/hooks/use-reduced-motion";
 import { useResponsive } from "@/hooks/use-responsive";
 import { formatDate } from "@/lib/format";
 import { CONTENT_TYPES } from "@/lib/search-config";
-import type { SearchItem } from "@/server/search/engine";
+import type { SearchItem } from "@/shared/search/taxonomy";
 
 /** The search entry on the landing screen. It opens the dedicated search page. */
 export function SearchEntryButton({ onPress, placeholder = "Search ManguCodes..." }: { onPress: () => void; placeholder?: string }) {

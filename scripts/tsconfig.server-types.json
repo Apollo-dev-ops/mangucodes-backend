@@ -1,0 +1,12 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "noEmit": false,
+    "rootDir": "..",
+    "outDir": "../server-types",
+    "types": []
+  },
+  "include": ["../server/**/*.ts", "../drizzle/schema.ts", "../shared/**/*.ts"]
+}

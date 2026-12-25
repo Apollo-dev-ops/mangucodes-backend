@@ -11,7 +11,7 @@ import { useReducedMotion } from "@/hooks/use-reduced-motion";
 import { useResponsive } from "@/hooks/use-responsive";
 import { clearSearchHistory, loadSearchHistory, normalizeQuery, recordSearch, type SearchHistoryEntry } from "@/lib/search-history";
 import { buildResultsHref, CONTENT_TYPES, SEARCH_LANDING } from "@/lib/search-config";
-import { formatCount } from "@/server/search/taxonomy";
+import { formatCount } from "@/shared/search/taxonomy";
 import { trpc } from "@/lib/trpc";
 
 export default function SearchQueryScreen() {

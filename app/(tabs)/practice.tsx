@@ -18,7 +18,9 @@ export default function PracticeScreen() {
   const responsive = useResponsive();
   const { isMobile } = responsive;
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
+  // Guest prompts wait for the session check, so a signed-in person never sees them.
+  const guest = !loading && !user;
   const [platform, setPlatform] = useState<Platform>("all");
   const [topic, setTopic] = useState("all");
   const [difficulty, setDifficulty] = useState<Difficulty | undefined>(undefined);
@@ -213,7 +215,7 @@ export default function PracticeScreen() {
           </Card>
         )}
 
-        {!user ? (
+        {guest ? (
           <Card style={{ marginTop: 16, backgroundColor: C.cobaltSoft, borderWidth: 0 }}>
             <Txt variant="bodyBold">Ready to submit?</Txt>
             <Txt variant="body" color={C.inkSoft} style={{ marginTop: 4 }}>

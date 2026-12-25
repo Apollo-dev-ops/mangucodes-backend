@@ -13,6 +13,23 @@ export type ContentType = "lesson" | "problem" | "project" | "post" | "member" |
 export type Difficulty = "beginner" | "intermediate" | "advanced";
 export type TagCategoryKey = "topics" | "technologies" | "difficulty" | "contentTypes";
 
+/**
+ * One search hit as the client renders it. It lives here, with the taxonomy,
+ * because the client needs the type and must not import server code.
+ */
+export type SearchItem = {
+  id: string;
+  type: ContentType;
+  title: string;
+  description: string;
+  /** Short metadata labels that suit the content type. */
+  meta: string[];
+  author?: string;
+  date?: string;
+  href: string;
+  tags: string[];
+};
+
 export const CONTENT_TYPES: { type: ContentType; label: string; plural: string; icon: string }[] = [
   { type: "lesson", label: "Lesson", plural: "Lessons", icon: "book-open" },
   { type: "problem", label: "Problem", plural: "Problems", icon: "code" },

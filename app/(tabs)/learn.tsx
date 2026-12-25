@@ -22,7 +22,9 @@ export default function LearnScreen() {
   const responsive = useResponsive();
   const { isDesktop, isTablet } = responsive;
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
+  // Guest prompts wait for the session check, so a signed-in person never sees them.
+  const guest = !loading && !user;
   const [subject, setSubject] = useState("all");
   const paths = trpc.learn.paths.useQuery();
   const mine = trpc.learn.myLearning.useQuery(undefined, { enabled: Boolean(user) });
@@ -214,7 +216,7 @@ export default function LearnScreen() {
           <Button title="Open book library" small variant="outline" iconRight="arrow-right" onPress={() => router.push("/library")} style={{ marginTop: 14, alignSelf: "flex-start" }} />
         </Card>
 
-        {!user ? (
+        {guest ? (
           <Card style={{ marginTop: 16, backgroundColor: C.cobaltSoft, borderWidth: 0 }}>
             <Txt variant="bodyBold">Want to keep your progress?</Txt>
             <Txt variant="body" color={C.inkSoft} style={{ marginTop: 4 }}>

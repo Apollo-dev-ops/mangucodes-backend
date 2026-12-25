@@ -14,7 +14,7 @@ const ROLES = ["owner", "admin", "moderator", "mentor", "contributor", "member",
 export default function CommunityAdminScreen() {
   const C = useDesignColors();
   const responsive = useResponsive();
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
   const gutter = responsive.horizontalGutter;
   const [selectedId, setSelectedId] = useState<number | null>(null);
 
@@ -26,6 +26,8 @@ export default function CommunityAdminScreen() {
   const approveMember = trpc.commons.communities.approveMember.useMutation({ onSuccess: () => members.refetch() });
   const rejectMember = trpc.commons.communities.rejectMember.useMutation({ onSuccess: () => members.refetch() });
 
+  // Hold the sign-in gate until the session check settles, without dropping the heading.
+  if (!user && loading) return <Screen responsive={responsive}><BackBar /><View style={{ padding: 24 }}><Txt variant="display" level={1}>Community admin.</Txt></View><LoadingView label="Checking your session" /></Screen>;
   if (!user) return <Screen responsive={responsive}><BackBar /><View style={{ padding: 24 }}><Txt variant="heading" level={1}>Sign in required</Txt></View></Screen>;
 
   const profileMap = new Map<number, any>((profiles.data ?? []).map((p: any) => [p.userId, p]));

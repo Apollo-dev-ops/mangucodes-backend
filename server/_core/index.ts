@@ -18,6 +18,7 @@ import { getSessionCsrfHash } from "./sessions";
 import { clearLegacySessionCookie } from "./cookies";
 import { createSecurityHeaders } from "./securityHeaders";
 import { createRequestIdMiddleware } from "./requestId";
+import { recordErrorEvent } from "./errorEvents";
 import { seedDatabase } from "../seed";
 import { getDb, closeDb } from "../db";
 import { shouldSeed, trustProxySetting, warnsAboutUntrustedEdge } from "./startupConfig";
@@ -185,7 +186,34 @@ async function startServer() {
     });
   });
 
-  app.use("/api/trpc", createExpressMiddleware({ router: appRouter, createContext }));
+    // In-house error tracker (Stage 2 item 2.5): record uncaught Express errors.
+  app.use((err: unknown, req: express.Request, res: express.Response, next: express.NextFunction) => {
+    void recordErrorEvent({
+      message: err instanceof Error ? err.message : String(err),
+      stack: err instanceof Error ? err.stack ?? null : null,
+      route: req.path,
+      requestId: (req as { requestId?: string }).requestId ?? null,
+      metadata: { source: "express" },
+    });
+    next(err);
+  });
+
+  app.use("/api/trpc", createExpressMiddleware({
+      router: appRouter,
+      createContext,
+      onError: ({ error, path, ctx, req }) => {
+        void recordErrorEvent({
+          message: error.message,
+          stack: error.stack ?? null,
+          route: path ? `/api/trpc/${path}` : "/api/trpc",
+          requestId: (req as { requestId?: string } | undefined)?.requestId ?? null,
+          userId: ctx?.user?.id ?? null,
+          metadata: { code: error.code },
+        });
+        console.error("[trpc]", path, error.code, error.message);
+      },
+    }),
+  );
 
   // Serve the exported Expo web build when it exists (production). In
   // development, proxy to the Expo Metro server on port 8081 instead.

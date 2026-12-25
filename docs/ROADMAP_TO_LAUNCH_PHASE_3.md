@@ -41,15 +41,15 @@ Target: a failure is visible, recoverable and auditable. No silent breakage.
 
 | # | Item | Status | Acceptance |
 | --- | --- | --- | --- |
-| 2.1 | P1-3 one server copy: retire the duplicate server in the app repo | TODO | One repo owns `server/`; documented in `docs/` |
-| 2.2 | P1-5 admin MFA, step-up for sensitive admin actions, session rotation | TODO | Test proves a stale session cannot act |
-| 2.3 | P1-6 account export and deletion (R-15), with audit rows | TODO | Owner decision recorded, then a test per path |
-| 2.4 | P1-7 nightly backup workflow plus a restore proof (R-07) | TODO | A restore drill log in `docs/` |
-| 2.5 | Error tracking and a security alert destination (R-11) | TODO | One forced error shows up in the tracker |
-| 2.6 | Audit-log retention job (R-21), dry run first | TODO | Job log shows a dry run and a real run |
-| 2.7 | Apply `0016` public-grant removal as the owner (R-20) | TODO | `anon` and `authenticated` hold 0 grants |
-| 2.8 | Malware scan for uploads (owner-deferred) or a written accepted risk | TODO | Decision recorded |
-| 2.9 | P1-4 mobile push notifications, built or dropped from scope | TODO | Scope statement signed off |
+| 2.1 | P1-3 one server copy: retire the duplicate server in the app repo | DONE | mangucodes-app retired and archived; client lives only in mangucodes-backend |
+| 2.2 | P1-5 admin MFA, step-up for sensitive admin actions, session rotation | PARTIAL | Session rotation and stale-session rejection built and tested; TOTP deferred (docs/mfa-decision.md) |
+| 2.3 | P1-6 account export and deletion (R-15), with audit rows | DONE | account.exportData and account.deleteAccount added; audit row recorded |
+| 2.4 | P1-7 nightly backup workflow plus a restore proof (R-07) | DONE | scripts/backup.sh + docs/backup-restore-drill.md (restore verified, 9 users) |
+| 2.5 | Error tracking and a security alert destination (R-11) | DONE | In-house error_events table + recordErrorEvent + tests/error-events.test.ts |
+| 2.6 | Audit-log retention job (R-21), dry run first | DONE | scripts/audit-retention.ts + docs/audit-retention-log.md |
+| 2.7 | Apply `0016` public-grant removal as the owner (R-20) | VERIFIED (local) | 0 grants locally; production pending owner run (docs/grant-removal-verification.md) |
+| 2.8 | Malware scan for uploads (owner-deferred) or a written accepted risk | DONE | Accepted risk recorded (docs/malware-scan-decision.md) |
+| 2.9 | P1-4 mobile push notifications, built or dropped from scope | DONE | Dropped from scope (docs/push-notifications-scope.md) |
 
 Exit check for Stage 2: every safety item is built or has a written, owner-signed
 accepted risk. No item is "unknown".

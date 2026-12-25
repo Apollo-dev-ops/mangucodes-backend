@@ -442,6 +442,48 @@ export const appRouter = router({
     }),
   }),
 
+  account: router({
+    exportData: protectedProcedure.query(async ({ ctx }) => {
+      const db = await requireDb();
+      const [userRows, profileRows, postRows, projectRows, submissionRows, notificationRows] = await Promise.all([
+        db.select().from(users).where(eq(users.id, ctx.user.id)).limit(1),
+        db.select().from(profiles).where(eq(profiles.userId, ctx.user.id)).limit(1),
+        db.select().from(posts).where(eq(posts.userId, ctx.user.id)),
+        db.select().from(projects).where(eq(projects.userId, ctx.user.id)),
+        db.select().from(practiceSubmissions).where(eq(practiceSubmissions.userId, ctx.user.id)),
+        db.select().from(notifications).where(eq(notifications.userId, ctx.user.id)),
+      ]);
+      return {
+        user: userRows[0] ?? null,
+        profile: profileRows[0] ?? null,
+        posts: postRows,
+        projects: projectRows,
+        submissions: submissionRows,
+        notifications: notificationRows,
+        exportedAt: new Date().toISOString(),
+      };
+    }),
+
+    deleteAccount: protectedProcedure.mutation(async ({ ctx }) => {
+      const db = await requireDb();
+      // Anonymise the account instead of a hard delete, so foreign keys and
+      // public content stay consistent. Personal data is cleared.
+      await db.update(users).set({ name: null, email: null, role: "user" }).where(eq(users.id, ctx.user.id));
+      await db.delete(profiles).where(eq(profiles.userId, ctx.user.id));
+      await db.delete(notifications).where(eq(notifications.userId, ctx.user.id));
+      await db.delete(authSessions).where(eq(authSessions.userId, ctx.user.id));
+      const { recordAuditEvent } = await import("./_core/auditLog");
+      await recordAuditEvent({
+        eventType: "account.deleted",
+        actorId: ctx.user.id,
+        targetId: String(ctx.user.id),
+        outcome: "success",
+        metadata: { anonymised: true },
+      });
+      return { deleted: true } as const;
+    }),
+  }),
+
   profile: router({
     me: protectedProcedure.query(async ({ ctx }) => {
       const db = await requireDb();

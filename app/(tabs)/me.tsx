@@ -78,7 +78,7 @@ export default function MeScreen() {
         <BrandHeader />
         <ScrollView contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: 40 }}>
           <Txt variant="label" color={C.cobalt} style={{ marginTop: 12 }}>Your corner</Txt>
-          <Txt variant="display" style={{ marginTop: 4 }}>Profile.</Txt>
+          <Txt variant="display" level={1} style={{ marginTop: 4 }}>Profile.</Txt>
           <Card style={{ marginTop: 20, backgroundColor: C.cobaltSoft, borderWidth: 0 }}>
             <BrandMark size={44} />
             <Txt variant="h3" style={{ marginTop: 14 }}>Sign in to make this yours.</Txt>

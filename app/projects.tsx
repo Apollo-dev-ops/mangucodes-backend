@@ -33,7 +33,7 @@ export default function ProjectsScreen() {
       <BackBar right={user ? <Pressable accessibilityRole="button" accessibilityLabel="Start a project" onPress={() => router.push("/project/new")} style={styles.add}><Feather name="plus" size={16} color={C.onAccent} /></Pressable> : undefined} />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 32 }} showsVerticalScrollIndicator={false}>
         <Txt variant="label" color={C.cobalt}>BUILD LOG</Txt>
-        <Txt variant="display" style={{ marginTop: 4 }}>Projects.</Txt>
+        <Txt variant="display" level={1} style={{ marginTop: 4 }}>Projects.</Txt>
         <Txt variant="body" color={C.muted} style={{ marginTop: 6, maxWidth: 340 }}>
           What members are making: robots, study tools, payment demos and the occasional beautiful experiment.
         </Txt>

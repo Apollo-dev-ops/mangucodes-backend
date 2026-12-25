@@ -83,7 +83,7 @@ export default function LessonScreen() {
       />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 130 }} showsVerticalScrollIndicator={false}>
         <Txt variant="label" color={C.cobalt}>{path.title.toUpperCase()}</Txt>
-        <Txt variant="display" style={{ marginTop: 7 }}>{lesson.title}</Txt>
+        <Txt variant="display" level={1} style={{ marginTop: 7 }}>{lesson.title}</Txt>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 10 }}>
           <View style={{ width: 20, height: 1, backgroundColor: C.lineDark }} />
           <Txt variant="monoSm" color={C.faint}>LESSON · {lesson.estMinutes} MINUTES</Txt>

@@ -409,7 +409,7 @@ export default function HomeScreen() {
       >
         <View style={{ marginTop: 12 }}>
           <Txt variant="label" color={C.cobalt}>{todayLine()}</Txt>
-          <Txt variant="display" style={{ marginTop: 4 }}>
+          <Txt variant="display" level={1} style={{ marginTop: 4 }}>
             {greeting()}, {firstName}.
           </Txt>
           <Txt variant="bodyLarge" color={C.inkSoft} style={{ marginTop: 6, maxWidth: 560 }}>

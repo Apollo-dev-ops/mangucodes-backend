@@ -283,7 +283,7 @@ export default function LiveScreen() {
   ) : (
     <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 36 }}>
       <Txt variant="label" color={C.cobalt}>COMMONS</Txt>
-      <Txt variant="display" style={{ marginTop: 4 }}>Live rooms.</Txt>
+      <Txt variant="display" level={1} style={{ marginTop: 4 }}>Live rooms.</Txt>
       <Txt variant="body" color={C.muted} style={{ marginTop: 6 }}>
         Join or create a voice and video room. Share the room name with others to meet there.
       </Txt>

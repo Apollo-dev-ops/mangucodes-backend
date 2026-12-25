@@ -40,7 +40,7 @@ export default function NotificationSettingsScreen() {
       <BackBar />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 36 }}>
         <Txt variant="label" color={C.cobalt}>COMMONS</Txt>
-        <Txt variant="display" style={{ marginTop: 4 }}>Notifications.</Txt>
+        <Txt variant="display" level={1} style={{ marginTop: 4 }}>Notifications.</Txt>
         <View style={{ gap: 10, marginTop: 16 }}>
           {[
             { label: "Mentions", value: mentionVal, key: "mentions" as const },

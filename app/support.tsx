@@ -70,7 +70,7 @@ export default function SupportScreen() {
       <BackBar />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 32 }} showsVerticalScrollIndicator={false}>
         <Txt variant="label" color={C.cobalt}>HELP DESK</Txt>
-        <Txt variant="display" style={{ marginTop: 4 }}>Support.</Txt>
+        <Txt variant="display" level={1} style={{ marginTop: 4 }}>Support.</Txt>
         <Txt variant="body" color={C.muted} style={{ marginTop: 6, maxWidth: 340 }}>
           Stuck on a lesson, a login or a broken build? Ask here and a mentor will pick it up.
         </Txt>

@@ -52,7 +52,7 @@ export default function PathScreen() {
       <BackBar right={<Chip label={`${data.lessons.length} LESSONS`} tone="lime" />} />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 120 }} showsVerticalScrollIndicator={false}>
         <Txt variant="label" color={C.cobalt}>{data.subject} · {data.difficulty.toUpperCase()}</Txt>
-        <Txt variant="display" style={{ marginTop: 6 }}>{data.title}</Txt>
+        <Txt variant="display" level={1} style={{ marginTop: 6 }}>{data.title}</Txt>
         <Txt variant="body" color={C.inkSoft} style={{ marginTop: 10, lineHeight: 23 }}>{data.description}</Txt>
 
         <View style={{ flexDirection: "row", gap: 10, marginTop: 16 }}>

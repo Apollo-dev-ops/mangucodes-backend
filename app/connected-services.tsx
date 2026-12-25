@@ -92,7 +92,7 @@ export default function ConnectedServicesScreen() {
       <BackBar right={<Chip label="CONNECTED SERVICES" tone="lime" />} />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 44 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <Txt variant="label" color={C.cobalt} style={{ marginTop: 8 }}>INTEGRATIONS</Txt>
-        <Txt variant="display" style={{ marginTop: 4 }}>Connected services.</Txt>
+        <Txt variant="display" level={1} style={{ marginTop: 4 }}>Connected services.</Txt>
         <Txt variant="body" color={C.muted} style={{ marginTop: 6, maxWidth: 380 }}>
           Every external service in one list. Each card shows if it is configured, who is linked, and what is missing.
         </Txt>

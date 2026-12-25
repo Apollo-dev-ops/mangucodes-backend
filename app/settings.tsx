@@ -195,7 +195,7 @@ export default function SettingsScreen() {
       <BackBar right={saved ? <Txt variant="caption" color={C.green}>Saved</Txt> : undefined} />
       <ScrollView contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: 48, width: "100%", maxWidth: 900, alignSelf: "center" }} keyboardShouldPersistTaps="handled">
         <Txt variant="label" color={C.cobalt}>Your account</Txt>
-        <Txt variant="display" style={{ marginTop: 4 }}>Settings.</Txt>
+        <Txt variant="display" level={1} style={{ marginTop: 4 }}>Settings.</Txt>
         {saved ? <View style={{ marginTop: 14 }}><Toast message="Your changes are saved." tone="success" /></View> : null}
 
         <View style={{ marginTop: 20, gap: 20 }}>

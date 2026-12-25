@@ -60,7 +60,7 @@ export default function NotificationsScreen() {
       />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 30, width: "100%", maxWidth: 880, alignSelf: "center" }} showsVerticalScrollIndicator={false}>
         <Txt variant="label" color={C.cobalt}>YOUR INBOX</Txt>
-        <Txt variant="display" style={{ marginTop: 4 }}>Notifications.</Txt>
+        <Txt variant="display" level={1} style={{ marginTop: 4 }}>Notifications.</Txt>
         <Txt variant="body" color={C.muted} style={{ marginTop: 6 }}>
           Replies, contest calls, event changes and club announcements.
         </Txt>

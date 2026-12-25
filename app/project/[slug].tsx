@@ -53,7 +53,7 @@ export default function ProjectScreen() {
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
         <Chip label={(PROJECT_STATUS[project.status] ?? project.status).toUpperCase()} tone={project.status === "completed" ? "success" : project.status === "recruiting" ? "lime" : "default"} />
         {(query.data as any)?.community?.slug ? <Chip label={`${(query.data as any).community.icon} ${(query.data as any).community.name}`} tone="default" style={{ marginTop: 8 }} /> : null}
-        <Txt variant="display" style={{ marginTop: 10 }}>{project.title}</Txt>
+        <Txt variant="display" level={1} style={{ marginTop: 10 }}>{project.title}</Txt>
         <Txt variant="body" color={C.inkSoft} style={{ marginTop: 8, lineHeight: 23 }}>{project.summary}</Txt>
 
         <Pressable onPress={() => router.push(`/member/${owner.username}`)} style={{ marginTop: 16 }}>

@@ -115,7 +115,7 @@ export default function ProblemScreen() {
             {problem.difficulty.toUpperCase()}
           </Txt>
         </View>
-        <Txt variant="display" style={{ marginTop: 5, fontSize: 30, lineHeight: 34 }}>{problem.title}</Txt>
+        <Txt variant="display" level={1} style={{ marginTop: 5, fontSize: 30, lineHeight: 34 }}>{problem.title}</Txt>
 
         <View style={{ marginTop: 14 }}>
           <Segmented

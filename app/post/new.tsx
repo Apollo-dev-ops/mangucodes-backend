@@ -110,7 +110,7 @@ export default function NewPostScreen() {
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
           <Txt variant="label" color={C.cobalt}>THE LAB</Txt>
-          <Txt variant="display" style={{ marginTop: 4 }}>Say something useful.</Txt>
+          <Txt variant="display" level={1} style={{ marginTop: 4 }}>Say something useful.</Txt>
           <Txt variant="body" color={C.muted} style={{ marginTop: 6 }}>
             Share a bug, a build log, a question or a resource. Include what you already tried.
           </Txt>

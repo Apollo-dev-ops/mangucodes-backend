@@ -56,7 +56,7 @@ export default function LearnScreen() {
       >
         <View style={{ marginTop: 12 }}>
           <Txt variant="label" color={C.cobalt}>Curriculum</Txt>
-          <Txt variant="display" style={{ marginTop: 4 }}>Learn by doing.</Txt>
+          <Txt variant="display" level={1} style={{ marginTop: 4 }}>Learn by doing.</Txt>
           <Txt variant="bodyLarge" color={C.inkSoft} style={{ marginTop: 6, maxWidth: 560 }}>
             Short, practical paths written by ManguCodes mentors. Every lesson ends with something you can run.
           </Txt>

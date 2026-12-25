@@ -27,7 +27,7 @@ export default function LeaderboardScreen() {
       <BackBar />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 32 }} showsVerticalScrollIndicator={false}>
         <Txt variant="label" color={C.cobalt}>THE STANDINGS</Txt>
-        <Txt variant="display" style={{ marginTop: 4 }}>Leaderboard.</Txt>
+        <Txt variant="display" level={1} style={{ marginTop: 4 }}>Leaderboard.</Txt>
         <Txt variant="body" color={C.muted} style={{ marginTop: 6, maxWidth: 340 }}>
           XP comes from lessons, reviewed solutions, projects and helping people in The Lab. Consistency wins.
         </Txt>

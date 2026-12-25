@@ -153,7 +153,7 @@ export default function ProjectFormScreen() {
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
           <Txt variant="label" color={C.cobalt}>{editingId ? "KEEP IT CURRENT" : "SHOW YOUR WORK"}</Txt>
-          <Txt variant="display" style={{ marginTop: 4 }}>{editingId ? "Edit project." : "New project."}</Txt>
+          <Txt variant="display" level={1} style={{ marginTop: 4 }}>{editingId ? "Edit project." : "New project."}</Txt>
           <Txt variant="body" color={C.muted} style={{ marginTop: 6 }}>
             Small and finished beats big and imaginary. Add links so people can try it.
           </Txt>

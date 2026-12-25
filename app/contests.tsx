@@ -30,7 +30,7 @@ export default function ContestsScreen() {
       <BackBar />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 30 }} showsVerticalScrollIndicator={false}>
         <Txt variant="label" color={C.cobalt}>COMPETE</Txt>
-        <Txt variant="display" style={{ marginTop: 4 }}>Contests.</Txt>
+        <Txt variant="display" level={1} style={{ marginTop: 4 }}>Contests.</Txt>
         <Txt variant="body" color={C.muted} style={{ marginTop: 6, maxWidth: 340 }}>
           Timed problem sets, club-wide standings and bragging rights. Register early; lab machines are limited.
         </Txt>

@@ -45,7 +45,7 @@ export default function CoursesScreen() {
         }
       >
         <Txt variant="label" color={C.cobalt} style={{ marginTop: 8 }}>COURSES</Txt>
-        <Txt variant="display" style={{ marginTop: 4 }}>A full programme.</Txt>
+        <Txt variant="display" level={1} style={{ marginTop: 4 }}>A full programme.</Txt>
         <Txt variant="body" color={C.muted} style={{ marginTop: 6, maxWidth: 560 }}>
           Courses join learning paths into one order. Finish a path, then move to the next.
         </Txt>

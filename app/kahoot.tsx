@@ -100,7 +100,7 @@ export default function KahootScreen() {
       <BackBar right={<Chip label="PLAY" tone="lime" />} />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 44 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <Txt variant="label" color={C.cobalt} style={{ marginTop: 8 }}>LIVE QUIZ DISCOVERY</Txt>
-        <Txt variant="display" style={{ marginTop: 4 }}>Kahoot sessions.</Txt>
+        <Txt variant="display" level={1} style={{ marginTop: 4 }}>Kahoot sessions.</Txt>
         <Txt variant="body" color={C.muted} style={{ marginTop: 6, maxWidth: 380 }}>
           Club quizzes hosted on Kahoot. Join a session here, then play on Kahoot with the PIN. ManguCodes keeps the schedule and the list.
         </Txt>

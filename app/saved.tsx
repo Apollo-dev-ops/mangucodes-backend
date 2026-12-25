@@ -30,7 +30,7 @@ export default function SavedScreen() {
   const body = (
     <ScrollView contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: 36 }}>
       <Txt variant="label" color={C.cobalt}>COMMONS</Txt>
-      <Txt variant="display" style={{ marginTop: 4 }}>Saved.</Txt>
+      <Txt variant="display" level={1} style={{ marginTop: 4 }}>Saved.</Txt>
       <Txt variant="body" color={C.muted} style={{ marginTop: 6 }}>Messages, threads and resources you kept.</Txt>
       <Pressable onPress={() => setShowArchived((v) => !v)} style={{ marginTop: 8, alignSelf: "flex-start" }}><Txt variant="caption" color={C.cobalt}>{showArchived ? "Hide archived" : "Show archived"}</Txt></Pressable>
 

@@ -34,7 +34,7 @@ export default function DiscussionsScreen() {
   const bodyEl = (
     <ScrollView contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: 36 }}>
       <Txt variant="label" color={C.cobalt}>COMMONS</Txt>
-      <Txt variant="display" style={{ marginTop: 4 }}>Discussions.</Txt>
+      <Txt variant="display" level={1} style={{ marginTop: 4 }}>Discussions.</Txt>
       <Txt variant="body" color={C.muted} style={{ marginTop: 6 }}>Questions, polls and collaboration threads.</Txt>
 
       {user ? (

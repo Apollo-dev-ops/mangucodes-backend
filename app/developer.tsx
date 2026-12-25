@@ -48,7 +48,7 @@ export default function DeveloperScreen() {
       <BackBar right={<Chip label="DEVELOPER HUB" tone="lime" />} />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 44 }} showsVerticalScrollIndicator={false}>
         <Txt variant="label" color={C.cobalt} style={{ marginTop: 8 }}>GITHUB WORKSPACE</Txt>
-        <Txt variant="display" style={{ marginTop: 4 }}>Developer Hub.</Txt>
+        <Txt variant="display" level={1} style={{ marginTop: 4 }}>Developer Hub.</Txt>
         <Txt variant="body" color={C.muted} style={{ marginTop: 6, maxWidth: 380 }}>
           Pull requests and issues arrive through a signed GitHub webhook. Every new issue or pull request becomes a card on the project board.
         </Txt>

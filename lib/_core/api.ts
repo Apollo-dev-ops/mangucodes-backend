@@ -10,6 +10,23 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * A plain reason for a failed call. It is used when the server sends no
+ * message of its own, so the user never sees "Request failed".
+ */
+export function describeHttpStatus(status: number): string {
+  if (status === 0) return "We could not reach the ManguCodes server. Check your connection and try again.";
+  if (status === 400) return "The server did not accept that request. Check the details and try again.";
+  if (status === 401) return "The username or password is wrong.";
+  if (status === 403) return "This browser is not allowed to make that request. Ask an admin to check the site origin.";
+  if (status === 404) return "The server does not have that feature yet.";
+  if (status === 408 || status === 504) return "The server took too long to answer. Try again.";
+  if (status === 413) return "That file is too large to send.";
+  if (status === 429) return "Too many attempts. Wait a minute, then try again.";
+  if (status >= 500) return "The server had a problem. Try again in a moment.";
+  return `The server refused the request (HTTP ${status}).`;
+}
+
 export async function apiCall<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
@@ -25,14 +42,20 @@ export async function apiCall<T>(endpoint: string, options: RequestInit = {}): P
   }
   const baseUrl = getApiBaseUrl().replace(/\/$/, "");
   const endpointPath = endpoint.startsWith("/") ? endpoint : `/${endpoint}`;
-  const response = await fetch(baseUrl ? `${baseUrl}${endpointPath}` : endpointPath, {
-    ...options,
-    headers,
-    credentials: "include",
-  });
+  let response: Response;
+  try {
+    response = await fetch(baseUrl ? `${baseUrl}${endpointPath}` : endpointPath, {
+      ...options,
+      headers,
+      credentials: "include",
+    });
+  } catch {
+    // No HTTP answer at all: the network, DNS or the CORS preflight failed.
+    throw new ApiError(describeHttpStatus(0), 0);
+  }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new ApiError(data?.message || "Request failed. Try again.", response.status, data?.code);
+    throw new ApiError(data?.message || describeHttpStatus(response.status), response.status, data?.code);
   }
   return data as T;
 }

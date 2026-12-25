@@ -295,7 +295,7 @@ export default function CommunityScreen() {
         <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", marginTop: 12, gap: 12 }}>
           <View style={{ flex: 1 }}>
             <Txt variant="label" color={C.cobalt}>Commons</Txt>
-            <Txt variant="display" style={{ marginTop: 4 }}>The Commons.</Txt>
+            <Txt variant="display" level={1} style={{ marginTop: 4 }}>The Commons.</Txt>
           </View>
           <Txt variant="caption" color={C.muted} style={{ marginBottom: 4 }}>{feed.data?.length ?? 0} posts</Txt>
         </View>

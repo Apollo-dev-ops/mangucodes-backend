@@ -56,7 +56,7 @@ export default function CouncilReviewScreen() {
   const body = (
     <ScrollView contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: 36 }}>
       <Txt variant="label" color={C.cobalt}>ADMIN</Txt>
-      <Txt variant="display" style={{ marginTop: 4 }}>Council review.</Txt>
+      <Txt variant="display" level={1} style={{ marginTop: 4 }}>Council review.</Txt>
       <Txt variant="body" color={C.muted} style={{ marginTop: 6 }}>
         One question, several model seats, one answer each. The council gives advice. A person still approves.
       </Txt>

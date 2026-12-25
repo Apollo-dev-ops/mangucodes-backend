@@ -67,7 +67,7 @@ export default function PracticeScreen() {
       >
         <View style={{ marginTop: 12 }}>
           <Txt variant="label" color={C.cobalt}>The judge is open</Txt>
-          <Txt variant="display" style={{ marginTop: 4 }}>Practise.</Txt>
+          <Txt variant="display" level={1} style={{ marginTop: 4 }}>Practise.</Txt>
           <Txt variant="bodyLarge" color={C.inkSoft} style={{ marginTop: 6, maxWidth: 620 }}>
             Solve ManguCodes challenges, then explore public Codeforces and LeetCode problem catalogs by topic and difficulty.
           </Txt>

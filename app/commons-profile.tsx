@@ -54,7 +54,7 @@ export default function CommonsProfileScreen() {
       <BackBar />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 36 }}>
         <Txt variant="label" color={C.cobalt}>COMMONS</Txt>
-        <Txt variant="display" style={{ marginTop: 4 }}>Profile.</Txt>
+        <Txt variant="display" level={1} style={{ marginTop: 4 }}>Profile.</Txt>
 
         {profile.data ? (
           <Card style={{ marginTop: 16, padding: 16 }}>

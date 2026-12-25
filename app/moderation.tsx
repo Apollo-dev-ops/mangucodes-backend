@@ -26,7 +26,7 @@ export default function ModerationScreen() {
   const body = (
     <ScrollView contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: 36 }}>
       <Txt variant="label" color={C.cobalt}>COMMONS</Txt>
-      <Txt variant="display" style={{ marginTop: 4 }}>Moderation.</Txt>
+      <Txt variant="display" level={1} style={{ marginTop: 4 }}>Moderation.</Txt>
       <Txt variant="body" color={C.muted} style={{ marginTop: 6 }}>Report queue and enforcement.</Txt>
 
       <View style={{ flexDirection: "row", gap: 8, marginTop: 12 }}>

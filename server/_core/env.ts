@@ -1,6 +1,8 @@
 export const ENV = {
   appId: process.env.MANUS_PROJECT_ID ?? process.env.VITE_APP_ID ?? "",
   cookieSecret: process.env.MANUS_JWT_SECRET ?? process.env.JWT_SECRET ?? "",
+  forgeApiUrl: process.env.FORGE_API_URL ?? process.env.MANUS_FORGE_API_URL ?? "",
+  forgeApiKey: process.env.FORGE_API_KEY ?? process.env.MANUS_FORGE_API_KEY ?? "",
   databaseUrl: process.env.SUPABASE_DATABASE_URL ?? process.env.DATABASE_URL ?? "",
   oAuthServerUrl: process.env.MANUS_OAUTH_API_URL ?? process.env.OAUTH_SERVER_URL ?? "",
   ownerOpenId: process.env.OWNER_OPEN_ID ?? "",

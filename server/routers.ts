@@ -99,6 +99,9 @@ import {
   isChannelMember,
 } from "./commons/permissions";
 import { judgeCode, SUPPORTED_LANGUAGES } from "./judge";
+import { detectQuestionType } from "./judge/questionTypeDetector";
+import { buildAuditRecord } from "./judge/judgeAudit";
+import { judgeEvaluations } from "../drizzle/schema";
 import { getSearchMeta, runSearch } from "./search/engine";
 import { recordAttempt } from "./_core/rateLimit";
 import { setRetryAfterHeader } from "./_core/retryAfter";
@@ -417,8 +420,13 @@ async function projectForViewer(project: typeof projects.$inferSelect, viewerId:
   }
 }
 
+import { judgeRouter } from "./judgeRouter";
+import { mikoRouter } from "./mikoRouter";
+
 export const appRouter = router({
   system: systemRouter,
+  judge: judgeRouter,
+  miko: mikoRouter,
   github: router({
     status: protectedProcedure.query(({ ctx }) => getGithubConnectionStatus(ctx.user.id)),
 
@@ -1169,6 +1177,38 @@ export const appRouter = router({
 
         const result = await judgeCode({ language: input.language, code: input.code, testCases: problem.testCases });
         const status = result.verdict === "passed" || result.verdict === "no_tests" ? "reviewed" : "needs_revision";
+
+        // Record an audit row in the new judge schema.
+        try {
+          const db2 = await requireDb();
+          const detection = detectQuestionType({ questionText: problem.statement ?? "", hasTestCases: Boolean(problem.testCases), hasCode: true, language: input.language });
+          const audit = buildAuditRecord({
+            submissionId: inserted.id,
+            questionId: problem.id,
+            modelIdentifier: "judge0",
+            questionType: detection.questionType,
+            route: detection.route,
+            totalScore: result.score ?? (result.verdict === "no_tests" ? 100 : 0),
+            maxScore: 100,
+            validationFlags: result.results ?? [],
+          });
+          await db2.insert(judgeEvaluations).values({
+            submissionId: audit.submissionId,
+            questionId: audit.questionId,
+            evaluationVersion: audit.evaluationVersion,
+            modelIdentifier: audit.modelIdentifier,
+            questionType: audit.questionType,
+            route: audit.route,
+            deterministicResults: result.results ?? [],
+            criterionScores: null,
+            totalScore: audit.totalScore,
+            maxScore: audit.maxScore,
+            validationFlags: audit.validationFlags as any,
+            shadow: false,
+          });
+        } catch (e) {
+          console.warn("[judge] failed to record evaluation row", e);
+        }
         await db
           .update(practiceSubmissions)
           .set({

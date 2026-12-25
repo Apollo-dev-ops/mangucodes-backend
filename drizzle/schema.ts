@@ -1495,3 +1495,163 @@ export const kanbanCards = pgTable(
 );
 
 export type KanbanCard = typeof kanbanCards.$inferSelect;
+
+/* ------------------------------------------------------------------ Judge */
+
+export const judgeRubricVersions = pgTable(
+  "judge_rubric_versions",
+  {
+    id: serial("id").primaryKey(),
+    questionId: integer("questionId"),
+    version: integer("version").default(1).notNull(),
+    rubric: text("rubric").notNull(),
+    createdBy: integer("createdBy"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [index("judge_rubric_question_idx").on(table.questionId)],
+);
+
+export const judgeEvaluations = pgTable(
+  "judge_evaluations",
+  {
+    id: serial("id").primaryKey(),
+    submissionId: integer("submissionId").notNull(),
+    questionId: integer("questionId").notNull(),
+    rubricVersionId: integer("rubricVersionId"),
+    evaluationVersion: varchar("evaluationVersion", { length: 40 }).notNull(),
+    modelIdentifier: varchar("modelIdentifier", { length: 120 }),
+    questionType: varchar("questionType", { length: 40 }).notNull(),
+    route: varchar("route", { length: 20 }).notNull(),
+    deterministicResults: jsonb("deterministicResults").$type<unknown>(),
+    criterionScores: jsonb("criterionScores").$type<unknown>(),
+    totalScore: integer("totalScore"),
+    maxScore: integer("maxScore"),
+    validationFlags: jsonb("validationFlags").$type<unknown>(),
+    reviewStatus: text("reviewStatus", { enum: ["none", "pending", "in_review", "reviewed"] }).default("none").notNull(),
+    shadow: boolean("shadow").default(false).notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [index("judge_eval_submission_idx").on(table.submissionId), index("judge_eval_question_idx").on(table.questionId)],
+);
+
+export const judgeBenchmarkDatasets = pgTable(
+  "judge_benchmark_datasets",
+  {
+    id: serial("id").primaryKey(),
+    name: varchar("name", { length: 160 }).notNull(),
+    description: text("description"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+);
+
+export const judgeBenchmarkCases = pgTable(
+  "judge_benchmark_cases",
+  {
+    id: serial("id").primaryKey(),
+    datasetId: integer("datasetId").notNull(),
+    submissionId: integer("submissionId"),
+    questionId: integer("questionId").notNull(),
+    referenceScore: integer("referenceScore").notNull(),
+    notes: text("notes"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [index("judge_benchmark_dataset_idx").on(table.datasetId)],
+);
+
+export const judgeShadowResults = pgTable(
+  "judge_shadow_results",
+  {
+    id: serial("id").primaryKey(),
+    evaluationId: integer("evaluationId").notNull(),
+    liveScore: integer("liveScore"),
+    shadowScore: integer("shadowScore"),
+    agreement: boolean("agreement"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [index("judge_shadow_eval_idx").on(table.evaluationId)],
+);
+
+export const judgeAppeals = pgTable(
+  "judge_appeals",
+  {
+    id: serial("id").primaryKey(),
+    evaluationId: integer("evaluationId").notNull(),
+    userId: integer("userId").notNull(),
+    reason: text("reason").notNull(),
+    status: text("status", { enum: ["open", "reviewing", "resolved", "dismissed"] }).default("open").notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    resolvedAt: timestamp("resolvedAt"),
+  },
+  (table) => [index("judge_appeals_eval_idx").on(table.evaluationId)],
+);
+
+export const judgeReviewDecisions = pgTable(
+  "judge_review_decisions",
+  {
+    id: serial("id").primaryKey(),
+    evaluationId: integer("evaluationId").notNull(),
+    reviewerId: integer("reviewerId").notNull(),
+    decision: text("decision", { enum: ["uphold", "override", "refer"] }).notNull(),
+    score: integer("score"),
+    notes: text("notes"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [index("judge_review_eval_idx").on(table.evaluationId)],
+);
+
+export type JudgeEvaluation = typeof judgeEvaluations.$inferSelect;
+export type JudgeRubricVersion = typeof judgeRubricVersions.$inferSelect;
+
+/* ------------------------------------------------------------------ Phase 3 AI persistence */
+
+export const aiDailyUsage = pgTable(
+  "ai_daily_usage",
+  {
+    id: serial("id").primaryKey(),
+    userId: integer("userId").notNull(),
+    day: varchar("day", { length: 10 }).notNull(),
+    tokens: integer("tokens").default(0).notNull(),
+    requests: integer("requests").default(0).notNull(),
+    reserved: integer("reserved").default(0).notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex("ai_daily_usage_user_day_unique").on(table.userId, table.day), index("ai_daily_usage_user_idx").on(table.userId)],
+);
+
+export const aiReservations = pgTable(
+  "ai_reservations",
+  {
+    id: varchar("id", { length: 64 }).primaryKey(),
+    userId: integer("userId").notNull(),
+    amount: integer("amount").default(0).notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [index("ai_reservations_user_idx").on(table.userId)],
+);
+
+export const aiStorageQuotas = pgTable(
+  "ai_storage_quotas",
+  {
+    userId: integer("userId").primaryKey(),
+    bytesUsed: bigint("bytesUsed", { mode: "number" }).default(0).notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().notNull(),
+  },
+);
+
+export const aiGlobalState = pgTable("ai_global_state", {
+  id: integer("id").primaryKey(),
+  requests: integer("requests").default(0).notNull(),
+  concurrency: integer("concurrency").default(0).notNull(),
+  queueSize: integer("queueSize").default(0).notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().notNull(),
+});
+
+export const aiProviderState = pgTable(
+  "ai_provider_state",
+  {
+    provider: varchar("provider", { length: 32 }).primaryKey(),
+    concurrency: integer("concurrency").default(0).notNull(),
+    requests: jsonb("requests").$type<number[]>().default([]).notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().notNull(),
+  },
+);

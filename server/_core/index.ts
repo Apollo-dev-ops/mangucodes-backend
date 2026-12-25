@@ -298,6 +298,18 @@ async function startServer() {
           return processDueReminders();
         },
       },
+      {
+        name: "ai-usage-cleanup",
+        intervalMs: 60 * 60 * 1000,
+        run: async () => {
+          const { cleanupOldUsage } = await import("../ai/usage/usageTracker");
+          const { resetStaleSlots } = await import("../ai/governor/globalGovernor");
+          const { pruneOldRequests } = await import("../ai/governor/providerGovernor");
+          await resetStaleSlots();
+          await pruneOldRequests();
+          return cleanupOldUsage(7);
+        },
+      },
     ],
   });
 

@@ -4,6 +4,7 @@ import { ActivityIndicator, Pressable, View } from "react-native";
 
 import { Card, Chip, Txt } from "@/components/kit";
 import { Markdown } from "@/components/markdown";
+import { CopilotIcon } from "@/components/copilot-icon";
 import { RADIUS } from "@/constants/design";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { getApiBaseUrl } from "@/constants/api";
@@ -260,7 +261,7 @@ export function AiCoach({ problemId, language, code, submissionId, initialMode =
     <Card style={{ marginTop: 14, gap: 10 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
         <View style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: C.cobaltSoft, alignItems: "center", justifyContent: "center" }}>
-          <Feather name="zap" size={15} color={C.cobalt} />
+          <CopilotIcon size={15} color={C.cobalt} />
         </View>
         <View style={{ flex: 1 }}>
           <Txt variant="label" color={C.cobalt}>AI COACH</Txt>

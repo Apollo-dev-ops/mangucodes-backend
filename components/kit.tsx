@@ -1,4 +1,5 @@
 import { Feather } from "@expo/vector-icons";
+import { CopilotIcon } from "@/components/copilot-icon";
 import { usePathname, useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
 import {
@@ -182,7 +183,7 @@ export function AssistantButton() {
       onPress={() => router.push("/ai-assistant")}
       style={({ pressed }) => [styles.assistantButton, { backgroundColor: colors.accentSurface, borderColor: colors.border }, pressed && styles.pressed]}
     >
-      <Feather name="zap" size={17} color={colors.primary} />
+      <CopilotIcon size={17} color={colors.primary} />
     </Pressable>
   );
 }

@@ -5,7 +5,7 @@ import { and, eq, gt, isNull, lt } from "drizzle-orm";
 import { conversations, messages, slackBridges, slackConnections, slackEventDeliveries, slackOAuthStates } from "../../drizzle/schema";
 import { getDb } from "../db";
 import { encryptGithubSecret, decryptGithubSecret } from "./github";
-import { trustedExpoWebOrigins } from "./cors";
+import { isAllowedRequestOrigin } from "./cors";
 import { withServiceAccess } from "./userScope";
 
 const STATE_LIFETIME_MS = 10 * 60 * 1000;
@@ -66,7 +66,7 @@ function safeReturnUrl(req: Request, platform: "web" | "native"): string {
     } catch {
       throw new TRPCError({ code: "BAD_REQUEST", message: "The ManguCodes return address is invalid." });
     }
-    if ((parsed.protocol !== "https:" && parsed.protocol !== "http:") || parsed.origin !== origin || !trustedExpoWebOrigins().has(origin)) {
+    if ((parsed.protocol !== "https:" && parsed.protocol !== "http:") || parsed.origin !== origin || !isAllowedRequestOrigin(req, origin)) {
       throw new TRPCError({ code: "BAD_REQUEST", message: "The ManguCodes return address is invalid." });
     }
     return new URL("/connected-services", parsed.origin).toString();

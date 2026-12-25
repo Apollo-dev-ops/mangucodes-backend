@@ -8,7 +8,7 @@ import { TRPCError } from "@trpc/server";
 import { and, eq, gt, isNull, lt, or } from "drizzle-orm";
 import type { Express, Request, Response } from "express";
 import { GITHUB_NATIVE_REDIRECT_URI } from "../../shared/const";
-import { trustedExpoWebOrigins } from "./cors";
+import { isAllowedRequestOrigin, trustedExpoWebOrigins } from "./cors";
 import {
   githubConnections,
   githubOAuthStates,
@@ -221,7 +221,7 @@ function safeReturnUrl(req: Request, platform: GithubLaunchPlatform): string {
     } catch {
       throw new TRPCError({ code: "BAD_REQUEST", message: "The ManguCodes return address is invalid." });
     }
-    if ((parsed.protocol !== "https:" && parsed.protocol !== "http:") || parsed.origin !== origin || !trustedExpoWebOrigins().has(origin)) {
+    if ((parsed.protocol !== "https:" && parsed.protocol !== "http:") || parsed.origin !== origin || !isAllowedRequestOrigin(req, origin)) {
       throw new TRPCError({ code: "BAD_REQUEST", message: "The ManguCodes return address is invalid." });
     }
     return new URL("/settings", parsed.origin).toString();

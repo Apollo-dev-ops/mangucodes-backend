@@ -141,14 +141,15 @@ function configuredLocalExpoWebOrigins(): Set<string> {
  * of the two checks.
  */
 export function isAllowedRequestOrigin(
-  req: { hostname: string; headers: Record<string, unknown> },
+  req: { hostname?: string; headers: Record<string, unknown> },
   origin: string,
   allowedOrigins: Set<string> = trustedExpoWebOrigins(),
   localApiRequest: (hostname: string) => boolean = (hostname: string) => isLoopbackApiHost(hostname),
 ): boolean {
+  const hostname = req.hostname ?? "";
   const loopbackOrigin = originHasLoopbackHostname(origin);
   const allowedLocalOrigin =
-    localApiRequest(req.hostname) && configuredLocalExpoWebOrigins().has(origin);
+    localApiRequest(hostname) && configuredLocalExpoWebOrigins().has(origin);
   const allowedConfiguredOrigin = !loopbackOrigin && allowedOrigins.has(origin);
   const allowedPreviewOrigin =
     req.headers["sec-fetch-site"] === "same-origin" && isTrustedPreviewOrigin(origin);

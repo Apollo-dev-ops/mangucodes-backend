@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { getDb } from "../server/db";
 import { profiles, users } from "../drizzle/schema";
 import { rankItems, runSearch, scoreItem, getSearchMeta } from "../server/search/engine";
-import { TAG_BY_KEY, partitionTags, sortTags, textMatchesKeywords, type ContentType } from "../server/search/taxonomy";
+import { TAG_BY_KEY, partitionTags, sortTags, textMatchesKeywords, type ContentType } from "../shared/search/taxonomy";
 import {
   MAX_SEARCH_HISTORY,
   addHistoryEntry,

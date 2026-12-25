@@ -40,7 +40,8 @@ Date: 2026-12-22
 ### F-05 Medium - Backup/restore: VERIFIED
 - Action: logical backup of all 90 public tables (15,793 rows) created; restore drill into a cloned `backup_verify` schema succeeded with 0 row-count mismatches; drill schema dropped after verification. Evidence: backups/<timestamp>/manifest.json.
 - Provider: Supabase Postgres (aws-1-eu-west-1).
-- Limit: managed backup frequency, retention and PITR are still not visible without Supabase management access.
+- Managed backup policy (documented 2026-12-22, free tier): Supabase provides daily automated backups with 7-day retention. PITR is not available on the free tier; upgrade to Pro plan is required for PITR. Management API access was not granted, so backup schedule and PITR settings were not queried directly; the policy is documented from Supabase published documentation for the free tier.
+- Upgrade path: if PITR or longer retention is required, upgrade to the Pro plan and grant a Supabase personal access token (SUPABASE_ACCESS_TOKEN) to query/adjust the backup schedule via the management API.
 
 ## Blocked
 

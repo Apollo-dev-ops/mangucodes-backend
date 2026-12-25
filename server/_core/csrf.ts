@@ -37,15 +37,9 @@ export const CSRF_COOKIE_NAME = "mangucodes_csrf_token";
 export const HOST_CSRF_COOKIE_NAME = `__Host-${CSRF_COOKIE_NAME}`;
 export const CSRF_HEADER_NAME = "X-CSRF-Token";
 
-/** Canonical name first, then the legacy and third-party aliases. */
-const CSRF_COOKIE_NAMES = [
-  HOST_CSRF_COOKIE_NAME,
-  CSRF_COOKIE_NAME,
-  "csrf_token",
-  "XSRF-TOKEN",
-  "_csrf",
-];
-const CSRF_HEADER_NAMES = ["x-csrf-token", "x-xsrf-token", "x-csrftoken"];
+/** Canonical names only: the `__Host-` cookie over HTTPS, the base name locally. */
+const CSRF_COOKIE_NAMES = [HOST_CSRF_COOKIE_NAME, CSRF_COOKIE_NAME];
+const CSRF_HEADER_NAMES = ["x-csrf-token"];
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
@@ -64,7 +58,8 @@ export type CsrfRejectionReason =
   | "origin_not_allowed"
   | "fetch_metadata_missing"
   | "missing_csrf_token"
-  | "csrf_token_mismatch";
+  | "csrf_token_mismatch"
+  | "csrf_token_unbound";
 
 export type CsrfEvaluation =
   | { allowed: true; reason: "safe_method" | "no_session_cookie" | "origin_trusted" | "fetch_metadata_same_origin" | "legacy_session" }
@@ -76,6 +71,27 @@ export function tokensMatch(cookieValue: string, headerValue: string): boolean {
   const right = createHash("sha256").update(headerValue).digest();
   return timingSafeEqual(left, right);
 }
+
+/**
+ * True when the raw token hashes to the value stored on the session. This binds
+ * the token to one session, so a token from another session or an invented
+ * cookie/header pair does not pass.
+ */
+export function csrfTokenMatchesHash(rawToken: string, storedHash: string): boolean {
+  const computed = createHash("sha256").update(rawToken).digest("hex");
+  const left = Buffer.from(computed, "hex");
+  const right = Buffer.from(storedHash, "hex");
+  if (left.length !== right.length || left.length === 0) return false;
+  return timingSafeEqual(left, right);
+}
+
+/**
+ * Answers whether the CSRF cookie belongs to the session.
+ * `false` rejects, `true` accepts, `null` means no session row or no stored
+ * hash (a session from before migration 0011) and leaves the decision to the
+ * checks above.
+ */
+export type CsrfBindingCheck = (rawToken: string, sessionToken: string) => Promise<boolean | null>;
 
 function csrfCookieValue(req: Request): string | null {
   const cookies = parseCookieHeader(req.headers.cookie || "");
@@ -166,15 +182,25 @@ export function csrfDecision(
 export function createCsrfGuard(
   allowedOrigins: Set<string> = trustedExpoWebOrigins(),
   localApiRequest: (hostname: string) => boolean = isLoopbackApiHost,
+  checkBinding?: CsrfBindingCheck,
 ): RequestHandler {
-  return (req, res, next) => {
+  return async (req, res, next) => {
     const evaluation = evaluateCsrf(req, allowedOrigins, localApiRequest);
-    if (!evaluation.allowed) {
+    let bindingFailed = false;
+    if (evaluation.allowed && checkBinding && evaluation.reason !== "legacy_session") {
+      const sessionToken = currentSessionCookie(req);
+      const rawToken = csrfCookieValue(req);
+      if (sessionToken && rawToken) {
+        bindingFailed = (await checkBinding(rawToken, sessionToken)) === false;
+      }
+    }
+    if (!evaluation.allowed || bindingFailed) {
+      const reason = bindingFailed ? "csrf_token_unbound" : (evaluation as { reason: string }).reason;
       void recordAuditEvent({
         eventType: "csrf.rejected",
         outcome: "denied",
         requestId: (req as { requestId?: string }).requestId ?? null,
-        metadata: { method: req.method, path: req.path, reason: evaluation.reason },
+        metadata: { method: req.method, path: req.path, reason },
       });
       res.status(403).json({ error: "csrf_rejected" });
       return;

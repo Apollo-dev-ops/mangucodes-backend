@@ -9,18 +9,23 @@ import { registerStorageProxy } from "./storageProxy";
 import { registerGithubRoutes } from "./github";
 import { registerGithubWebhookRoutes } from "./githubWebhook";
 import { registerDiscordRoutes } from "./discord";
+import { registerSlackRoutes } from "./slack";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { handleCoachAssistStream } from "./coachStream";
 import { createCorsMiddleware } from "./cors";
-import { createCsrfGuard } from "./csrf";
+import { createCsrfGuard, csrfTokenMatchesHash } from "./csrf";
+import { getSessionCsrfHash } from "./sessions";
 import { clearLegacySessionCookie } from "./cookies";
 import { createSecurityHeaders } from "./securityHeaders";
 import { createRequestIdMiddleware } from "./requestId";
+import { recordErrorEvent } from "./errorEvents";
 import { seedDatabase } from "../seed";
 import { getDb, closeDb } from "../db";
 import { shouldSeed, trustProxySetting, warnsAboutUntrustedEdge } from "./startupConfig";
 import { createShutdownHandler } from "./shutdown";
+import { createReadinessHandler, databaseReadinessCheck, livenessHandler } from "./health";
+import { startBackgroundWorkers } from "./backgroundWorkers";
 
 /**
  * Find the exported page for a URL path. Expo static export writes files like
@@ -121,7 +126,19 @@ async function startServer() {
   // H5: the session cookie is SameSite=None for the embedded preview, so a
   // cookie-authenticated write must also pass a browser origin check here.
   // This runs before body parsing to refuse a forged request cheaply.
-  app.use(createCsrfGuard());
+  app.use(
+    createCsrfGuard(undefined, undefined, async (rawToken, sessionToken) => {
+      try {
+        const storedHash = await getSessionCsrfHash(sessionToken);
+        return storedHash === null ? null : csrfTokenMatchesHash(rawToken, storedHash);
+      } catch (error) {
+        // A database failure must not hang the write. The origin and
+        // cookie/header checks above still apply.
+        console.warn("[CSRF] token binding check skipped:", error instanceof Error ? error.message : error);
+        return null;
+      }
+    }),
+  );
   app.use(clearLegacySessionCookie());
 
   // Keep the raw body so the GitHub webhook can verify its HMAC signature.
@@ -135,7 +152,7 @@ async function startServer() {
   const jsonUpload = express.json({ limit: UPLOAD_JSON_LIMIT, verify: captureRawBody });
   const jsonWebhook = express.json({ limit: WEBHOOK_JSON_LIMIT, verify: captureRawBody });
   app.use((req, res, next) => {
-    const parser = isUploadBodyRoute(req.path) ? jsonUpload : req.path.startsWith("/api/github/") ? jsonWebhook : jsonDefault;
+    const parser = isUploadBodyRoute(req.path) ? jsonUpload : (req.path.startsWith("/api/github/") || req.path.startsWith("/api/slack/")) ? jsonWebhook : jsonDefault;
     parser(req, res, next);
   });
   app.use(express.urlencoded({ limit: DEFAULT_JSON_LIMIT, extended: true }));
@@ -151,11 +168,14 @@ async function startServer() {
   registerFirebaseAuthRoutes(app);
   await registerGithubRoutes(app);
   registerDiscordRoutes(app);
+  registerSlackRoutes(app);
   registerGithubWebhookRoutes(app);
 
-  app.get("/api/health", (_req, res) => {
-    res.json({ ok: true, timestamp: Date.now() });
-  });
+  // Liveness stays free of I/O. Readiness checks the pool and answers 503 when
+  // the database cannot serve, so a broken instance drains instead of looking
+  // healthy. Neither body names a host, role or driver message.
+  app.get("/api/health", livenessHandler);
+  app.get("/api/ready", createReadinessHandler(databaseReadinessCheck(getDb)));
 
   // Streaming coach answer (server-sent events). Registered as a plain Express
   // route so the response can be written chunk by chunk. tRPC cannot do this
@@ -168,7 +188,34 @@ async function startServer() {
     });
   });
 
-  app.use("/api/trpc", createExpressMiddleware({ router: appRouter, createContext }));
+    // In-house error tracker (Stage 2 item 2.5): record uncaught Express errors.
+  app.use((err: unknown, req: express.Request, res: express.Response, next: express.NextFunction) => {
+    void recordErrorEvent({
+      message: err instanceof Error ? err.message : String(err),
+      stack: err instanceof Error ? err.stack ?? null : null,
+      route: req.path,
+      requestId: (req as { requestId?: string }).requestId ?? null,
+      metadata: { source: "express" },
+    });
+    next(err);
+  });
+
+  app.use("/api/trpc", createExpressMiddleware({
+      router: appRouter,
+      createContext,
+      onError: ({ error, path, ctx, req }) => {
+        void recordErrorEvent({
+          message: error.message,
+          stack: error.stack ?? null,
+          route: path ? `/api/trpc/${path}` : "/api/trpc",
+          requestId: (req as { requestId?: string } | undefined)?.requestId ?? null,
+          userId: ctx?.user?.id ?? null,
+          metadata: { code: error.code },
+        });
+        console.error("[trpc]", path, error.code, error.message);
+      },
+    }),
+  );
 
   // Serve the exported Expo web build when it exists (production). In
   // development, proxy to the Expo Metro server on port 8081 instead.
@@ -222,15 +269,49 @@ async function startServer() {
     console.log("[api] server listening");
   });
 
-  // Background bot event worker.
-  const botWorker = setInterval(() => {
-    import("../bots").then(({ processPendingEvents }) => processPendingEvents(50)).catch(() => {});
-  }, 10000);
-
-  // Outgoing Discord bridge worker. It does nothing until DISCORD_BOT_TOKEN is set.
-  const discordWorker = setInterval(() => {
-    import("../ecosystem").then(({ processDiscordRelayQueue }) => processDiscordRelayQueue(20)).catch(() => {});
-  }, 15000);
+  // Background queues: the bot event worker and the outgoing Discord bridge.
+  // The runner keeps one run in flight per task and logs failures instead of
+  // swallowing them. The Discord task does nothing until DISCORD_BOT_TOKEN is set.
+  const workers = startBackgroundWorkers({
+    tasks: [
+      {
+        name: "bots",
+        intervalMs: 10_000,
+        run: async () => {
+          const { processPendingEvents } = await import("../bots");
+          return processPendingEvents(50);
+        },
+      },
+      {
+        name: "slack",
+        intervalMs: 15_000,
+        run: async () => {
+          const { processSlackRelayQueue } = await import("../ecosystem");
+          return processSlackRelayQueue(20);
+        },
+      },
+      {
+        name: "reminders",
+        intervalMs: 30_000,
+        run: async () => {
+          const { processDueReminders } = await import("../reminders");
+          return processDueReminders();
+        },
+      },
+      {
+        name: "ai-usage-cleanup",
+        intervalMs: 60 * 60 * 1000,
+        run: async () => {
+          const { cleanupOldUsage } = await import("../ai/usage/usageTracker");
+          const { resetStaleSlots } = await import("../ai/governor/globalGovernor");
+          const { pruneOldRequests } = await import("../ai/governor/providerGovernor");
+          await resetStaleSlots();
+          await pruneOldRequests();
+          return cleanupOldUsage(7);
+        },
+      },
+    ],
+  });
 
   // Stop taking new work, finish open responses, then close the pool (M6).
   // Idle sockets close at once, active requests get a grace period, and a
@@ -240,10 +321,7 @@ async function startServer() {
     closeDatabase: closeDb,
     exit: (code) => process.exit(code),
   });
-  const stopWorkers = () => {
-    clearInterval(botWorker);
-    clearInterval(discordWorker);
-  };
+  const stopWorkers = () => workers.stop();
   process.on("SIGTERM", () => {
     stopWorkers();
     shutdown("SIGTERM");

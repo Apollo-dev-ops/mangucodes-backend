@@ -1,0 +1,1 @@
+ALTER TABLE slack_bridges ADD COLUMN IF NOT EXISTS "teamId" varchar(32);

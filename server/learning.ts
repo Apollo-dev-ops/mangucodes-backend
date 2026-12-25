@@ -20,6 +20,8 @@ import {
 } from "../drizzle/schema";
 import { getDb } from "./db";
 import { notifyUser, notifyUsers } from "./notifications";
+// service: enrolled and registered counts cover every member.
+import { withServiceAccess } from "./_core/userScope";
 import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
 
 type Db = NonNullable<Awaited<ReturnType<typeof getDb>>>;
@@ -69,7 +71,8 @@ export const coursesRouter = router({
     const courseIds = rows.map((row) => row.course.id);
     const [links, enrollments] = await Promise.all([
       db.select().from(coursePaths).where(inArray(coursePaths.courseId, courseIds)).orderBy(asc(coursePaths.sortOrder)),
-      db.select({ courseId: courseEnrollments.courseId, c: count() }).from(courseEnrollments).where(inArray(courseEnrollments.courseId, courseIds)).groupBy(courseEnrollments.courseId),
+      // service: the enrolled count covers every member.
+      withServiceAccess(() => db.select({ courseId: courseEnrollments.courseId, c: count() }).from(courseEnrollments).where(inArray(courseEnrollments.courseId, courseIds)).groupBy(courseEnrollments.courseId)),
     ]);
     const pathIds = links.map((link) => link.pathId);
     const lessonRows = pathIds.length
@@ -528,7 +531,8 @@ export const kahootRouter = router({
     const filtered = input?.topic ? rows.filter((row) => row.quiz.topic.toLowerCase() === input.topic!.toLowerCase()) : rows;
     if (!filtered.length) return [];
     const [counts, mine] = await Promise.all([
-      db.select({ sessionId: kahootRegistrations.sessionId, c: count() }).from(kahootRegistrations).where(inArray(kahootRegistrations.sessionId, filtered.map((row) => row.session.id))).groupBy(kahootRegistrations.sessionId),
+      // service: the registered count covers every member.
+      withServiceAccess(() => db.select({ sessionId: kahootRegistrations.sessionId, c: count() }).from(kahootRegistrations).where(inArray(kahootRegistrations.sessionId, filtered.map((row) => row.session.id))).groupBy(kahootRegistrations.sessionId)),
       ctx.user
         ? db.select({ sessionId: kahootRegistrations.sessionId }).from(kahootRegistrations).where(and(eq(kahootRegistrations.userId, ctx.user.id), inArray(kahootRegistrations.sessionId, filtered.map((row) => row.session.id))))
         : Promise.resolve([]),
@@ -585,7 +589,7 @@ export const kahootRouter = router({
     const session = rows[0];
     if (!session) throw new TRPCError({ code: "NOT_FOUND", message: "Session not found." });
     if (session.capacity) {
-      const registered = await db.select({ c: count() }).from(kahootRegistrations).where(eq(kahootRegistrations.sessionId, input.sessionId));
+      const registered = await withServiceAccess(() => db.select({ c: count() }).from(kahootRegistrations).where(eq(kahootRegistrations.sessionId, input.sessionId)));
       if (Number(registered[0]?.c ?? 0) >= session.capacity) throw new TRPCError({ code: "BAD_REQUEST", message: "This session is full." });
     }
     await db.insert(kahootRegistrations).values({ sessionId: input.sessionId, userId: ctx.user.id }).onConflictDoNothing();

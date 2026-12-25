@@ -25,11 +25,14 @@ afterEach(async () => {
   server = null;
 });
 
-async function testServer(localApi = false): Promise<string> {
+async function testServer(
+  localApi = false,
+  checkBinding?: (rawToken: string, sessionToken: string) => Promise<boolean | null>,
+): Promise<string> {
   const app = express();
   const allowed = new Set([TRUSTED_ORIGIN]);
   app.use(createCorsMiddleware(allowed, () => localApi));
-  app.use(createCsrfGuard(allowed, () => localApi));
+  app.use(createCsrfGuard(allowed, () => localApi, checkBinding));
   app.get("/read", (_req, res) => res.json({ ok: true }));
   app.post("/write", (_req, res) => res.json({ ok: true }));
   app.delete("/write", (_req, res) => res.json({ ok: true }));
@@ -310,6 +313,64 @@ describe("F-02 double-submit CSRF token", () => {
         Origin: TRUSTED_ORIGIN,
       },
     });
+    expect(response.status).toBe(200);
+  });
+
+  it("refuses a matching token that does not belong to the session", async () => {
+    const base = await testServer(false, async () => false);
+    const response = await fetch(`${base}/write`, {
+      method: "POST",
+      headers: {
+        "X-Forwarded-Proto": "https",
+        Cookie: withCookies(`mangucodes_csrf_token=${TOKEN}`),
+        Origin: TRUSTED_ORIGIN,
+        "X-CSRF-Token": TOKEN,
+      },
+    });
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "csrf_rejected" });
+  });
+
+  it("accepts a matching token that belongs to the session", async () => {
+    const base = await testServer(false, async () => true);
+    const response = await fetch(`${base}/write`, {
+      method: "POST",
+      headers: {
+        "X-Forwarded-Proto": "https",
+        Cookie: withCookies(`mangucodes_csrf_token=${TOKEN}`),
+        Origin: TRUSTED_ORIGIN,
+        "X-CSRF-Token": TOKEN,
+      },
+    });
+    expect(response.status).toBe(200);
+  });
+
+  it("accepts when the session has no stored hash", async () => {
+    const base = await testServer(false, async () => null);
+    const response = await fetch(`${base}/write`, {
+      method: "POST",
+      headers: {
+        "X-Forwarded-Proto": "https",
+        Cookie: withCookies(`mangucodes_csrf_token=${TOKEN}`),
+        Origin: TRUSTED_ORIGIN,
+        "X-CSRF-Token": TOKEN,
+      },
+    });
+    expect(response.status).toBe(200);
+  });
+
+  it("does not read the legacy cookie aliases any more", async () => {
+    const base = await testServer();
+    const response = await fetch(`${base}/write`, {
+      method: "POST",
+      headers: {
+        "X-Forwarded-Proto": "https",
+        Cookie: withCookies(`csrf_token=${TOKEN}`),
+        Origin: TRUSTED_ORIGIN,
+        "X-CSRF-Token": TOKEN,
+      },
+    });
+    // No canonical CSRF cookie, so the session is on the legacy path.
     expect(response.status).toBe(200);
   });
 

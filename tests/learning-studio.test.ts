@@ -303,7 +303,7 @@ describe("attachments and services", () => {
   it("lists the connected services with their configuration state", async () => {
     const status = await callerFor(otherCtx).services.status();
     const ids = status.services.map((service) => service.id);
-    expect(ids).toEqual(["github", "discord", "storage", "ai", "voice", "judge"]);
+    expect(ids).toEqual(["github", "slack", "storage", "ai", "voice", "judge"]);
     expect(status.services.find((service) => service.id === "judge")?.configured).toBe(true);
   });
 

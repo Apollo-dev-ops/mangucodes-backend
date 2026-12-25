@@ -24,7 +24,7 @@ Date: 2026-12-22
   now records the rejection reason.
 - F-03 durable audit log: FIXED AND VERIFIED (production).
 - F-04 request tracing: FIXED AND VERIFIED (production).
-- F-05 backup/restore: VERIFIED (90 tables, 15,793 rows, 0 mismatches).
+- F-05 backup/restore: VERIFIED (90 tables, 15,793 rows, 0 mismatches). Managed backup policy documented: Supabase free tier provides daily automated backups with 7-day retention; PITR is not available on the free tier (Pro plan required). Evidence: backups/<timestamp>/manifest.json. See docs/security/BACKUP_POLICY.md.
 - F-06 GitHub CI: BLOCKED (token lacks `workflow` scope; workflow local only).
 - P3-06 malware scanning: DEFERRED (owner decision).
 

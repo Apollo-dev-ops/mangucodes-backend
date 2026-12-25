@@ -25,6 +25,8 @@ import {
   users,
 } from "../../drizzle/schema";
 import { getDb } from "../db";
+// service: the seed task writes rows for many members in one go.
+import { withServiceAccess } from "../_core/userScope";
 import {
   communities as seedCommunities,
   contests as seedContests,
@@ -55,6 +57,7 @@ const slugify = (value: string) =>
     .replace(/(^-|-$)/g, "");
 
 export async function seedDatabase(): Promise<{ seeded: boolean; version: string }> {
+  return withServiceAccess(async () => {
   const db = await getDb();
   if (!db) return { seeded: false, version: SEED_VERSION };
 
@@ -564,6 +567,7 @@ export async function seedDatabase(): Promise<{ seeded: boolean; version: string
   });
 
   return { seeded: true, version: SEED_VERSION };
+  });
 }
 
 export async function seedStatus() {

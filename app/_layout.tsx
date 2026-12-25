@@ -31,7 +31,7 @@ function AppShell() {
   const colors = useColors();
   const { colorScheme } = useThemeContext();
   const [reduceMotion, setReduceMotion] = useState(false);
-  const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: false, retry: 1, staleTime: 30_000 } } }));
+  const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: false, retry: 1, staleTime: 60_000, gcTime: 300_000 } } }));
   const [trpcClient] = useState(() => createTRPCClient());
   useEffect(() => {
     let active = true;

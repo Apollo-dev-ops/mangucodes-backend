@@ -4,6 +4,7 @@ import type { Server } from "node:http";
 import {
   createCorsMiddleware,
   isLoopbackApiHost,
+  isSameOriginRequest,
   trustedExpoWebOrigins,
 } from "../server/_core/cors";
 import {
@@ -212,6 +213,43 @@ describe("Mobile API origin and cookie isolation", () => {
     const base = await testServer(false);
     const response = await fetch(`${base}/read`, { headers: { Origin: origin } });
     expect(response.status).toBe(403);
+  });
+
+  it("allows the app's own origin, which the deploy serves from this same host", async () => {
+    const base = await testServer(false);
+    const ownOrigin = new URL(base).origin;
+    const write = await fetch(`${base}/write`, {
+      method: "POST",
+      headers: { Origin: ownOrigin, "Content-Type": "application/json" },
+    });
+    expect(write.status).toBe(200);
+    expect(write.headers.get("access-control-allow-origin")).toBe(ownOrigin);
+    expect(write.headers.get("access-control-allow-credentials")).toBe("true");
+  });
+
+  it("keeps refusing a browser origin on another host or port", async () => {
+    const base = await testServer(false);
+    const port = new URL(base).port;
+    for (const origin of [
+      `http://127.0.0.1:${Number(port) + 1}`,
+      "https://mangucodes-backend-production.up.railway.app",
+      "https://app.mangucodes.example",
+    ]) {
+      const response = await fetch(`${base}/write`, {
+        method: "POST",
+        headers: { Origin: origin, "Content-Type": "application/json" },
+      });
+      expect(response.status).toBe(403);
+    }
+  });
+
+  it("treats the forwarded host as same-origin for a proxied request", () => {
+    const origin = "https://mangucodes-backend-production.up.railway.app";
+    expect(
+      isSameOriginRequest({ headers: { host: "internal:8080", "x-forwarded-host": "mangucodes-backend-production.up.railway.app" } }, origin),
+    ).toBe(true);
+    expect(isSameOriginRequest({ headers: {} }, origin)).toBe(false);
+    expect(isSameOriginRequest({ headers: { host: "evil.example" } }, origin)).toBe(false);
   });
 
   it("keeps native no-Origin requests separate", async () => {

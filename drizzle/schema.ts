@@ -1,4 +1,5 @@
 import {
+  bigint,
   boolean,
   index,
   integer,
@@ -20,6 +21,10 @@ export const users = pgTable("users", {
   loginMethod: varchar("loginMethod", { length: 64 }),
   role: text("role", { enum: ["user", "admin"] }).default("user").notNull(),
   isBot: boolean("isBot").default(false).notNull(),
+  emailVerified: boolean("emailVerified").default(false).notNull(),
+  deletedAt: timestamp("deletedAt"),
+  totpSecret: text("totpSecret"),
+  totpEnabled: boolean("totpEnabled").default(false).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().notNull(),
   lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull(),
@@ -78,11 +83,14 @@ export const profiles = pgTable(
     feedProjects: boolean("feedProjects").default(true).notNull(),
     feedLessons: boolean("feedLessons").default(true).notNull(),
     onboarded: boolean("onboarded").default(true).notNull(),
+    admissionNumber: varchar("admissionNumber", { length: 10 }),
+    form: text("form", { enum: ["Form 4", "Grade 11", "Grade 12"] }),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
     updatedAt: timestamp("updatedAt").defaultNow().notNull(),
   },
   (table) => [
     uniqueIndex("profiles_user_unique").on(table.userId),
+    uniqueIndex("profiles_admission_number_unique").on(table.admissionNumber),
     uniqueIndex("profiles_username_unique").on(table.username),
   ],
 );
@@ -389,8 +397,11 @@ export const notifications = pgTable("notifications", {
     .notNull(),
   link: varchar("link", { length: 200 }),
   read: boolean("read").default(false).notNull(),
+  readAt: timestamp("readAt"),
+  archived: boolean("archived").default(false).notNull(),
+  dismissedAt: timestamp("dismissedAt"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
-}, (table) => [index("notifications_user_idx").on(table.userId)]);
+}, (table) => [index("notifications_user_idx").on(table.userId), index("notifications_user_created_idx").on(table.userId, table.createdAt)]);
 
 export const supportTickets = pgTable("support_tickets", {
   id: serial("id").primaryKey(),
@@ -535,6 +546,44 @@ export const commonsProfiles = pgTable("commons_profiles", {
   updatedAt: timestamp("updatedAt").defaultNow().notNull(),
 });
 
+/** Scheduled reminders. One row per reminder job. */
+export const reminders = pgTable(
+  "reminders",
+  {
+    id: serial("id").primaryKey(),
+    userId: integer("userId").notNull(),
+    kind: varchar("kind", { length: 40 }).notNull(),
+    title: varchar("title", { length: 200 }).notNull(),
+    body: text("body"),
+    link: varchar("link", { length: 200 }),
+    dueAt: timestamp("dueAt").notNull(),
+    // Idempotency key prevents duplicate processing.
+    idempotencyKey: varchar("idempotencyKey", { length: 64 }).notNull().unique(),
+    status: text("status", { enum: ["pending", "processing", "done", "cancelled", "failed"] }).default("pending").notNull(),
+    processedAt: timestamp("processedAt"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [index("reminders_due_idx").on(table.dueAt, table.status), index("reminders_user_idx").on(table.userId)],
+);
+
+export type Reminder = typeof reminders.$inferSelect;
+
+/** Expo push notification tokens registered by a signed-in device. */
+export const pushTokens = pgTable(
+  "push_tokens",
+  {
+    id: serial("id").primaryKey(),
+    userId: integer("userId").notNull(),
+    token: varchar("token", { length: 256 }).notNull(),
+    platform: varchar("platform", { length: 16 }).default("unknown").notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex("push_tokens_token_unique").on(table.token)],
+);
+
+export type PushToken = typeof pushTokens.$inferSelect;
+
 /** Shared rate limit counters: one row per key and window (P3-03). */
 export const rateLimitCounters = pgTable(
   "rate_limit_counters",
@@ -544,6 +593,40 @@ export const rateLimitCounters = pgTable(
     count: integer("count").default(0).notNull(),
   },
   (table) => [uniqueIndex("rate_limit_counters_window_unique").on(table.key, table.windowStart)],
+);
+
+/**
+ * Storage cost protection. One row per bucket and scope: "global" for the
+ * whole bucket and "user:<id>" for one member. Bytes are reserved before an
+ * upload starts and released when it fails or the object is deleted.
+ * Server only: no row-level security policy is added, like rate_limit_counters.
+ */
+export const storageUsageCounters = pgTable(
+  "storage_usage_counters",
+  {
+    bucket: varchar("bucket", { length: 128 }).notNull(),
+    scope: varchar("scope", { length: 80 }).notNull(),
+    bytesUsed: bigint("bytesUsed", { mode: "number" }).default(0).notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex("storage_usage_counters_bucket_scope_unique").on(table.bucket, table.scope)],
+);
+
+/** Monthly operation counts per bucket, used for the Class A and B budgets. */
+export const storageOperationCounters = pgTable(
+  "storage_operation_counters",
+  {
+    bucket: varchar("bucket", { length: 128 }).notNull(),
+    periodStart: timestamp("periodStart").notNull(),
+    classA: bigint("classA", { mode: "number" }).default(0).notNull(),
+    classB: bigint("classB", { mode: "number" }).default(0).notNull(),
+    uploads: bigint("uploads", { mode: "number" }).default(0).notNull(),
+    downloads: bigint("downloads", { mode: "number" }).default(0).notNull(),
+    deletes: bigint("deletes", { mode: "number" }).default(0).notNull(),
+    multipart: bigint("multipart", { mode: "number" }).default(0).notNull(),
+    blocked: bigint("blocked", { mode: "number" }).default(0).notNull(),
+  },
+  (table) => [uniqueIndex("storage_operation_counters_bucket_period_unique").on(table.bucket, table.periodStart)],
 );
 
 export const commonsCommunities = pgTable("commons_communities", {
@@ -968,6 +1051,28 @@ export const sandboxExecutions = pgTable(
   (table) => [index("sandbox_executions_created_idx").on(table.createdAt)],
 );
 
+/** A protected or public live voice/video room created by a member. */
+export const liveRooms = pgTable(
+  "live_rooms",
+  {
+    id: serial("id").primaryKey(),
+    name: varchar("name", { length: 80 }).notNull(),
+    roomId: varchar("roomId", { length: 32 }).notNull(),
+    visibility: text("visibility", { enum: ["public", "private"] }).default("public").notNull(),
+    passcodeHash: text("passcodeHash"),
+    createdBy: integer("createdBy").notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("live_rooms_name_unique").on(table.name),
+    uniqueIndex("live_rooms_room_id_unique").on(table.roomId),
+    index("live_rooms_created_by_idx").on(table.createdBy),
+  ],
+);
+
+export type LiveRoom = typeof liveRooms.$inferSelect;
+export type InsertLiveRoom = typeof liveRooms.$inferInsert;
+
 export type BotToken = typeof botTokens.$inferSelect;
 export type BotScope = typeof botScopes.$inferSelect;
 export type BotAuditEntry = typeof botAuditLog.$inferSelect;
@@ -1228,7 +1333,93 @@ export const discordRelayQueue = pgTable(
   ],
 );
 
+/* --------------------------------------------------------------- Slack */
+
+export const slackConnections = pgTable(
+  "slack_connections",
+  {
+    id: serial("id").primaryKey(),
+    userId: integer("userId").notNull(),
+    teamId: varchar("teamId", { length: 32 }).notNull(),
+    teamName: varchar("teamName", { length: 120 }).notNull(),
+    botUserId: varchar("botUserId", { length: 32 }),
+    slackUserId: varchar("slackUserId", { length: 32 }),
+    scope: text("scope"),
+    encryptedBotToken: text("encryptedBotToken").notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("slack_connections_user_unique").on(table.userId),
+    uniqueIndex("slack_connections_team_unique").on(table.teamId),
+  ],
+);
+
+export const slackOAuthStates = pgTable(
+  "slack_oauth_states",
+  {
+    id: serial("id").primaryKey(),
+    stateHash: varchar("stateHash", { length: 64 }).notNull(),
+    userId: integer("userId").notNull(),
+    returnUrl: text("returnUrl").notNull(),
+    expiresAt: timestamp("expiresAt").notNull(),
+    consumedAt: timestamp("consumedAt"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex("slack_oauth_state_unique").on(table.stateHash)],
+);
+
+/** One mirror from a Commons channel to a Slack channel. */
+export const slackBridges = pgTable(
+  "slack_bridges",
+  {
+    id: serial("id").primaryKey(),
+    channelId: integer("channelId").notNull(),
+    slackChannelId: varchar("slackChannelId", { length: 32 }).notNull(),
+    teamId: varchar("teamId", { length: 32 }),
+    createdBy: integer("createdBy").notNull(),
+    enabled: boolean("enabled").default(true).notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex("slack_bridges_channel_unique").on(table.channelId)],
+);
+
+/** Outgoing bridge messages. A worker reads this queue. */
+export const slackRelayQueue = pgTable(
+  "slack_relay_queue",
+  {
+    id: serial("id").primaryKey(),
+    bridgeId: integer("bridgeId").notNull(),
+    messageId: integer("messageId").notNull(),
+    status: text("status", { enum: ["pending", "sent", "failed"] }).default("pending").notNull(),
+    attempts: integer("attempts").default(0).notNull(),
+    detail: text("detail"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("slack_relay_message_unique").on(table.messageId),
+    index("slack_relay_status_idx").on(table.status),
+  ],
+);
+
+/** Inbound Slack event deliveries for audit and deduplication. */
+export const slackEventDeliveries = pgTable(
+  "slack_event_deliveries",
+  {
+    id: serial("id").primaryKey(),
+    eventId: varchar("eventId", { length: 64 }).notNull(),
+    type: varchar("type", { length: 60 }).notNull(),
+    teamId: varchar("teamId", { length: 32 }),
+    channelId: varchar("channelId", { length: 32 }),
+    status: text("status", { enum: ["processed", "ignored", "failed"] }).notNull(),
+    detail: text("detail"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex("slack_event_delivery_unique").on(table.eventId)],
+);
+
 /* -------------------------------------------------- GitHub Developer Hub */
+
 
 export const githubWebhookDeliveries = pgTable(
   "github_webhook_deliveries",
@@ -1304,3 +1495,163 @@ export const kanbanCards = pgTable(
 );
 
 export type KanbanCard = typeof kanbanCards.$inferSelect;
+
+/* ------------------------------------------------------------------ Judge */
+
+export const judgeRubricVersions = pgTable(
+  "judge_rubric_versions",
+  {
+    id: serial("id").primaryKey(),
+    questionId: integer("questionId"),
+    version: integer("version").default(1).notNull(),
+    rubric: text("rubric").notNull(),
+    createdBy: integer("createdBy"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [index("judge_rubric_question_idx").on(table.questionId)],
+);
+
+export const judgeEvaluations = pgTable(
+  "judge_evaluations",
+  {
+    id: serial("id").primaryKey(),
+    submissionId: integer("submissionId").notNull(),
+    questionId: integer("questionId").notNull(),
+    rubricVersionId: integer("rubricVersionId"),
+    evaluationVersion: varchar("evaluationVersion", { length: 40 }).notNull(),
+    modelIdentifier: varchar("modelIdentifier", { length: 120 }),
+    questionType: varchar("questionType", { length: 40 }).notNull(),
+    route: varchar("route", { length: 20 }).notNull(),
+    deterministicResults: jsonb("deterministicResults").$type<unknown>(),
+    criterionScores: jsonb("criterionScores").$type<unknown>(),
+    totalScore: integer("totalScore"),
+    maxScore: integer("maxScore"),
+    validationFlags: jsonb("validationFlags").$type<unknown>(),
+    reviewStatus: text("reviewStatus", { enum: ["none", "pending", "in_review", "reviewed"] }).default("none").notNull(),
+    shadow: boolean("shadow").default(false).notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [index("judge_eval_submission_idx").on(table.submissionId), index("judge_eval_question_idx").on(table.questionId)],
+);
+
+export const judgeBenchmarkDatasets = pgTable(
+  "judge_benchmark_datasets",
+  {
+    id: serial("id").primaryKey(),
+    name: varchar("name", { length: 160 }).notNull(),
+    description: text("description"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+);
+
+export const judgeBenchmarkCases = pgTable(
+  "judge_benchmark_cases",
+  {
+    id: serial("id").primaryKey(),
+    datasetId: integer("datasetId").notNull(),
+    submissionId: integer("submissionId"),
+    questionId: integer("questionId").notNull(),
+    referenceScore: integer("referenceScore").notNull(),
+    notes: text("notes"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [index("judge_benchmark_dataset_idx").on(table.datasetId)],
+);
+
+export const judgeShadowResults = pgTable(
+  "judge_shadow_results",
+  {
+    id: serial("id").primaryKey(),
+    evaluationId: integer("evaluationId").notNull(),
+    liveScore: integer("liveScore"),
+    shadowScore: integer("shadowScore"),
+    agreement: boolean("agreement"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [index("judge_shadow_eval_idx").on(table.evaluationId)],
+);
+
+export const judgeAppeals = pgTable(
+  "judge_appeals",
+  {
+    id: serial("id").primaryKey(),
+    evaluationId: integer("evaluationId").notNull(),
+    userId: integer("userId").notNull(),
+    reason: text("reason").notNull(),
+    status: text("status", { enum: ["open", "reviewing", "resolved", "dismissed"] }).default("open").notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    resolvedAt: timestamp("resolvedAt"),
+  },
+  (table) => [index("judge_appeals_eval_idx").on(table.evaluationId)],
+);
+
+export const judgeReviewDecisions = pgTable(
+  "judge_review_decisions",
+  {
+    id: serial("id").primaryKey(),
+    evaluationId: integer("evaluationId").notNull(),
+    reviewerId: integer("reviewerId").notNull(),
+    decision: text("decision", { enum: ["uphold", "override", "refer"] }).notNull(),
+    score: integer("score"),
+    notes: text("notes"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [index("judge_review_eval_idx").on(table.evaluationId)],
+);
+
+export type JudgeEvaluation = typeof judgeEvaluations.$inferSelect;
+export type JudgeRubricVersion = typeof judgeRubricVersions.$inferSelect;
+
+/* ------------------------------------------------------------------ Phase 3 AI persistence */
+
+export const aiDailyUsage = pgTable(
+  "ai_daily_usage",
+  {
+    id: serial("id").primaryKey(),
+    userId: integer("userId").notNull(),
+    day: varchar("day", { length: 10 }).notNull(),
+    tokens: integer("tokens").default(0).notNull(),
+    requests: integer("requests").default(0).notNull(),
+    reserved: integer("reserved").default(0).notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex("ai_daily_usage_user_day_unique").on(table.userId, table.day), index("ai_daily_usage_user_idx").on(table.userId)],
+);
+
+export const aiReservations = pgTable(
+  "ai_reservations",
+  {
+    id: varchar("id", { length: 64 }).primaryKey(),
+    userId: integer("userId").notNull(),
+    amount: integer("amount").default(0).notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [index("ai_reservations_user_idx").on(table.userId)],
+);
+
+export const aiStorageQuotas = pgTable(
+  "ai_storage_quotas",
+  {
+    userId: integer("userId").primaryKey(),
+    bytesUsed: bigint("bytesUsed", { mode: "number" }).default(0).notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().notNull(),
+  },
+);
+
+export const aiGlobalState = pgTable("ai_global_state", {
+  id: integer("id").primaryKey(),
+  requests: integer("requests").default(0).notNull(),
+  concurrency: integer("concurrency").default(0).notNull(),
+  queueSize: integer("queueSize").default(0).notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().notNull(),
+});
+
+export const aiProviderState = pgTable(
+  "ai_provider_state",
+  {
+    provider: varchar("provider", { length: 32 }).primaryKey(),
+    concurrency: integer("concurrency").default(0).notNull(),
+    requests: jsonb("requests").$type<number[]>().default([]).notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().notNull(),
+  },
+);

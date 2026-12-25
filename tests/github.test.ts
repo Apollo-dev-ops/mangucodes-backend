@@ -107,7 +107,7 @@ describe("GitHub security helpers", () => {
     expect(verifier).toMatch(/^[A-Za-z0-9_-]{40,}$/);
     expect(challenge).toBe(createHash("sha256").update(verifier).digest("base64url"));
     const url = new URL(createGithubAuthorizationUrl("random-one-use-state-value-123456", challenge));
-    expect(url.searchParams.get("scope")).toBe("offline_access");
+    expect(url.searchParams.get("scope")).toBe("read:user");
     expect(url.searchParams.get("code_challenge_method")).toBe("S256");
     expect(url.searchParams.get("code_challenge")).toBe(challenge);
     expect(url.searchParams.get("scope")).not.toContain("repo");

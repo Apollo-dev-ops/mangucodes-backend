@@ -1,4 +1,5 @@
 import { Feather } from "@expo/vector-icons";
+import { CopilotIcon } from "@/components/copilot-icon";
 import { usePathname, useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
 import {
@@ -52,13 +53,20 @@ export type TxtProps = TextProps & {
   color?: string;
   center?: boolean;
   uppercase?: boolean;
+  /** Set 1 on the one screen title so assistive tech can jump to it. */
+  level?: 1 | 2 | 3;
 };
 
-export function Txt({ variant = "body", color, center, uppercase, style, ...rest }: TxtProps) {
+export function Txt({ variant = "body", color, center, uppercase, level, style, ...rest }: TxtProps) {
   const colors = useColors();
+  const heading =
+    level === undefined
+      ? null
+      : ({ role: "heading", "aria-level": level } as unknown as TextProps);
   return (
     <Text
       {...rest}
+      {...heading}
       style={[
         VARIANTS[variant],
         { color: color ?? colors.foreground },
@@ -68,6 +76,53 @@ export function Txt({ variant = "body", color, center, uppercase, style, ...rest
       ]}
     />
   );
+}
+
+/** The exported build had no document title on any route. */
+const ROUTE_TITLES: Record<string, string> = {
+  "/": "Home",
+  "/welcome": "Welcome",
+  "/forgot-password": "Reset password",
+  "/about": "About",
+  "/legal": "Legal",
+  "/support": "Support",
+  "/discover": "Discover",
+  "/library": "Library",
+  "/courses": "Courses",
+  "/events": "Events",
+  "/contests": "Contests",
+  "/learn": "Learn",
+  "/practice": "Practise",
+  "/community": "Connect",
+  "/me": "Profile",
+  "/search": "Search",
+  "/messages": "Messages",
+  "/notifications": "Notifications",
+  "/settings": "Settings",
+  "/projects": "Projects",
+  "/submissions": "Submissions",
+  "/study": "Study",
+  "/council-review": "Council review",
+  "/moderation": "Moderation",
+  "/members": "Members",
+  "/leaderboard": "Leaderboard",
+  "/saved": "Saved",
+  "/followers": "Followers",
+  "/ai-assistant": "AI assistant",
+};
+
+function humanise(segment: string): string {
+  const words = segment.replace(/-/g, " ").trim();
+  return words === "" ? "ManguCodes" : words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+function screenTitle(pathname: string): string {
+  const exact = ROUTE_TITLES[pathname];
+  if (exact) return exact;
+  const first = pathname.split("/").filter(Boolean)[0];
+  // A group folder such as "(tabs)" is not part of the URL, so it gives no title.
+  if (!first || first.startsWith("(")) return "ManguCodes";
+  return ROUTE_TITLES[`/${first}`] ?? humanise(first);
 }
 
 export function Screen({
@@ -85,8 +140,22 @@ export function Screen({
   const defaultResponsive = useResponsive();
   const { contentMaxWidth, isDesktop } = responsiveProp ?? defaultResponsive;
   const maxWidth = typeof contentMaxWidth === "number" ? contentMaxWidth : 1280;
+  const pathname = usePathname();
+  const title = screenTitle(pathname);
   return (
-    <SafeAreaView edges={edges} style={[styles.screen, { backgroundColor: colors.background }, style]}>
+    <>
+      {/* React 19 moves a rendered <title> into the document head, and the static
+          export writes it into the exported HTML. expo-router/head needs a
+          provider, so it produced no title at all. */}
+      {Platform.OS === "web" ? React.createElement("title", null, `${title} · ManguCodes`) : null}
+    <SafeAreaView
+      edges={edges}
+      // The exported build had no landmark on any route, so a screen reader
+      // could not jump to the main content. `role="main"` maps to <main> on
+      // web and is ignored on native.
+      role="main"
+      style={[styles.screen, { backgroundColor: colors.background }, style]}
+    >
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : "height"}
         style={{ flex: 1, width: "100%" }}
@@ -96,6 +165,7 @@ export function Screen({
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
+    </>
   );
 }
 
@@ -113,7 +183,7 @@ export function AssistantButton() {
       onPress={() => router.push("/ai-assistant")}
       style={({ pressed }) => [styles.assistantButton, { backgroundColor: colors.accentSurface, borderColor: colors.border }, pressed && styles.pressed]}
     >
-      <Feather name="zap" size={17} color={colors.primary} />
+      <CopilotIcon size={17} color={colors.primary} />
     </Pressable>
   );
 }
@@ -1048,12 +1118,15 @@ export function EmptyState({
   body,
   action,
   onAction,
+  level,
 }: {
   icon?: keyof typeof Feather.glyphMap;
   title: string;
   body?: string;
   action?: string;
   onAction?: () => void;
+  /** Set 1 when this state is the only heading on the page, for example a sign-in gate. */
+  level?: 1 | 2 | 3;
 }) {
   const colors = useColors();
   return (
@@ -1061,7 +1134,7 @@ export function EmptyState({
       <View style={[styles.stateIcon, { backgroundColor: colors.accentSurface }]}>
         <Feather name={icon} size={20} color={colors.primary} />
       </View>
-      <Txt variant="h4" center>
+      <Txt variant="h4" level={level} center>
         {title}
       </Txt>
       {body ? (

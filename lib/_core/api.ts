@@ -3,6 +3,20 @@ import { getApiBaseUrl } from "@/constants/api";
 import * as Auth from "./auth";
 import { CSRF_HEADER_NAME, readCsrfToken } from "./csrfToken";
 
+const OFFLINE = "We could not reach the ManguCodes server. Check your connection and try again.";
+
+export function describeHttpStatus(status: number): string {
+  if (status === 0) return OFFLINE;
+  if (status === 400) return "The server did not accept that request. Check the details and try again.";
+  if (status === 401) return "The username or password is wrong.";
+  if (status === 403) return "You are not allowed to do that.";
+  if (status === 404) return "The server does not have that feature yet.";
+  if (status === 413) return "That file is too large to send.";
+  if (status === 429) return "Too many attempts. Wait a minute, then try again.";
+  if (status === 500 || status === 503) return "The server had a problem. Try again in a moment.";
+  return `The server refused the request (HTTP ${status}).`;
+}
+
 export class ApiError extends Error {
   constructor(message: string, public readonly status: number, public readonly code?: string) {
     super(message);

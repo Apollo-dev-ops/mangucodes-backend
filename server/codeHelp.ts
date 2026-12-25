@@ -1,7 +1,7 @@
 import { AI_SYSTEM_PROMPT, containsInjection, sanitizeCode, sanitizeInput } from "./_core/aiGuard";
 import { AiFailure, runAssistant, type AssistantOutcome } from "./_core/aiClient";
 import type { JudgeResult } from "./judge";
-import type { Message } from "./_core/llm";
+import type { Message } from "./_core/messageTypes";
 
 /**
  * Teaching-first code help.

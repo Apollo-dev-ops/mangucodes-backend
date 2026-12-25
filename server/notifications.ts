@@ -5,6 +5,9 @@ import {
   type notifications as NotificationsTable,
 } from "../drizzle/schema";
 import { getDb } from "./db";
+// service: a notice is written for another member, so the target's rows are
+// reached through the explicit service context.
+import { withServiceAccess } from "./_core/userScope";
 
 /**
  * Central notification service. Every part of the app sends notices through
@@ -25,6 +28,7 @@ export type NotifyInput = {
   body?: string;
   kind: NotificationKind;
   link?: string;
+  conversationId?: number;
   /** User who caused this notice. A notice to this user is skipped. */
   actorId?: number;
 };
@@ -101,18 +105,38 @@ export async function notifyUser(input: NotifyInput, now: Date = new Date()): Pr
   try {
     const db = await getDb();
     if (!db) return false;
-    const prefs = await prefsFor(db, input.userId);
-    if (!shouldSendNotification(input.kind, prefs, now)) return false;
-    await db.insert(notifications).values({
-      userId: input.userId,
-      title,
-      body: input.body?.slice(0, 1000) ?? null,
-      kind: input.kind as (typeof NotificationsTable.$inferInsert)["kind"],
-      link: input.link?.slice(0, 200) ?? null,
+    return await withServiceAccess(async () => {
+      const prefs = await prefsFor(db, input.userId);
+      // Kind-level opt-outs: do not store at all.
+      if (input.kind === "reply" && !prefs.replies) return false;
+      if (input.kind === "mention" && !prefs.mentions) return false;
+      if (input.kind === "dm" && !prefs.dms) return false;
+      const [inserted] = await db.insert(notifications).values({
+        userId: input.userId,
+        title,
+        body: input.body?.slice(0, 1000) ?? null,
+        kind: input.kind as (typeof NotificationsTable.$inferInsert)["kind"],
+        link: input.link?.slice(0, 200) ?? null,
+      }).returning({ id: notifications.id });
+      // Push only outside quiet hours and for non-system-suppressed cases.
+      if (shouldSendNotification(input.kind, prefs, now)) {
+        const channelId = input.kind === "dm" ? "dm" : input.kind === "mention" || input.kind === "reply" ? "mentions" : input.kind === "event" ? "events" : input.kind === "project" ? "projects" : input.kind === "course" || input.kind === "achievement" || input.kind === "kanban" ? "learning" : input.kind === "system" ? "system" : "community";
+        void (async () => {
+          try {
+            const { sendPushToUser } = await import("./_core/push");
+            await sendPushToUser(input.userId, title, input.body?.slice(0, 1000) ?? "", { kind: input.kind, link: input.link, notificationId: inserted?.id, conversationId: input.conversationId }, channelId);
+          } catch {
+            /* ignore */
+          }
+        })();
+      }
+      return true;
     });
-    return true;
   } catch (error) {
-    console.warn("[notifications] could not store a notice", error instanceof Error ? error.message : "unknown error");
+    const reason = error instanceof Error
+      ? `${error.message}${error.cause instanceof Error ? ` (${error.cause.message})` : ""}`
+      : "unknown error";
+    console.warn("[notifications] could not store a notice", reason);
     return false;
   }
 }

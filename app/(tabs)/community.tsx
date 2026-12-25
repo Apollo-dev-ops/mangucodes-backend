@@ -28,6 +28,7 @@ const QUICK_LINKS: { icon: keyof typeof Feather.glyphMap; title: string; subtitl
   { icon: "inbox", title: "Messages", subtitle: "Direct and group conversations", route: "/messages" },
   { icon: "bookmark", title: "Saved", subtitle: "Messages, threads and resources you kept", route: "/saved" },
   { icon: "shield", title: "Moderation", subtitle: "Reports and review tools", route: "/moderation" },
+  { icon: "layers", title: "Council review", subtitle: "Ask several AI seats one question", route: "/council-review" },
   { icon: "bell", title: "Notifications", subtitle: "Mentions, replies and direct message preferences", route: "/notification-settings" },
   { icon: "user", title: "Commons profile", subtitle: "How you appear in the Commons", route: "/commons-profile" },
   { icon: "users", title: "Member directory", subtitle: "Find people by skill and presence", route: "/members" },

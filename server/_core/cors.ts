@@ -67,6 +67,44 @@ function originHasLoopbackHostname(origin: string): boolean {
   }
 }
 
+function firstHeaderValue(headers: Record<string, unknown>, name: string): string | null {
+  const raw = headers[name];
+  const first = Array.isArray(raw) ? raw[0] : raw;
+  if (typeof first !== "string") return null;
+  const value = first.split(",")[0].trim().toLowerCase();
+  return value === "" ? null : value;
+}
+
+/**
+ * Production serves the exported web app from this same Express process, so the
+ * page and the API share one host. A browser that posts from that page sends
+ * the page's own `Origin` (or none). Host equality accepts it without a fixed
+ * URL in an environment variable.
+ *
+ * This is safe against cross-site writes: a page on another site cannot set the
+ * `Host` request header, and it always sends its own origin, which does not
+ * match. Express reads `Host` from the socket request, so only a direct client
+ * can forge it, and a direct client is not a browser CSRF source.
+ */
+export function isSameOriginRequest(
+  req: { headers: Record<string, unknown> },
+  origin: string,
+): boolean {
+  // The public edge is the only path to this service, and it rewrites `Host` for
+  // the internal hop. `X-Forwarded-Host` keeps the name the browser used, so it
+  // is read first. A browser cannot set either header itself.
+  const host =
+    firstHeaderValue(req.headers, "x-forwarded-host") ?? firstHeaderValue(req.headers, "host");
+  if (!host) return false;
+  try {
+    const url = new URL(origin);
+    if (url.protocol !== "https:" && url.protocol !== "http:") return false;
+    return url.host.toLowerCase() === host;
+  } catch {
+    return false;
+  }
+}
+
 // Hosted preview pages get a new random hostname on every start, so an exact URL cannot
 // stay current. The preview proxy does not forward the public hostname, but the browser
 // labels a call from the app page itself as "same-origin". A page from another project's
@@ -114,7 +152,8 @@ export function isAllowedRequestOrigin(
   const allowedConfiguredOrigin = !loopbackOrigin && allowedOrigins.has(origin);
   const allowedPreviewOrigin =
     req.headers["sec-fetch-site"] === "same-origin" && isTrustedPreviewOrigin(origin);
-  return allowedConfiguredOrigin || allowedLocalOrigin || allowedPreviewOrigin;
+  const allowedSameOrigin = isSameOriginRequest(req, origin);
+  return allowedConfiguredOrigin || allowedLocalOrigin || allowedPreviewOrigin || allowedSameOrigin;
 }
 
 export function createCorsMiddleware(

@@ -572,6 +572,11 @@ describe("F-01 regression guards", () => {
 
   it("keeps the generic storage redirect away from attachment objects", () => {
     const proxy = readFileSync(join(root, "server/_core/storageProxy.ts"), "utf8");
-    expect(proxy).toContain('key.startsWith("attachments/")');
+    // The proxy moved from a per-prefix deny to a two-entry public allowlist, which is
+    // stricter: every key that is not `avatars/` or `generated/` gets a 404.
+    expect(proxy).toContain('const PUBLIC_PREFIXES = ["avatars/", "generated/"] as const;');
+    expect(proxy).toContain("if (!PUBLIC_PREFIXES.some((prefix) => key.startsWith(prefix))) {");
+    expect(proxy).not.toContain('"attachments/"');
+    expect(proxy).not.toContain('"private/"');
   });
 });

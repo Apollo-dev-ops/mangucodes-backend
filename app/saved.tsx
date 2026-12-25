@@ -23,7 +23,7 @@ export default function SavedScreen() {
   const toggle = trpc.commons.saved.toggle.useMutation({ onSuccess: () => items.refetch() });
   const setArchived = trpc.commons.saved.setArchived.useMutation({ onSuccess: () => items.refetch() });
 
-  if (!user) return <Screen responsive={responsive}><BackBar /><View style={{ padding: 24, alignItems: "center" }}><Txt variant="heading">Sign in to view saved items</Txt></View></Screen>;
+  if (!user) return <Screen responsive={responsive}><BackBar /><View style={{ padding: 24, alignItems: "center" }}><Txt variant="heading" level={1}>Sign in to view saved items</Txt></View></Screen>;
   if (items.isLoading) return <Screen responsive={responsive}><BackBar /><LoadingView label="Loading saved items" /></Screen>;
   if (items.isError) return <Screen responsive={responsive}><BackBar /><ErrorView message={items.error?.message} onRetry={() => items.refetch()} /></Screen>;
 

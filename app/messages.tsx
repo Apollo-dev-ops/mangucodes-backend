@@ -49,7 +49,7 @@ export default function MessagesScreen() {
     return (
       <Screen responsive={responsive}>
         <BackBar />
-        <EmptyState icon="lock" title="Sign in to view messages" body="Direct and group conversations from the Commons live here." action="Sign in" onAction={() => router.push("/welcome")} />
+        <EmptyState icon="lock" level={1} title="Sign in to view messages" body="Direct and group conversations from the Commons live here." action="Sign in" onAction={() => router.push("/welcome")} />
       </Screen>
     );
   }

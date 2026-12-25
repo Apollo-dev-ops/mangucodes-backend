@@ -73,7 +73,7 @@ export default function SettingsScreen() {
         <BackBar />
         <View style={{ padding: 24, alignItems: "center" }}>
           <Feather name="settings" size={24} color={C.muted} />
-          <Txt variant="h4" style={{ marginTop: 10 }}>Sign in to manage your profile</Txt>
+          <Txt variant="h4" level={1} style={{ marginTop: 10 }}>Sign in to manage your profile</Txt>
           <Button title="Sign in to continue" onPress={() => router.push("/welcome")} style={{ marginTop: 16 }} />
         </View>
       </Screen>

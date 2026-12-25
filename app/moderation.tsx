@@ -19,7 +19,7 @@ export default function ModerationScreen() {
   const audit = trpc.commons.moderation.audit.useQuery(undefined, { enabled: Boolean(user) && showAudit, retry: false });
   const resolve = trpc.commons.moderation.resolve.useMutation({ onSuccess: () => reports.refetch() });
 
-  if (!user) return <Screen responsive={responsive}><BackBar /><View style={{ padding: 24, alignItems: "center" }}><Txt variant="heading">Sign in required</Txt></View></Screen>;
+  if (!user) return <Screen responsive={responsive}><BackBar /><View style={{ padding: 24, alignItems: "center" }}><Txt variant="heading" level={1}>Sign in required</Txt></View></Screen>;
   if (reports.isError) return <Screen responsive={responsive}><BackBar /><View style={{ padding: 24, alignItems: "center" }}><Txt variant="heading">Admin access required</Txt><Txt variant="body" color={C.muted} style={{ marginTop: 6, textAlign: "center" }}>Only an administrator can view moderation reports.</Txt></View></Screen>;
   if (reports.isLoading) return <Screen responsive={responsive}><BackBar /><LoadingView label="Loading reports" /></Screen>;
 

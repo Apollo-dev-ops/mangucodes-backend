@@ -30,7 +30,7 @@ export default function CouncilReviewScreen() {
       <Screen responsive={responsive}>
         <BackBar />
         <View style={{ padding: 24, alignItems: "center" }}>
-          <Txt variant="heading">Sign in required</Txt>
+          <Txt variant="heading" level={1}>Sign in required</Txt>
         </View>
       </Screen>
     );

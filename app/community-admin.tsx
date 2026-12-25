@@ -26,7 +26,7 @@ export default function CommunityAdminScreen() {
   const approveMember = trpc.commons.communities.approveMember.useMutation({ onSuccess: () => members.refetch() });
   const rejectMember = trpc.commons.communities.rejectMember.useMutation({ onSuccess: () => members.refetch() });
 
-  if (!user) return <Screen responsive={responsive}><BackBar /><View style={{ padding: 24 }}><Txt variant="heading">Sign in required</Txt></View></Screen>;
+  if (!user) return <Screen responsive={responsive}><BackBar /><View style={{ padding: 24 }}><Txt variant="heading" level={1}>Sign in required</Txt></View></Screen>;
 
   const profileMap = new Map<number, any>((profiles.data ?? []).map((p: any) => [p.userId, p]));
 

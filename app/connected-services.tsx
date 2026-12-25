@@ -56,7 +56,7 @@ export default function ConnectedServicesScreen() {
       <Screen responsive={responsive}>
         <BackBar />
         <View style={{ padding: 24, alignItems: "center" }}>
-          <Txt variant="heading">Sign in to see your services</Txt>
+          <Txt variant="heading" level={1}>Sign in to see your services</Txt>
           <Button title="Sign in to continue" onPress={() => router.push("/welcome")} style={{ marginTop: 16 }} />
         </View>
       </Screen>

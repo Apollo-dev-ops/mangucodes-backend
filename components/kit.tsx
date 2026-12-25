@@ -1117,12 +1117,15 @@ export function EmptyState({
   body,
   action,
   onAction,
+  level,
 }: {
   icon?: keyof typeof Feather.glyphMap;
   title: string;
   body?: string;
   action?: string;
   onAction?: () => void;
+  /** Set 1 when this state is the only heading on the page, for example a sign-in gate. */
+  level?: 1 | 2 | 3;
 }) {
   const colors = useColors();
   return (
@@ -1130,7 +1133,7 @@ export function EmptyState({
       <View style={[styles.stateIcon, { backgroundColor: colors.accentSurface }]}>
         <Feather name={icon} size={20} color={colors.primary} />
       </View>
-      <Txt variant="h4" center>
+      <Txt variant="h4" level={level} center>
         {title}
       </Txt>
       {body ? (

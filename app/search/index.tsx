@@ -68,7 +68,7 @@ export default function SearchLandingScreen() {
             <Txt variant="label" color={C.cobalt}>
               Search
             </Txt>
-            <Txt variant="h2" style={{ marginTop: 2 }}>
+            <Txt variant="h2" level={1} style={{ marginTop: 2 }}>
               Search ManguCodes.
             </Txt>
             <Txt variant="body" color={C.inkSoft} style={{ marginTop: 4, maxWidth: 520 }}>

@@ -1,8 +1,20 @@
 # ManguCodes final audit — executive assessment
 
 Date: 2026-12-24
+
+> **Status after the fix, 2026-12-25.** P0-1 and P1-1 are closed. Commit
+> `23a3201` (deployed, Railway deployment `c5d12c51`, status SUCCESS) accepts a
+> request whose `Origin` matches the request host in `cors.ts` and in the CSRF
+> guard. Live checks: `POST /api/auth/login` with the app's own origin answers
+> `401 INVALID_CREDENTIALS` (before: 403); the same call from `https://evil.example`
+> still answers 403; the Feather icon font loads with 200 (before: 403);
+> `/council-review` loads and shows "Sign in required" for a guest (before:
+> "Unmatched Route"). CI run `51692112357` on `main` is green. The verdict below
+> describes the 2026-12-24 state and stays the baseline for the repeat audit at
+> the end of Stage 3. See `docs/ROADMAP_TO_LAUNCH_PHASE_3.md`.
 Auditor: one AI agent (Freebuff). See "Method and limits" at the end.
-Verdict: **E — NOT PRODUCTION READY**.
+Verdict: **E — NOT PRODUCTION READY** (2026-12-24 baseline; P0-1 and P1-1
+closed on 2026-12-25 — see the note above).
 
 ## 1. The answer to the final question
 

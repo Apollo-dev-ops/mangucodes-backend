@@ -11,6 +11,10 @@ import {
   discordConnections,
   discordOAuthStates,
   discordRelayQueue,
+  slackBridges,
+  slackConnections,
+  slackOAuthStates,
+  slackRelayQueue,
   githubIssues,
   githubPullRequests,
   githubWebhookDeliveries,
@@ -23,6 +27,7 @@ import {
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 import { getGithubConfigurationStatus, getGithubConnectionStatus, encryptGithubSecret, decryptGithubSecret } from "./_core/github";
+import { getSlackConfigurationStatus, startSlackConnect } from "./_core/slack";
 import { isNvidiaConfigured } from "./_core/nvidia";
 import { getDb } from "./db";
 import {
@@ -239,6 +244,14 @@ export const attachmentsRouter = router({
 
       const sha256 = createHash("sha256").update(buffer).digest("hex");
       const safeName = input.fileName.replace(/[^\w.\- ]+/g, "_").slice(0, 120) || "file";
+      // Malware scan before storage (best-effort; blocks only on a positive detection).
+      try {
+        const { scanBuffer } = await import("./malwareScan");
+        const scan = await scanBuffer(buffer, safeName);
+        if (!scan.clean) throw new TRPCError({ code: "BAD_REQUEST", message: `File rejected by malware scan: ${scan.threat || "threat detected"}.` });
+      } catch (error) {
+        if (error instanceof TRPCError) throw error;
+      }
       let stored: { key: string };
       try {
         const { storagePut } = await import("./storage");
@@ -635,15 +648,178 @@ export async function processDiscordRelayQueue(limit = 20) {
 
 export const discordCrypto = { encrypt: encryptGithubSecret, decrypt: decryptGithubSecret };
 
+/* ------------------------------------------------------------------ Slack */
+
+function slackConfig() {
+  const missing: string[] = [];
+  if (!(process.env.SLACK_CLIENT_ID ?? "").trim()) missing.push("SLACK_CLIENT_ID");
+  if (!(process.env.SLACK_CLIENT_SECRET ?? "").trim()) missing.push("SLACK_CLIENT_SECRET");
+  if (!(process.env.SLACK_OAUTH_CALLBACK_URL ?? "").trim()) missing.push("SLACK_OAUTH_CALLBACK_URL");
+  if (!decodeSlackEncryptionKey()) missing.push("SLACK_TOKEN_ENCRYPTION_KEY");
+  return { configured: missing.length === 0, missing };
+}
+
+function decodeSlackEncryptionKey(): Buffer | null {
+  const encoded = (process.env.SLACK_TOKEN_ENCRYPTION_KEY ?? process.env.GITHUB_TOKEN_ENCRYPTION_KEY ?? "").trim();
+  if (!/^[A-Za-z0-9+/]{43}=$/.test(encoded)) return null;
+  try {
+    const key = Buffer.from(encoded, "base64");
+    return key.length === 32 && key.toString("base64") === encoded ? key : null;
+  } catch {
+    return null;
+  }
+}
+
+export const slackCrypto = { encrypt: encryptGithubSecret, decrypt: decryptGithubSecret };
+
+export const slackRouter = router({
+  status: protectedProcedure.query(async ({ ctx }) => {
+    const configuration = slackConfig();
+    const db = await requireDb();
+    const rows = await db.select().from(slackConnections).where(eq(slackConnections.userId, ctx.user.id)).limit(1);
+    return {
+      configured: configuration.configured,
+      connected: rows.length > 0,
+      account: rows[0]?.teamName ? `${rows[0].teamName}` : null,
+      teamId: rows[0]?.teamId ?? null,
+      missing: configuration.missing,
+      isAdmin: ctx.user.role === "admin",
+    };
+  }),
+
+  startConnect: protectedProcedure
+    .input(z.object({ platform: z.enum(["web", "native"]) }))
+    .mutation(({ ctx, input }) => startSlackConnect(ctx.user.id, ctx.req, input.platform)),
+
+  unlink: protectedProcedure.mutation(async ({ ctx }) => {
+    const db = await requireDb();
+    const rows = await db.select().from(slackConnections).where(eq(slackConnections.userId, ctx.user.id)).limit(1);
+    const connection = rows[0];
+    if (!connection) return { disconnected: true };
+    await db.delete(slackConnections).where(eq(slackConnections.id, connection.id));
+    return { disconnected: true };
+  }),
+
+  bridges: protectedProcedure.query(async ({ ctx }) => {
+    if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "Only an administrator can manage Slack bridges." });
+    const db = await requireDb();
+    return db
+      .select({ bridge: slackBridges, channel: { id: channels.id, name: channels.name, slug: channels.slug } })
+      .from(slackBridges)
+      .innerJoin(channels, eq(slackBridges.channelId, channels.id));
+  }),
+
+  upsertBridge: protectedProcedure
+    .input(z.object({ channelId: z.number().int(), slackChannelId: z.string().trim().regex(/^[CG][A-Z0-9]{8,12}$/, "Use a Slack channel ID like C0123456789."), enabled: z.boolean().default(true) }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "Only an administrator can manage Slack bridges." });
+      const db = await requireDb();
+      const connections = await db.select().from(slackConnections).where(eq(slackConnections.userId, ctx.user.id)).limit(1);
+      const teamId = connections[0]?.teamId ?? null;
+      await db
+        .insert(slackBridges)
+        .values({ channelId: input.channelId, slackChannelId: input.slackChannelId, teamId, createdBy: ctx.user.id, enabled: input.enabled })
+        .onConflictDoUpdate({ target: slackBridges.channelId, set: { slackChannelId: input.slackChannelId, teamId, enabled: input.enabled } });
+      return { ok: true };
+    }),
+
+  removeBridge: protectedProcedure
+    .input(z.object({ channelId: z.number().int() }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "Only an administrator can manage Slack bridges." });
+      const db = await requireDb();
+      await db.delete(slackBridges).where(eq(slackBridges.channelId, input.channelId));
+      return { ok: true };
+    }),
+});
+
+/** Queue one outgoing Slack message when a bridged channel gets a new message. */
+export async function enqueueSlackRelay(db: Db, channelId: number, messageId: number) {
+  const bridges = await db.select().from(slackBridges).where(and(eq(slackBridges.channelId, channelId), eq(slackBridges.enabled, true))).limit(1);
+  if (!bridges[0]) return;
+  await db.insert(slackRelayQueue).values({ bridgeId: bridges[0].id, messageId }).onConflictDoNothing();
+}
+
+/**
+ * Send queued Commons messages to bridged Slack channels. Rows are retried up to
+ * five times, then marked failed. When no workspace is connected or no bot token
+ * is available this does nothing and returns skipped: true.
+ */
+export async function processSlackRelayQueue(limit = 20) {
+  const db = await getDb();
+  if (!db) return { sent: 0, failed: 0, skipped: true };
+  const rows = await db
+    .select({
+      id: slackRelayQueue.id,
+      attempts: slackRelayQueue.attempts,
+      bridgeId: slackRelayQueue.bridgeId,
+      slackChannelId: slackBridges.slackChannelId,
+      content: messages.content,
+      authorName: profiles.displayName,
+      teamId: slackConnections.teamId,
+      encryptedBotToken: slackConnections.encryptedBotToken,
+    })
+    .from(slackRelayQueue)
+    .innerJoin(slackBridges, eq(slackRelayQueue.bridgeId, slackBridges.id))
+    .innerJoin(messages, eq(slackRelayQueue.messageId, messages.id))
+    .leftJoin(profiles, eq(messages.authorId, profiles.userId))
+    .leftJoin(slackConnections, eq(slackConnections.teamId, slackBridges.teamId))
+    .where(and(eq(slackRelayQueue.status, "pending"), eq(slackBridges.enabled, true)))
+    .orderBy(asc(slackRelayQueue.id))
+    .limit(limit);
+  let sent = 0;
+  let failed = 0;
+  for (const row of rows) {
+    if (!row.encryptedBotToken) {
+      const attempts = row.attempts + 1;
+      const status = attempts >= 5 ? "failed" : "pending";
+      await db.update(slackRelayQueue).set({ status, attempts, detail: "No connected Slack workspace for this bridge." }).where(eq(slackRelayQueue.id, row.id));
+      failed += 1;
+      continue;
+    }
+    let token: string;
+    try {
+      token = decryptGithubSecret(row.encryptedBotToken, decodeSlackEncryptionKey()!);
+    } catch {
+      const attempts = row.attempts + 1;
+      const status = attempts >= 5 ? "failed" : "pending";
+      await db.update(slackRelayQueue).set({ status, attempts, detail: "Stored Slack token could not be read." }).where(eq(slackRelayQueue.id, row.id));
+      failed += 1;
+      continue;
+    }
+    const content = `*${row.authorName ?? "Member"}*: ${row.content}`.slice(0, 3900);
+    try {
+      const response = await fetch("https://slack.com/api/chat.postMessage", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ channel: row.slackChannelId, text: content }),
+      });
+      const result = (await response.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+      if (!response.ok || !result.ok) {
+        throw new Error(`Slack returned ${response.status}. ${result.error ?? ""}`.slice(0, 300));
+      }
+      await db.update(slackRelayQueue).set({ status: "sent", attempts: row.attempts + 1, detail: null }).where(eq(slackRelayQueue.id, row.id));
+      sent += 1;
+    } catch (error) {
+      const attempts = row.attempts + 1;
+      const status = attempts >= 5 ? "failed" : "pending";
+      await db
+        .update(slackRelayQueue)
+        .set({ status, attempts, detail: error instanceof Error ? error.message.slice(0, 300) : "Unknown error" })
+        .where(eq(slackRelayQueue.id, row.id));
+      failed += 1;
+    }
+  }
+  return { sent, failed, skipped: false };
+}
+
 /* --------------------------------------------------------- Connected services */
 
 export const servicesRouter = router({
   status: protectedProcedure.query(async ({ ctx }) => {
     const githubConfiguration = getGithubConfigurationStatus();
     const github = await getGithubConnectionStatus(ctx.user.id).catch(() => null);
-    const discord = discordConfig();
     const db = await requireDb();
-    const discordRows = await db.select().from(discordConnections).where(eq(discordConnections.userId, ctx.user.id)).limit(1);
     const judgeUrl = process.env.JUDGE0_URL ?? "https://ce.judge0.com";
     const services = [
       {
@@ -658,15 +834,15 @@ export const servicesRouter = router({
         href: "github",
       },
       {
-        id: "discord",
-        name: "Discord",
-        description: "Mirror Commons channel messages into Discord and link your Discord account.",
-        configured: discord.configured,
-        connected: discordRows.length > 0,
-        account: discordRows[0]?.username ? `@${discordRows[0].username}` : null,
-        missing: discord.missing,
-        note: discord.configured ? null : "Set the Discord OAuth keys, callback URL and token encryption key.",
-        href: "discord",
+        id: "slack",
+        name: "Slack",
+        description: "Mirror Commons channel messages into Slack and link your Slack workspace.",
+        configured: slackConfig().configured,
+        connected: (await db.select().from(slackConnections).where(eq(slackConnections.userId, ctx.user.id)).limit(1)).length > 0,
+        account: (await db.select().from(slackConnections).where(eq(slackConnections.userId, ctx.user.id)).limit(1))[0]?.teamName ?? null,
+        missing: slackConfig().missing,
+        note: slackConfig().configured ? null : "Set the Slack app keys, callback URL, signing secret and token encryption key.",
+        href: "slack",
       },
       {
         id: "storage",

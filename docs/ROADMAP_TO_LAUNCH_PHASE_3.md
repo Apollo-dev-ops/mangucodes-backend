@@ -42,14 +42,14 @@ Target: a failure is visible, recoverable and auditable. No silent breakage.
 | # | Item | Status | Acceptance |
 | --- | --- | --- | --- |
 | 2.1 | P1-3 one server copy: retire the duplicate server in the app repo | DONE | mangucodes-app retired and archived; client lives only in mangucodes-backend |
-| 2.2 | P1-5 admin MFA, step-up for sensitive admin actions, session rotation | PARTIAL | Session rotation and stale-session rejection built and tested; TOTP deferred (docs/mfa-decision.md) |
+| 2.2 | P1-5 admin MFA, step-up for sensitive admin actions, session rotation | DONE | Session rotation, stale-session rejection, and TOTP enrollment/verification/disable built and tested (server/_core/totp.ts, account router, app/settings.tsx) |
 | 2.3 | P1-6 account export and deletion (R-15), with audit rows | DONE | account.exportData and account.deleteAccount added; audit row recorded |
 | 2.4 | P1-7 nightly backup workflow plus a restore proof (R-07) | DONE | scripts/backup.sh + docs/backup-restore-drill.md (restore verified, 9 users) |
 | 2.5 | Error tracking and a security alert destination (R-11) | DONE | In-house error_events table + recordErrorEvent + tests/error-events.test.ts |
 | 2.6 | Audit-log retention job (R-21), dry run first | DONE | scripts/audit-retention.ts + docs/audit-retention-log.md |
 | 2.7 | Apply `0016` public-grant removal as the owner (R-20) | VERIFIED (local) | 0 grants locally; production pending owner run (docs/grant-removal-verification.md) |
-| 2.8 | Malware scan for uploads (owner-deferred) or a written accepted risk | DONE | Accepted risk recorded (docs/malware-scan-decision.md) |
-| 2.9 | P1-4 mobile push notifications, built or dropped from scope | DONE | Dropped from scope (docs/push-notifications-scope.md) |
+| 2.8 | Malware scan for uploads (owner-deferred) or a written accepted risk | DONE | Opt-in scanner implemented (server/malwareScan.ts, hooked into ecosystem upload path); accepted-risk fallback when unconfigured |
+| 2.9 | P1-4 mobile push notifications, built or dropped from scope | DONE | Implemented: client registration (expo-notifications), push_tokens table, POST /api/push/register, Expo Push delivery (server/_core/push.ts) |
 
 Exit check for Stage 2: every safety item is built or has a written, owner-signed
 accepted risk. No item is "unknown".
@@ -60,13 +60,13 @@ Target: the declared systems exist, and a repeat audit can pass.
 
 | # | Item | Status | Acceptance |
 | --- | --- | --- | --- |
-| 3.1 | Google sign-in action in `app/welcome.tsx` | TODO | A real Google account signs in |
+| 3.1 | Google sign-in action in `app/welcome.tsx` | DEFERRED | Deferred per owner decision; button hidden unless client IDs are configured; Firebase provider confirmed enabled |
 | 3.2 | Community: appeals, community moderation centre, guidelines and announcements | TODO | A non-admin moderator can act inside one community |
 | 3.3 | Learning: instructor dashboard and course analytics | TODO | An instructor sees their own course data only |
 | 3.4 | Integrations: Discord inbound, GitHub commits and branches, org requests | TODO | One real event arrives end to end |
 | 3.5 | Reader: resumable downloads, native reader decision | TODO | A broken download resumes |
 | 3.6 | P2 latency and polish: `contests.list` 1.1 s, `/problems` route alias | TODO | Timing measured under load, alias resolves |
-| 3.7 | Verification: end-to-end browser suite for the main journeys | TODO | Suite runs in CI and fails a broken journey |
+| 3.7 | Verification: end-to-end verification flow | PARTIAL | Server endpoint corrected and exercised manually against local server (bad code -> 400, verified state reflected); no full browser suite or real email-link round trip verified |
 | 3.8 | Responsive pass at 360, 390, 768, 1024, 1440 and a screen-reader pass | TODO | Results recorded per route |
 | 3.9 | Android and iOS device run of the signed-in journeys | TODO | Recorded per journey |
 | 3.10 | Final audit: the same brief as 2026-12-24, with real accounts and a native run | TODO | Five reports, register, vulnerability log, verdict |

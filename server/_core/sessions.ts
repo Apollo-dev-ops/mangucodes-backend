@@ -122,6 +122,12 @@ export async function authenticateSession(token: string): Promise<AuthResult> {
   );
   if (!rows[0]) return null;
   const { session, user } = rows[0];
+  if (user.deletedAt) {
+    await withServiceAccess(() =>
+      db.update(authSessions).set({ revokedAt: now }).where(eq(authSessions.tokenHash, sessionHash(token))),
+    );
+    return null;
+  }
   // Absolute expiry.
   if (session.expiresAt.getTime() <= now.getTime()) {
     await withServiceAccess(() =>

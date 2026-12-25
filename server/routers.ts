@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, asc, count, desc, eq, gt, gte, ilike, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, ilike, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import {
@@ -7,9 +7,13 @@ import {
   comments,
   courses,
   flashcardDecks,
+  githubConnections,
+  githubOAuthStates,
   kahootQuizzes,
+  kahootRegistrations,
   communities,
   communityMemberships,
+  courseEnrollments,
   contestRegistrations,
   contests,
   contestStandings,
@@ -58,6 +62,8 @@ import {
   practiceSubmissions,
   problems,
   profiles,
+  pushTokens,
+  reminders,
   projects,
   releases,
   resources,
@@ -66,6 +72,8 @@ import {
   users,
 } from "../drizzle/schema";
 import { computeEngagement, XP_RULES } from "../shared/levels";
+import { admissionNumberError, isValidAdmissionNumber, normalizeAdmissionNumber } from "../shared/admission-number";
+import { isValidForm, normalizeForm } from "../shared/registration";
 import { getDb } from "./db";
 // service: counts, leaderboards, the follow feed and admin queues read rows
 // that belong to other members. Every such query is wrapped below.
@@ -109,7 +117,7 @@ import {
   startGithubInstall,
   unlinkGithubAccount,
 } from "./_core/github";
-import { protectedProcedure, publicProcedure, botProcedure, actorProcedure, adminProcedure, router } from "./_core/trpc";
+import { protectedProcedure, publicProcedure, botProcedure, actorProcedure, adminProcedure, verifiedProcedure, router } from "./_core/trpc";
 import {
   aiFeedback,
   aiSecurityIncidents,
@@ -125,7 +133,7 @@ import { councilFallbackModel, councilSeatCount, runCouncil } from "./_core/coun
 import { COUNCIL_SEATS } from "./_core/env";
 import { notifyUser } from "./notifications";
 import { coursesRouter, kahootRouter, studyRouter } from "./learning";
-import { attachmentsRouter, developerRouter, discordRouter, enqueueDiscordRelay, servicesRouter } from "./ecosystem";
+import { attachmentsRouter, developerRouter, discordRouter, enqueueDiscordRelay, enqueueSlackRelay, servicesRouter, slackRouter } from "./ecosystem";
 import { AiFailure, runAssistant } from "./_core/aiClient";
 import {
   AI_SYSTEM_PROMPT,
@@ -205,6 +213,8 @@ function profileDto(profile: typeof profiles.$inferSelect) {
     feedProjects: profile.feedProjects,
     feedLessons: profile.feedLessons,
     onboarded: profile.onboarded,
+    admissionNumber: profile.admissionNumber,
+    form: profile.form,
     createdAt: profile.createdAt,
   };
 }
@@ -445,13 +455,50 @@ export const appRouter = router({
   account: router({
     exportData: protectedProcedure.query(async ({ ctx }) => {
       const db = await requireDb();
-      const [userRows, profileRows, postRows, projectRows, submissionRows, notificationRows] = await Promise.all([
+      const [
+        userRows,
+        profileRows,
+        postRows,
+        projectRows,
+        submissionRows,
+        notificationRows,
+        enrollmentRows,
+        communityMembershipRows,
+        commonsMembershipRows,
+        messageRows,
+        savedItemRows,
+        savedCollectionRows,
+        supportTicketRows,
+        legalAcceptanceRows,
+        followRows,
+        blockRows,
+        notificationPrefRows,
+        libraryShelfRows,
+        offlineEntitlementRows,
+        eventRegistrationRows,
+        contestRegistrationRows,
+      ] = await Promise.all([
         db.select().from(users).where(eq(users.id, ctx.user.id)).limit(1),
         db.select().from(profiles).where(eq(profiles.userId, ctx.user.id)).limit(1),
         db.select().from(posts).where(eq(posts.userId, ctx.user.id)),
         db.select().from(projects).where(eq(projects.userId, ctx.user.id)),
         db.select().from(practiceSubmissions).where(eq(practiceSubmissions.userId, ctx.user.id)),
         db.select().from(notifications).where(eq(notifications.userId, ctx.user.id)),
+        db.select().from(enrollments).where(eq(enrollments.userId, ctx.user.id)),
+        db.select().from(communityMemberships).where(eq(communityMemberships.userId, ctx.user.id)),
+        db.select().from(commonsCommunityMembers).where(eq(commonsCommunityMembers.userId, ctx.user.id)),
+        db.select().from(messages).where(eq(messages.authorId, ctx.user.id)),
+        db.select().from(savedItems).where(eq(savedItems.userId, ctx.user.id)),
+        db.select().from(savedCollections).where(eq(savedCollections.userId, ctx.user.id)),
+        db.select().from(supportTickets).where(eq(supportTickets.userId, ctx.user.id)),
+        db.select().from(legalAcceptances).where(eq(legalAcceptances.userId, ctx.user.id)),
+        db.select().from(userFollows).where(eq(userFollows.followerId, ctx.user.id)),
+        db.select().from(userBlocks).where(eq(userBlocks.blockerId, ctx.user.id)),
+        db.select().from(notificationPrefs).where(eq(notificationPrefs.userId, ctx.user.id)).limit(1),
+        db.select().from(libraryShelf).where(eq(libraryShelf.userId, ctx.user.id)),
+        db.select().from(offlineEntitlements).where(eq(offlineEntitlements.userId, ctx.user.id)),
+        db.select().from(eventRegistrations).where(eq(eventRegistrations.userId, ctx.user.id)),
+        db.select().from(contestRegistrations).where(eq(contestRegistrations.userId, ctx.user.id)),
       ]);
       return {
         user: userRows[0] ?? null,
@@ -460,27 +507,121 @@ export const appRouter = router({
         projects: projectRows,
         submissions: submissionRows,
         notifications: notificationRows,
+        enrollments: enrollmentRows,
+        communityMemberships: communityMembershipRows,
+        commonsCommunityMemberships: commonsMembershipRows,
+        messages: messageRows,
+        savedItems: savedItemRows,
+        savedCollections: savedCollectionRows,
+        supportTickets: supportTicketRows,
+        legalAcceptances: legalAcceptanceRows,
+        follows: followRows,
+        blocks: blockRows,
+        notificationPreferences: notificationPrefRows[0] ?? null,
+        libraryShelf: libraryShelfRows,
+        offlineEntitlements: offlineEntitlementRows,
+        eventRegistrations: eventRegistrationRows,
+        contestRegistrations: contestRegistrationRows,
         exportedAt: new Date().toISOString(),
       };
     }),
 
     deleteAccount: protectedProcedure.mutation(async ({ ctx }) => {
       const db = await requireDb();
-      // Anonymise the account instead of a hard delete, so foreign keys and
-      // public content stay consistent. Personal data is cleared.
-      await db.update(users).set({ name: null, email: null, role: "user" }).where(eq(users.id, ctx.user.id));
-      await db.delete(profiles).where(eq(profiles.userId, ctx.user.id));
-      await db.delete(notifications).where(eq(notifications.userId, ctx.user.id));
-      await db.delete(authSessions).where(eq(authSessions.userId, ctx.user.id));
+      const [existing] = await db.select().from(users).where(eq(users.id, ctx.user.id)).limit(1);
+      if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "Account not found." });
+      if (existing.deletedAt) throw new TRPCError({ code: "CONFLICT", message: "This account has already been deleted." });
+      await db.transaction(async (tx) => {
+        // Mark the account deleted first. Authentication middleware now rejects it.
+        await tx.update(users).set({ deletedAt: new Date(), name: null, role: "user" }).where(eq(users.id, ctx.user.id));
+        // Remove personal profile and ephemeral data, but preserve content ownership.
+        await tx.delete(profiles).where(eq(profiles.userId, ctx.user.id));
+        await tx.delete(notifications).where(eq(notifications.userId, ctx.user.id));
+        await tx.delete(notificationPrefs).where(eq(notificationPrefs.userId, ctx.user.id));
+        await tx.delete(authSessions).where(eq(authSessions.userId, ctx.user.id));
+        await tx.delete(pushTokens).where(eq(pushTokens.userId, ctx.user.id));
+        await tx.delete(communityMemberships).where(eq(communityMemberships.userId, ctx.user.id));
+        await tx.delete(commonsCommunityMembers).where(eq(commonsCommunityMembers.userId, ctx.user.id));
+        await tx.delete(channelMembers).where(eq(channelMembers.userId, ctx.user.id));
+        await tx.delete(conversationMembers).where(eq(conversationMembers.userId, ctx.user.id));
+        await tx.delete(eventRegistrations).where(eq(eventRegistrations.userId, ctx.user.id));
+        await tx.delete(contestRegistrations).where(eq(contestRegistrations.userId, ctx.user.id));
+        await tx.delete(kahootRegistrations).where(eq(kahootRegistrations.userId, ctx.user.id));
+        await tx.delete(enrollments).where(eq(enrollments.userId, ctx.user.id));
+        await tx.delete(courseEnrollments).where(eq(courseEnrollments.userId, ctx.user.id));
+        await tx.delete(libraryShelf).where(eq(libraryShelf.userId, ctx.user.id));
+        await tx.delete(offlineEntitlements).where(eq(offlineEntitlements.userId, ctx.user.id));
+        await tx.delete(savedItems).where(eq(savedItems.userId, ctx.user.id));
+        await tx.delete(savedCollections).where(eq(savedCollections.userId, ctx.user.id));
+        await tx.delete(userFollows).where(or(eq(userFollows.followerId, ctx.user.id), eq(userFollows.followingId, ctx.user.id)));
+        await tx.delete(userBlocks).where(or(eq(userBlocks.blockerId, ctx.user.id), eq(userBlocks.blockedId, ctx.user.id)));
+        await tx.delete(typingIndicators).where(eq(typingIndicators.userId, ctx.user.id));
+        await tx.delete(githubConnections).where(eq(githubConnections.userId, ctx.user.id));
+        await tx.delete(githubOAuthStates).where(eq(githubOAuthStates.userId, ctx.user.id));
+      });
       const { recordAuditEvent } = await import("./_core/auditLog");
       await recordAuditEvent({
         eventType: "account.deleted",
         actorId: ctx.user.id,
         targetId: String(ctx.user.id),
         outcome: "success",
-        metadata: { anonymised: true },
+        metadata: { deleted: true },
       });
       return { deleted: true } as const;
+    }),
+
+    totpStatus: protectedProcedure.query(async ({ ctx }) => {
+      const db = await requireDb();
+      const [row] = await db.select({ totpEnabled: users.totpEnabled }).from(users).where(eq(users.id, ctx.user.id)).limit(1);
+      return { enabled: !!row?.totpEnabled };
+    }),
+
+    totpSetup: protectedProcedure.mutation(async ({ ctx }) => {
+      const db = await requireDb();
+      const { generateTotpSecret, otpAuthUri } = await import("./_core/totp");
+      const secret = generateTotpSecret();
+      await db.update(users).set({ totpSecret: secret, totpEnabled: false, updatedAt: new Date() }).where(eq(users.id, ctx.user.id));
+      const uri = otpAuthUri(secret, ctx.user.email || String(ctx.user.id));
+      const QRCode = await import("qrcode");
+      const qrDataUrl = await QRCode.toDataURL(uri);
+      return { secret, otpAuthUri: uri, qrDataUrl };
+    }),
+
+    totpEnable: protectedProcedure.input(z.object({ token: z.string() })).mutation(async ({ ctx, input }) => {
+      const db = await requireDb();
+      const [row] = await db.select({ totpSecret: users.totpSecret }).from(users).where(eq(users.id, ctx.user.id)).limit(1);
+      if (!row?.totpSecret) throw new TRPCError({ code: "BAD_REQUEST", message: "TOTP setup was not started." });
+      const { verifyTotp } = await import("./_core/totp");
+      if (!verifyTotp(row.totpSecret, input.token)) throw new TRPCError({ code: "BAD_REQUEST", message: "Invalid verification code." });
+      await db.update(users).set({ totpEnabled: true, updatedAt: new Date() }).where(eq(users.id, ctx.user.id));
+      return { enabled: true };
+    }),
+
+    totpDisable: protectedProcedure.input(z.object({ token: z.string() })).mutation(async ({ ctx, input }) => {
+      const db = await requireDb();
+      const [row] = await db.select({ totpSecret: users.totpSecret, totpEnabled: users.totpEnabled }).from(users).where(eq(users.id, ctx.user.id)).limit(1);
+      if (!row?.totpEnabled || !row.totpSecret) throw new TRPCError({ code: "BAD_REQUEST", message: "TOTP is not enabled." });
+      const { verifyTotp } = await import("./_core/totp");
+      if (!verifyTotp(row.totpSecret, input.token)) throw new TRPCError({ code: "BAD_REQUEST", message: "Invalid verification code." });
+      await db.update(users).set({ totpSecret: null, totpEnabled: false, updatedAt: new Date() }).where(eq(users.id, ctx.user.id));
+      return { enabled: false };
+    }),
+
+    registerPushToken: protectedProcedure.input(z.object({ token: z.string().min(10), platform: z.string().optional() })).mutation(async ({ ctx, input }) => {
+      const db = await requireDb();
+      const existing = await db.select().from(pushTokens).where(eq(pushTokens.token, input.token)).limit(1);
+      if (existing.length) {
+        await db.update(pushTokens).set({ userId: ctx.user.id, platform: input.platform || existing[0].platform, updatedAt: new Date() }).where(eq(pushTokens.token, input.token));
+      } else {
+        await db.insert(pushTokens).values({ userId: ctx.user.id, token: input.token, platform: input.platform || "unknown" });
+      }
+      return { registered: true };
+    }),
+
+    unregisterPushToken: protectedProcedure.input(z.object({ token: z.string() })).mutation(async ({ ctx, input }) => {
+      const db = await requireDb();
+      await db.delete(pushTokens).where(and(eq(pushTokens.token, input.token), eq(pushTokens.userId, ctx.user.id)));
+      return { unregistered: true };
     }),
   }),
 
@@ -509,6 +650,8 @@ export const appRouter = router({
           interests: z.string().trim().max(200).optional(),
           avatar: z.string().max(24).default("bot"),
           dailyGoal: z.number().int().min(1).max(5).default(1),
+          admissionNumber: z.string().trim().optional(),
+          form: z.string().trim().optional(),
         }),
       )
       .mutation(async ({ ctx, input }) => {
@@ -521,10 +664,26 @@ export const appRouter = router({
         if (taken.some((profile) => profile.userId !== ctx.user.id)) {
           throw new TRPCError({ code: "CONFLICT", message: "That username is taken. Try another." });
         }
+        let admissionNumber: string | null = null;
+        if (input.admissionNumber) {
+          admissionNumber = normalizeAdmissionNumber(input.admissionNumber);
+          const admissionError = admissionNumberError(admissionNumber);
+          if (admissionError) throw new TRPCError({ code: "BAD_REQUEST", message: admissionError });
+          const admissionTaken = await db.select().from(profiles).where(eq(profiles.admissionNumber, admissionNumber)).limit(1);
+          if (admissionTaken.some((profile) => profile.userId !== ctx.user.id)) {
+            throw new TRPCError({ code: "CONFLICT", message: "That admission number is taken. Try another." });
+          }
+        }
+        let form: string | null = null;
+        if (input.form) {
+          form = normalizeForm(input.form);
+          if (!isValidForm(form)) throw new TRPCError({ code: "BAD_REQUEST", message: "Choose a valid Form." });
+        }
         const profileValues = {
           userId: ctx.user.id, displayName: input.displayName, username: input.username,
           bio: input.bio ?? null, skillLevel: input.skillLevel, interests: input.interests ?? null,
           avatar: input.avatar, dailyGoal: input.dailyGoal, onboarded: true,
+          admissionNumber, form,
         };
         if (existing) await db.update(profiles).set(profileValues).where(eq(profiles.userId, ctx.user.id));
         else await db.insert(profiles).values(profileValues);
@@ -548,6 +707,8 @@ export const appRouter = router({
           interests: z.string().trim().max(200).optional(),
           avatar: z.string().max(24).optional(),
           dailyGoal: z.number().int().min(1).max(5).optional(),
+          admissionNumber: z.string().trim().optional(),
+          form: z.string().trim().optional(),
           isPrivate: z.boolean().optional(),
           feedPosts: z.boolean().optional(),
           feedProjects: z.boolean().optional(),
@@ -567,6 +728,19 @@ export const appRouter = router({
         if (input.interests !== undefined) set.interests = input.interests;
         if (input.avatar !== undefined) set.avatar = input.avatar;
         if (input.dailyGoal !== undefined) set.dailyGoal = input.dailyGoal;
+        if (input.admissionNumber !== undefined) {
+          const admissionNumber = normalizeAdmissionNumber(input.admissionNumber);
+          const admissionError = admissionNumberError(admissionNumber);
+          if (admissionError) throw new TRPCError({ code: "BAD_REQUEST", message: admissionError });
+          const taken = await db.select().from(profiles).where(eq(profiles.admissionNumber, admissionNumber)).limit(1);
+          if (taken.some((profile) => profile.userId !== ctx.user.id)) throw new TRPCError({ code: "CONFLICT", message: "That admission number is taken. Try another." });
+          set.admissionNumber = admissionNumber;
+        }
+        if (input.form !== undefined) {
+          const form = normalizeForm(input.form);
+          if (!isValidForm(form)) throw new TRPCError({ code: "BAD_REQUEST", message: "Choose a valid Form." });
+          set.form = form;
+        }
         if (Object.keys(set).length === 0) return null;
         await db.update(profiles).set(set).where(eq(profiles.userId, ctx.user.id));
         const profile = await getProfileFor(db, ctx.user.id);
@@ -950,7 +1124,7 @@ export const appRouter = router({
       };
     }),
 
-    submit: protectedProcedure
+    submit: verifiedProcedure
       .input(
         z.object({
           problemId: z.number().int(),
@@ -1228,7 +1402,7 @@ export const appRouter = router({
       return { ...contest, problems: problemRows, standings: standingRows, registeredCount: Number(countRows[0]?.c ?? 0), registered };
     }),
 
-    register: protectedProcedure.input(z.object({ contestId: z.number().int() })).mutation(async ({ ctx, input }) => {
+    register: verifiedProcedure.input(z.object({ contestId: z.number().int() })).mutation(async ({ ctx, input }) => {
       const db = await requireDb();
       const rows = await db.select().from(contests).where(eq(contests.id, input.contestId)).limit(1);
       const contest = rows[0];
@@ -1290,7 +1464,7 @@ export const appRouter = router({
       return Promise.all(rows.map((project) => projectForViewer(project, ctx.user.id)));
     }),
 
-    create: protectedProcedure
+    create: verifiedProcedure
       .input(
         z.object({
           title: z.string().trim().min(3).max(120),
@@ -1438,7 +1612,7 @@ export const appRouter = router({
       return { ...event, community: row?.community?.slug ? row.community : null, registeredCount: Number(countRows[0]?.c ?? 0), registered: registeredRows.length > 0 };
     }),
 
-    register: protectedProcedure.input(z.object({ eventId: z.number().int() })).mutation(async ({ ctx, input }) => {
+    register: verifiedProcedure.input(z.object({ eventId: z.number().int() })).mutation(async ({ ctx, input }) => {
       const db = await requireDb();
       await db.transaction(async (tx) => {
         const rows = await tx.select().from(clubEvents).where(eq(clubEvents.id, input.eventId)).for("update").limit(1);
@@ -1745,25 +1919,116 @@ export const appRouter = router({
   }),
 
   notifications: router({
-    list: protectedProcedure.query(async ({ ctx }) => {
+    list: protectedProcedure
+      .input(
+        z
+          .object({
+            cursor: z.number().int().optional(),
+            limit: z.number().int().min(1).max(100).default(40),
+            kind: z.string().optional(),
+            unreadOnly: z.boolean().optional(),
+            includeArchived: z.boolean().optional(),
+          })
+          .optional(),
+      )
+      .query(async ({ ctx, input }) => {
+        const db = await requireDb();
+        const limit = input?.limit ?? 40;
+        const conditions = [eq(notifications.userId, ctx.user.id)];
+        if (!input?.includeArchived) conditions.push(eq(notifications.archived, false));
+        conditions.push(isNull(notifications.dismissedAt));
+        if (input?.kind) conditions.push(eq(notifications.kind, input.kind as (typeof notifications.$inferSelect)["kind"]));
+        if (input?.unreadOnly) conditions.push(eq(notifications.read, false));
+        if (input?.cursor) conditions.push(lt(notifications.id, input.cursor));
+        const rows = await db
+          .select()
+          .from(notifications)
+          .where(and(...conditions))
+          .orderBy(desc(notifications.createdAt), desc(notifications.id))
+          .limit(limit + 1);
+        const hasMore = rows.length > limit;
+        const items = hasMore ? rows.slice(0, limit) : rows;
+        const nextCursor = hasMore ? items[items.length - 1].id : null;
+        const [uc] = await db.select({ c: count() }).from(notifications).where(and(eq(notifications.userId, ctx.user.id), eq(notifications.read, false), eq(notifications.archived, false), isNull(notifications.dismissedAt)));
+        return { items, nextCursor, hasMore, unread: Number(uc?.c ?? 0) };
+      }),
+
+    unreadCount: protectedProcedure.query(async ({ ctx }) => {
       const db = await requireDb();
-      const rows = await db
-        .select()
+      const [row] = await db
+        .select({ c: count() })
         .from(notifications)
-        .where(eq(notifications.userId, ctx.user.id))
-        .orderBy(desc(notifications.createdAt))
-        .limit(60);
-      return { items: rows, unread: rows.filter((row) => !row.read).length };
+        .where(and(eq(notifications.userId, ctx.user.id), eq(notifications.read, false), eq(notifications.archived, false), isNull(notifications.dismissedAt)));
+      return { count: Number(row?.c ?? 0) };
     }),
 
     markRead: protectedProcedure.input(z.object({ id: z.number().int().optional() }).optional()).mutation(async ({ ctx, input }) => {
       const db = await requireDb();
+      const now = new Date();
       if (input?.id) {
-        await db.update(notifications).set({ read: true }).where(and(eq(notifications.id, input.id), eq(notifications.userId, ctx.user.id)));
+        await db.update(notifications).set({ read: true, readAt: now }).where(and(eq(notifications.id, input.id), eq(notifications.userId, ctx.user.id)));
       } else {
-        await db.update(notifications).set({ read: true }).where(eq(notifications.userId, ctx.user.id));
+        await db.update(notifications).set({ read: true, readAt: now }).where(eq(notifications.userId, ctx.user.id));
       }
       return { ok: true };
+    }),
+
+    markUnread: protectedProcedure.input(z.object({ id: z.number().int() })).mutation(async ({ ctx, input }) => {
+      const db = await requireDb();
+      await db.update(notifications).set({ read: false, readAt: null }).where(and(eq(notifications.id, input.id), eq(notifications.userId, ctx.user.id)));
+      return { ok: true };
+    }),
+
+    markAllRead: protectedProcedure.mutation(async ({ ctx }) => {
+      const db = await requireDb();
+      await db.update(notifications).set({ read: true, readAt: new Date() }).where(and(eq(notifications.userId, ctx.user.id), eq(notifications.read, false)));
+      return { ok: true };
+    }),
+
+    dismiss: protectedProcedure.input(z.object({ id: z.number().int() })).mutation(async ({ ctx, input }) => {
+      const db = await requireDb();
+      await db.update(notifications).set({ dismissedAt: new Date() }).where(and(eq(notifications.id, input.id), eq(notifications.userId, ctx.user.id)));
+      return { ok: true };
+    }),
+
+    archive: protectedProcedure.input(z.object({ id: z.number().int(), archived: z.boolean().default(true) })).mutation(async ({ ctx, input }) => {
+      const db = await requireDb();
+      await db.update(notifications).set({ archived: input.archived }).where(and(eq(notifications.id, input.id), eq(notifications.userId, ctx.user.id)));
+      return { ok: true };
+    }),
+  }),
+
+  reminders: router({
+    list: protectedProcedure.query(async ({ ctx }) => {
+      const db = await requireDb();
+      const rows = await db.select().from(reminders).where(eq(reminders.userId, ctx.user.id)).orderBy(desc(reminders.dueAt)).limit(100);
+      return { items: rows };
+    }),
+    upcoming: protectedProcedure.query(async ({ ctx }) => {
+      const db = await requireDb();
+      const rows = await db.select().from(reminders).where(and(eq(reminders.userId, ctx.user.id), eq(reminders.status, "pending"))).orderBy(asc(reminders.dueAt)).limit(20);
+      return { items: rows };
+    }),
+    create: protectedProcedure
+      .input(z.object({ kind: z.string().min(1).max(40), title: z.string().min(1).max(200), body: z.string().max(1000).optional(), link: z.string().max(200).optional(), dueAt: z.string(), idempotencyKey: z.string().min(8).max(64) }))
+      .mutation(async ({ ctx, input }) => {
+        const due = new Date(input.dueAt);
+        if (isNaN(due.getTime())) throw new TRPCError({ code: "BAD_REQUEST", message: "Invalid due date." });
+        const { createReminder } = await import("./reminders");
+        await createReminder({ userId: ctx.user.id, kind: input.kind, title: input.title, body: input.body, link: input.link, dueAt: due, idempotencyKey: input.idempotencyKey });
+        return { ok: true };
+      }),
+    cancel: protectedProcedure
+      .input(z.object({ idempotencyKey: z.string() }))
+      .mutation(async ({ ctx, input }) => {
+        const { cancelReminder } = await import("./reminders");
+        await cancelReminder(input.idempotencyKey);
+        return { ok: true };
+      }),
+    processDue: adminProcedure.mutation(async () => {
+      const { processDueReminders } = await import("./reminders");
+      const n = await processDueReminders();
+      return { processed: n };
     }),
   }),
 
@@ -2858,8 +3123,9 @@ export const appRouter = router({
         try {
           const convRows = await db.select({ channelId: conversations.channelId }).from(conversations).where(eq(conversations.id, input.conversationId)).limit(1);
           if (convRows[0]?.channelId) await enqueueDiscordRelay(db, convRows[0].channelId, inserted.id);
+          if (convRows[0]?.channelId) await enqueueSlackRelay(db, convRows[0].channelId, inserted.id);
         } catch (e) {
-          console.warn("[discord] relay enqueue failed", e instanceof Error ? e.message : e);
+          console.warn("[discord/slack] relay enqueue failed", e instanceof Error ? e.message : e);
         }
         // Enqueue bot event (best effort).
         try {
@@ -3008,7 +3274,22 @@ export const appRouter = router({
       }),
       list: protectedProcedure.query(async ({ ctx }) => {
         const db = await requireDb();
-        return db.select().from(savedItems).where(eq(savedItems.userId, ctx.user.id)).orderBy(desc(savedItems.createdAt));
+        const rows = await db.select().from(savedItems).where(eq(savedItems.userId, ctx.user.id)).orderBy(desc(savedItems.createdAt));
+        // Recheck source access: a saved reference to a message the user can
+        // no longer read (removed from a channel, blocked user, declined
+        // request) must not keep exposing its content.
+        const visible = [];
+        for (const row of rows) {
+          if (row.messageId) {
+            try {
+              await assertMessageAccess(db, row.messageId, ctx.user.id, ctx.user.role);
+            } catch {
+              continue;
+            }
+          }
+          visible.push(row);
+        }
+        return visible;
       }),
       updateNote: protectedProcedure.input(z.object({ id: z.number().int(), note: z.string().max(2000).optional() })).mutation(async ({ ctx, input }) => {
         const db = await requireDb();
@@ -3804,6 +4085,7 @@ export const appRouter = router({
   attachments: attachmentsRouter,
   developer: developerRouter,
   discord: discordRouter,
+  slack: slackRouter,
   services: servicesRouter,
 
   evaluation: router({

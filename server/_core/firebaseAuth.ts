@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { Express, Request, Response } from "express";
-import { and, eq, gt, isNull } from "drizzle-orm";
+import { and, eq, gt, isNull, isNotNull } from "drizzle-orm";
 import { getDb, getUserByOpenId } from "../db";
 import { recordAttempt } from "./rateLimit";
 import { resolveClientIp } from "./clientIp";
@@ -10,6 +10,8 @@ import { issueSession, authenticateSession, revokeSession, revokeAllForUser, rev
 import { recordAuditEvent } from "./auditLog";
 import { currentSessionCookie, getSessionCookieName, getSessionCookieOptions } from "./cookies";
 import { isValidUsername, normalizeUsername, passwordPolicyMessage } from "../../shared/password-policy";
+import { admissionNumberError, isValidAdmissionNumber, normalizeAdmissionNumber } from "../../shared/admission-number";
+import { isValidForm, normalizeForm } from "../../shared/registration";
 
 // SESSION_TTL_MS moved to sessions.ts
 
@@ -72,7 +74,7 @@ async function firebasePost<T>(method: string, body: Record<string, unknown>): P
 
 
 function publicUser(user: NonNullable<Awaited<ReturnType<typeof getUserByOpenId>>>) {
-  return { id: user.id, openId: user.openId, name: user.name, email: user.email, loginMethod: user.loginMethod ?? "email/password", lastSignedIn: user.lastSignedIn.toISOString() };
+  return { id: user.id, openId: user.openId, name: user.name, email: user.email, loginMethod: user.loginMethod ?? "email/password", emailVerified: user.emailVerified, lastSignedIn: user.lastSignedIn.toISOString() };
 }
 
 async function resolveEmail(identifier: string): Promise<string | null> {
@@ -83,12 +85,28 @@ async function resolveEmail(identifier: string): Promise<string | null> {
   return row[0]?.email?.toLowerCase() ?? null;
 }
 
-async function getOrCreateUser(uid: string, email: string, name?: string | null, loginMethod = "email/password") {
+async function getOrCreateUser(
+  uid: string,
+  email: string,
+  name?: string | null,
+  loginMethod = "email/password",
+  emailVerified = false,
+) {
   let user = await getUserByOpenId(uid);
-  if (user) return user;
+  if (user) {
+    if (user.deletedAt) throw new Error("ACCOUNT_DELETED");
+    const db = await getDb();
+    if (db && user.emailVerified !== emailVerified) {
+      await db.update(users).set({ emailVerified, updatedAt: new Date() }).where(eq(users.id, user.id));
+      user = await getUserByOpenId(uid);
+    }
+    return user!;
+  }
   const db = await getDb();
   if (!db) throw new Error("Database is unavailable");
-  await db.insert(users).values({ openId: uid, name: name || null, email, loginMethod, lastSignedIn: new Date() });
+  const deleted = await db.select({ id: users.id }).from(users).where(and(eq(users.email, email.toLowerCase()), isNotNull(users.deletedAt))).limit(1);
+  if (deleted.length) throw new Error("ACCOUNT_DELETED");
+  await db.insert(users).values({ openId: uid, name: name || null, email: email.toLowerCase(), loginMethod, emailVerified, lastSignedIn: new Date() });
   user = await getUserByOpenId(uid);
   if (!user) throw new Error("User mapping could not be saved");
   return user;
@@ -101,22 +119,31 @@ export function registerFirebaseAuthRoutes(app: Express) {
     const username = typeof req.body?.username === "string" ? normalizeUsername(req.body.username) : "";
     const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
     const password = typeof req.body?.password === "string" ? req.body.password : "";
+    const admissionNumber = typeof req.body?.admissionNumber === "string" ? normalizeAdmissionNumber(req.body.admissionNumber) : "";
+    const form = typeof req.body?.form === "string" ? normalizeForm(req.body.form) : "";
     if (!isValidUsername(username) || email.length > 320 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return genericError(res, 400, "INVALID_INPUT", "Enter a valid username and email address.");
     }
     const passwordError = passwordPolicyMessage(password);
     if (passwordError) return genericError(res, 400, "PASSWORD_TOO_WEAK", passwordError);
+    const admissionError = admissionNumberError(admissionNumber);
+    if (admissionError) return genericError(res, 400, "INVALID_INPUT", admissionError);
+    if (!isValidForm(form)) return genericError(res, 400, "INVALID_INPUT", "Choose a valid Form.");
     if (await limited(req, res, `register-account-${accountKey(email)}`, 4, 60 * 60_000)) return genericError(res, 429, "RATE_LIMITED", "Too many attempts. Try again later.");
     let firebase: FirebaseResponse | undefined;
     try {
       const db = await getDb();
       if (!db) throw new Error("Database is unavailable");
       const taken = await db.select({ id: profiles.id }).from(profiles).where(eq(profiles.username, username)).limit(1);
-      if (taken.length) return genericError(res, 409, "USERNAME_TAKEN", "That username is unavailable.");
+      if (taken.length) return genericError(res, 400, "INVALID_INPUT", "Registration could not be completed. Check your details.");
+      const admissionTaken = await db.select({ id: profiles.id }).from(profiles).where(eq(profiles.admissionNumber, admissionNumber)).limit(1);
+      if (admissionTaken.length) return genericError(res, 400, "INVALID_INPUT", "Registration could not be completed. Check your details.");
+      const deleted = await db.select({ id: users.id }).from(users).where(and(eq(users.email, email), isNotNull(users.deletedAt))).limit(1);
+      if (deleted.length) return genericError(res, 403, "ACCOUNT_DELETED", "This account cannot be recreated.");
       firebase = await firebasePost<FirebaseResponse>("accounts:signUp", { email, password, returnSecureToken: true });
       await db.transaction(async (tx) => {
-        const [created] = await tx.insert(users).values({ openId: firebase!.localId, name: username, email, loginMethod: "email/password" }).returning();
-        await tx.insert(profiles).values({ userId: created.id, displayName: username, username, onboarded: false });
+        const [created] = await tx.insert(users).values({ openId: firebase!.localId, name: username, email, loginMethod: "email/password", emailVerified: false }).returning();
+        await tx.insert(profiles).values({ userId: created.id, displayName: username, username, onboarded: false, admissionNumber, form });
       });
       try {
         await firebasePost("accounts:sendOobCode", { requestType: "VERIFY_EMAIL", idToken: firebase.idToken });
@@ -152,14 +179,31 @@ export function registerFirebaseAuthRoutes(app: Express) {
       if (!email) return genericError(res, 401, "INVALID_CREDENTIALS", "Username/email or password is incorrect.");
       const result = await firebasePost<FirebaseResponse>("accounts:signInWithPassword", { email, password, returnSecureToken: true });
       const account = await firebasePost<{ users: Array<{ localId: string; email?: string; emailVerified?: boolean; displayName?: string }> }>("accounts:lookup", { idToken: result.idToken });
-      if (!account.users?.[0]?.emailVerified) {
-        if (!await limited(req, res, `verify-account-${accountKey(identifier)}`, 3, 60 * 60_000)) {
-          try { await firebasePost("accounts:sendOobCode", { requestType: "VERIFY_EMAIL", idToken: result.idToken }); } catch { /* user may retry */ }
-        }
-        return genericError(res, 403, "EMAIL_NOT_VERIFIED", "Verify your email before signing in. We sent a verification link if available.");
+      const authAccount = account.users?.[0];
+      if (!authAccount) return genericError(res, 401, "INVALID_CREDENTIALS", "Username/email or password is incorrect.");
+      const accountEmail = (authAccount.email || result.email || email).toLowerCase();
+      const emailVerified = !!authAccount.emailVerified;
+      let user;
+      try {
+        user = await getOrCreateUser(authAccount.localId, accountEmail, authAccount.displayName, "email/password", emailVerified);
+      } catch (error) {
+        if ((error as Error)?.message === "ACCOUNT_DELETED") return genericError(res, 403, "ACCOUNT_DELETED", "This account has been deleted.");
+        throw error;
       }
-      const authAccount = account.users[0];
-      const user = await getOrCreateUser(authAccount.localId, (authAccount.email || result.email || email).toLowerCase(), authAccount.displayName);
+      // TOTP MFA check.
+      const totpCode = typeof req.body?.totpCode === "string" ? req.body.totpCode.trim() : "";
+      const dbForTotp = await getDb();
+      if (dbForTotp) {
+        const [u] = await dbForTotp.select({ totpSecret: users.totpSecret, totpEnabled: users.totpEnabled }).from(users).where(eq(users.id, user.id)).limit(1);
+        if (u?.totpEnabled && u.totpSecret) {
+          if (!totpCode) return genericError(res, 401, "TOTP_REQUIRED", "Enter your authenticator code.");
+          const { verifyTotp } = await import("./totp");
+          if (!verifyTotp(u.totpSecret, totpCode)) return genericError(res, 401, "INVALID_TOTP", "Invalid authenticator code.");
+        }
+      }
+      if (!emailVerified && !await limited(req, res, `verify-account-${accountKey(identifier)}`, 3, 60 * 60_000)) {
+        try { await firebasePost("accounts:sendOobCode", { requestType: "VERIFY_EMAIL", idToken: result.idToken }); } catch { /* user may retry */ }
+      }
       const sessionToken = await issueSession(req, res, user.id);
       res.json({ user: publicUser(user), sessionToken: req.headers["x-mangucodes-client"] === "native" ? sessionToken : undefined });
     } catch (error) {
@@ -192,7 +236,13 @@ export function registerFirebaseAuthRoutes(app: Express) {
       if (!firebaseUser || firebaseUser.localId !== result.localId || !firebaseUser.email || !firebaseUser.emailVerified) {
         return genericError(res, 401, "INVALID_CREDENTIALS", "Google sign-in could not be completed. Try again.");
       }
-      const user = await getOrCreateUser(firebaseUser.localId, firebaseUser.email.toLowerCase(), firebaseUser.displayName, "Google");
+      let user;
+      try {
+        user = await getOrCreateUser(firebaseUser.localId, firebaseUser.email.toLowerCase(), firebaseUser.displayName, "Google", true);
+      } catch (error) {
+        if ((error as Error)?.message === "ACCOUNT_DELETED") return genericError(res, 403, "ACCOUNT_DELETED", "This account has been deleted.");
+        throw error;
+      }
       const sessionToken = await issueSession(req, res, user.id);
       res.json({ user: publicUser(user), sessionToken: req.headers["x-mangucodes-client"] === "native" ? sessionToken : undefined });
     } catch (error) {
@@ -214,6 +264,52 @@ export function registerFirebaseAuthRoutes(app: Express) {
       if (email) await firebasePost("accounts:sendOobCode", { requestType: "PASSWORD_RESET", email });
     } catch { /* intentionally indistinguishable for unknown accounts */ }
     res.json({ message: "If an account matches those details, a password-reset email has been sent." });
+  });
+
+  app.post("/api/auth/verify-email", async (req, res) => {
+    const oobCode = typeof req.body?.oobCode === "string" ? req.body.oobCode.trim() : (typeof req.query?.oobCode === "string" ? req.query.oobCode.trim() : "");
+    if (!oobCode) return genericError(res, 400, "INVALID_INPUT", "Verification code is missing.");
+    if (await limited(req, res, "verify-email-ip", 20, 15 * 60_000)) return genericError(res, 429, "RATE_LIMITED", "Too many attempts. Try again later.");
+    try {
+      const checked = await firebasePost<{ email?: string; requestType?: string }>("accounts:resetPassword", { oobCode });
+      await firebasePost("accounts:update", { oobCode });
+      const email = checked.email?.trim().toLowerCase();
+      if (email) {
+        const db = await getDb();
+        if (db) await db.update(users).set({ emailVerified: true, updatedAt: new Date() }).where(and(eq(users.email, email), isNull(users.deletedAt)));
+      }
+      res.json({ verified: true });
+    } catch (error) {
+      const code = (error as { firebaseCode?: string })?.firebaseCode;
+      if (code === "INVALID_OOB_CODE" || code === "EXPIRED_OOB_CODE") return genericError(res, 400, "INVALID_VERIFICATION", "This verification link is invalid or has expired.");
+      console.error("[Auth] Email verification failed; provider code:", code || "runtime-error");
+      genericError(res, 503, "AUTH_UNAVAILABLE", "Verification is temporarily unavailable. Try again later.");
+    }
+  });
+
+  app.post("/api/push/register", async (req, res) => {
+    const token = bearerToken(req) || currentSessionCookie(req);
+    if (!token) return res.status(401).json({ success: false });
+    try {
+      const result = await authenticateSession(token);
+      if (!result) return res.status(401).json({ success: false });
+      const pushToken = typeof req.body?.token === "string" ? req.body.token.trim() : "";
+      const platform = typeof req.body?.platform === "string" ? req.body.platform.trim() : "unknown";
+      if (pushToken.length < 10) return res.status(400).json({ success: false });
+      const db = await getDb();
+      if (!db) return res.status(503).json({ success: false });
+      const { pushTokens } = await import("../../drizzle/schema");
+      const { eq } = await import("drizzle-orm");
+      const existing = await db.select().from(pushTokens).where(eq(pushTokens.token, pushToken)).limit(1);
+      if (existing.length) {
+        await db.update(pushTokens).set({ userId: result.user.id, platform, updatedAt: new Date() }).where(eq(pushTokens.token, pushToken));
+      } else {
+        await db.insert(pushTokens).values({ userId: result.user.id, token: pushToken, platform });
+      }
+      res.json({ success: true });
+    } catch {
+      res.status(503).json({ success: false });
+    }
   });
 
   app.get("/api/auth/me", async (req, res) => {

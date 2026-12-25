@@ -7,6 +7,7 @@ import { Avatar, BackBar, Badge, Button, Card, Chip, Field, ListRow, LoadingView
 import { AVATAR_KEYS, avatarFor } from "@/constants/design";
 import { BrandMark } from "@/components/brand-mark";
 import { useAuth } from "@/hooks/use-auth";
+import * as Auth from "@/lib/_core/auth";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { useResponsive } from "@/hooks/use-responsive";
 import { useThemeContext, type ThemePreference } from "@/lib/theme-provider";
@@ -27,6 +28,15 @@ export default function SettingsScreen() {
   const githubQuery = trpc.github.status.useQuery(undefined, { enabled: Boolean(user), refetchOnWindowFocus: true });
   const refetchGithubStatus = githubQuery.refetch;
   const update = trpc.profile.update.useMutation();
+  const deleteAccountMutation = trpc.account.deleteAccount.useMutation();
+  const exportDataQuery = trpc.account.exportData.useQuery(undefined, { enabled: false });
+  const totpStatusQuery = trpc.account.totpStatus.useQuery(undefined, { enabled: Boolean(user) });
+  const totpSetupMutation = trpc.account.totpSetup.useMutation();
+  const totpEnableMutation = trpc.account.totpEnable.useMutation();
+  const totpDisableMutation = trpc.account.totpDisable.useMutation();
+  const [totpToken, setTotpToken] = useState("");
+  const [totpSecret, setTotpSecret] = useState<string | null>(null);
+  const [totpQr, setTotpQr] = useState<string | null>(null);
   const startGithubConnect = trpc.github.startConnect.useMutation();
   const startGithubInstall = trpc.github.startInstall.useMutation();
   const unlinkGithub = trpc.github.unlink.useMutation();
@@ -114,6 +124,58 @@ export default function SettingsScreen() {
   };
 
   const signOut = async () => {
+    await logout();
+    utils.invalidate();
+    router.replace("/welcome");
+  };
+
+  const exportMyData = async () => {
+    setError(null);
+    try {
+      const result = await exportDataQuery.refetch();
+      const data = result.data;
+      const json = JSON.stringify(data, null, 2);
+      if (Platform.OS === "web" && typeof window !== "undefined" && typeof document !== "undefined") {
+        const blob = new Blob([json], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `mangucodes-data-${Date.now()}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      } else {
+        Alert.alert("Export ready", "Your data export is available. Copy it from the app logs or contact support to receive the file.");
+        console.log("[AccountExport]", json);
+      }
+    } catch (exportError) {
+      setError(exportError instanceof Error ? exportError.message : "Could not export your data.");
+    }
+  };
+
+  const confirmDeleteAccount = () => {
+    const message = "Delete your account permanently? This removes your profile and personal data. Your posts and projects stay as content but are detached from your account.";
+    if (Platform.OS === "web" && typeof window !== "undefined") {
+      if (window.confirm(message)) void finishDeleteAccount();
+      return;
+    }
+    Alert.alert("Delete account?", message, [
+      { text: "Cancel", style: "cancel" },
+      { text: "Delete", style: "destructive", onPress: () => void finishDeleteAccount() },
+    ]);
+  };
+
+  const finishDeleteAccount = async () => {
+    setError(null);
+    try {
+      await deleteAccountMutation.mutateAsync();
+    } catch (deleteError) {
+      setError(deleteError instanceof Error ? deleteError.message : "Could not delete your account.");
+      return;
+    }
+    // Clear cached auth state after deletion.
+    await Auth.clearUserInfo?.();
     await logout();
     utils.invalidate();
     router.replace("/welcome");
@@ -414,6 +476,9 @@ export default function SettingsScreen() {
                 <Txt variant="body" color={C.muted}>Member since</Txt>
                 <Txt variant="body">{new Date(user.lastSignedIn).toLocaleDateString(undefined, { month: "short", year: "numeric" })}</Txt>
               </View>
+              <View style={{ height: 1, backgroundColor: C.line, marginVertical: 6 }} />
+              <Button title="Export my data" variant="outline" icon="download" onPress={() => void exportMyData()} loading={exportDataQuery.isFetching} style={{ marginTop: 8 }} />
+              <Button title="Delete account" variant="outline" icon="trash-2" onPress={confirmDeleteAccount} loading={deleteAccountMutation.isPending} style={{ marginTop: 8 }} />
             </Card>
           </View>
 
@@ -433,6 +498,33 @@ export default function SettingsScreen() {
                   <ListRow icon={item.icon} title={item.title} subtitle={item.subtitle} onPress={() => router.push(item.route as never)} style={{ borderRadius: 0 }} />
                 </View>
               ))}
+            </Card>
+          </View>
+
+          <View>
+            <Txt variant="label" color={C.muted} style={{ marginBottom: 8 }}>Two-factor authentication</Txt>
+            <Card>
+              <Txt variant="body">Status: {totpStatusQuery.data?.enabled ? "Enabled" : "Disabled"}</Txt>
+              {!totpStatusQuery.data?.enabled ? (
+                <>
+                  {!totpSecret ? (
+                    <Button title="Set up authenticator" variant="outline" onPress={async () => { const r = await totpSetupMutation.mutateAsync(); setTotpSecret(r.secret); setTotpQr(r.qrDataUrl); }} loading={totpSetupMutation.isPending} style={{ marginTop: 10 }} />
+                  ) : (
+                    <View style={{ marginTop: 10, gap: 10 }}>
+                      <Txt variant="caption" color={C.muted}>Scan the QR code with your authenticator app, then enter the 6-digit code.</Txt>
+                      {totpQr ? <Txt variant="caption" color={C.muted}>QR data URL available (open in browser to scan).</Txt> : null}
+                      <Txt variant="monoSm" color={C.ink}>{totpSecret}</Txt>
+                      <Field label="Verification code" value={totpToken} onChangeText={setTotpToken} placeholder="123456" keyboardType="numeric" />
+                      <Button title="Enable" onPress={async () => { await totpEnableMutation.mutateAsync({ token: totpToken }); setTotpSecret(null); setTotpQr(null); setTotpToken(""); await totpStatusQuery.refetch(); }} loading={totpEnableMutation.isPending} />
+                    </View>
+                  )}
+                </>
+              ) : (
+                <View style={{ marginTop: 10, gap: 10 }}>
+                  <Field label="Verification code" value={totpToken} onChangeText={setTotpToken} placeholder="123456" keyboardType="numeric" />
+                  <Button title="Disable" variant="outline" onPress={async () => { await totpDisableMutation.mutateAsync({ token: totpToken }); setTotpToken(""); await totpStatusQuery.refetch(); }} loading={totpDisableMutation.isPending} />
+                </View>
+              )}
             </Card>
           </View>
 

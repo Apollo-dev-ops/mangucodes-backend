@@ -21,6 +21,10 @@ export const users = pgTable("users", {
   loginMethod: varchar("loginMethod", { length: 64 }),
   role: text("role", { enum: ["user", "admin"] }).default("user").notNull(),
   isBot: boolean("isBot").default(false).notNull(),
+  emailVerified: boolean("emailVerified").default(false).notNull(),
+  deletedAt: timestamp("deletedAt"),
+  totpSecret: text("totpSecret"),
+  totpEnabled: boolean("totpEnabled").default(false).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().notNull(),
   lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull(),
@@ -79,11 +83,14 @@ export const profiles = pgTable(
     feedProjects: boolean("feedProjects").default(true).notNull(),
     feedLessons: boolean("feedLessons").default(true).notNull(),
     onboarded: boolean("onboarded").default(true).notNull(),
+    admissionNumber: varchar("admissionNumber", { length: 10 }),
+    form: text("form", { enum: ["Form 4", "Grade 11", "Grade 12"] }),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
     updatedAt: timestamp("updatedAt").defaultNow().notNull(),
   },
   (table) => [
     uniqueIndex("profiles_user_unique").on(table.userId),
+    uniqueIndex("profiles_admission_number_unique").on(table.admissionNumber),
     uniqueIndex("profiles_username_unique").on(table.username),
   ],
 );
@@ -390,8 +397,11 @@ export const notifications = pgTable("notifications", {
     .notNull(),
   link: varchar("link", { length: 200 }),
   read: boolean("read").default(false).notNull(),
+  readAt: timestamp("readAt"),
+  archived: boolean("archived").default(false).notNull(),
+  dismissedAt: timestamp("dismissedAt"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
-}, (table) => [index("notifications_user_idx").on(table.userId)]);
+}, (table) => [index("notifications_user_idx").on(table.userId), index("notifications_user_created_idx").on(table.userId, table.createdAt)]);
 
 export const supportTickets = pgTable("support_tickets", {
   id: serial("id").primaryKey(),
@@ -535,6 +545,44 @@ export const commonsProfiles = pgTable("commons_profiles", {
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().notNull(),
 });
+
+/** Scheduled reminders. One row per reminder job. */
+export const reminders = pgTable(
+  "reminders",
+  {
+    id: serial("id").primaryKey(),
+    userId: integer("userId").notNull(),
+    kind: varchar("kind", { length: 40 }).notNull(),
+    title: varchar("title", { length: 200 }).notNull(),
+    body: text("body"),
+    link: varchar("link", { length: 200 }),
+    dueAt: timestamp("dueAt").notNull(),
+    // Idempotency key prevents duplicate processing.
+    idempotencyKey: varchar("idempotencyKey", { length: 64 }).notNull().unique(),
+    status: text("status", { enum: ["pending", "processing", "done", "cancelled", "failed"] }).default("pending").notNull(),
+    processedAt: timestamp("processedAt"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [index("reminders_due_idx").on(table.dueAt, table.status), index("reminders_user_idx").on(table.userId)],
+);
+
+export type Reminder = typeof reminders.$inferSelect;
+
+/** Expo push notification tokens registered by a signed-in device. */
+export const pushTokens = pgTable(
+  "push_tokens",
+  {
+    id: serial("id").primaryKey(),
+    userId: integer("userId").notNull(),
+    token: varchar("token", { length: 256 }).notNull(),
+    platform: varchar("platform", { length: 16 }).default("unknown").notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex("push_tokens_token_unique").on(table.token)],
+);
+
+export type PushToken = typeof pushTokens.$inferSelect;
 
 /** Shared rate limit counters: one row per key and window (P3-03). */
 export const rateLimitCounters = pgTable(
@@ -1263,7 +1311,93 @@ export const discordRelayQueue = pgTable(
   ],
 );
 
+/* --------------------------------------------------------------- Slack */
+
+export const slackConnections = pgTable(
+  "slack_connections",
+  {
+    id: serial("id").primaryKey(),
+    userId: integer("userId").notNull(),
+    teamId: varchar("teamId", { length: 32 }).notNull(),
+    teamName: varchar("teamName", { length: 120 }).notNull(),
+    botUserId: varchar("botUserId", { length: 32 }),
+    slackUserId: varchar("slackUserId", { length: 32 }),
+    scope: text("scope"),
+    encryptedBotToken: text("encryptedBotToken").notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("slack_connections_user_unique").on(table.userId),
+    uniqueIndex("slack_connections_team_unique").on(table.teamId),
+  ],
+);
+
+export const slackOAuthStates = pgTable(
+  "slack_oauth_states",
+  {
+    id: serial("id").primaryKey(),
+    stateHash: varchar("stateHash", { length: 64 }).notNull(),
+    userId: integer("userId").notNull(),
+    returnUrl: text("returnUrl").notNull(),
+    expiresAt: timestamp("expiresAt").notNull(),
+    consumedAt: timestamp("consumedAt"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex("slack_oauth_state_unique").on(table.stateHash)],
+);
+
+/** One mirror from a Commons channel to a Slack channel. */
+export const slackBridges = pgTable(
+  "slack_bridges",
+  {
+    id: serial("id").primaryKey(),
+    channelId: integer("channelId").notNull(),
+    slackChannelId: varchar("slackChannelId", { length: 32 }).notNull(),
+    teamId: varchar("teamId", { length: 32 }),
+    createdBy: integer("createdBy").notNull(),
+    enabled: boolean("enabled").default(true).notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex("slack_bridges_channel_unique").on(table.channelId)],
+);
+
+/** Outgoing bridge messages. A worker reads this queue. */
+export const slackRelayQueue = pgTable(
+  "slack_relay_queue",
+  {
+    id: serial("id").primaryKey(),
+    bridgeId: integer("bridgeId").notNull(),
+    messageId: integer("messageId").notNull(),
+    status: text("status", { enum: ["pending", "sent", "failed"] }).default("pending").notNull(),
+    attempts: integer("attempts").default(0).notNull(),
+    detail: text("detail"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("slack_relay_message_unique").on(table.messageId),
+    index("slack_relay_status_idx").on(table.status),
+  ],
+);
+
+/** Inbound Slack event deliveries for audit and deduplication. */
+export const slackEventDeliveries = pgTable(
+  "slack_event_deliveries",
+  {
+    id: serial("id").primaryKey(),
+    eventId: varchar("eventId", { length: 64 }).notNull(),
+    type: varchar("type", { length: 60 }).notNull(),
+    teamId: varchar("teamId", { length: 32 }),
+    channelId: varchar("channelId", { length: 32 }),
+    status: text("status", { enum: ["processed", "ignored", "failed"] }).notNull(),
+    detail: text("detail"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex("slack_event_delivery_unique").on(table.eventId)],
+);
+
 /* -------------------------------------------------- GitHub Developer Hub */
+
 
 export const githubWebhookDeliveries = pgTable(
   "github_webhook_deliveries",

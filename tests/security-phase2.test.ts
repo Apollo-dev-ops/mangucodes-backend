@@ -69,7 +69,7 @@ async function makeUser(name: string, role: "user" | "admin" = "user") {
   const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const [user] = await db
     .insert(users)
-    .values({ openId: `test-p2-${name.toLowerCase()}-${suffix}`, name, role })
+    .values({ openId: `test-p2-${name.toLowerCase()}-${suffix}`, name, role, emailVerified: true })
     .returning();
   userIds.push(user.id);
   const ctx = {

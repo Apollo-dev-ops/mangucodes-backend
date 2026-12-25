@@ -185,7 +185,7 @@ export function createGithubAuthorizationUrl(state: string, challenge: string): 
   url.searchParams.set("client_id", config.clientId);
   url.searchParams.set("redirect_uri", config.callbackUrl);
   url.searchParams.set("state", state);
-  url.searchParams.set("scope", "offline_access");
+  url.searchParams.set("scope", "read:user");
   url.searchParams.set("code_challenge", challenge);
   url.searchParams.set("code_challenge_method", "S256");
   url.searchParams.set("allow_signup", "false");

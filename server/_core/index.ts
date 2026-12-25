@@ -9,6 +9,7 @@ import { registerStorageProxy } from "./storageProxy";
 import { registerGithubRoutes } from "./github";
 import { registerGithubWebhookRoutes } from "./githubWebhook";
 import { registerDiscordRoutes } from "./discord";
+import { registerSlackRoutes } from "./slack";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { handleCoachAssistStream } from "./coachStream";
@@ -151,7 +152,7 @@ async function startServer() {
   const jsonUpload = express.json({ limit: UPLOAD_JSON_LIMIT, verify: captureRawBody });
   const jsonWebhook = express.json({ limit: WEBHOOK_JSON_LIMIT, verify: captureRawBody });
   app.use((req, res, next) => {
-    const parser = isUploadBodyRoute(req.path) ? jsonUpload : req.path.startsWith("/api/github/") ? jsonWebhook : jsonDefault;
+    const parser = isUploadBodyRoute(req.path) ? jsonUpload : (req.path.startsWith("/api/github/") || req.path.startsWith("/api/slack/")) ? jsonWebhook : jsonDefault;
     parser(req, res, next);
   });
   app.use(express.urlencoded({ limit: DEFAULT_JSON_LIMIT, extended: true }));
@@ -167,6 +168,7 @@ async function startServer() {
   registerFirebaseAuthRoutes(app);
   await registerGithubRoutes(app);
   registerDiscordRoutes(app);
+  registerSlackRoutes(app);
   registerGithubWebhookRoutes(app);
 
   // Liveness stays free of I/O. Readiness checks the pool and answers 503 when
@@ -281,11 +283,19 @@ async function startServer() {
         },
       },
       {
-        name: "discord",
+        name: "slack",
         intervalMs: 15_000,
         run: async () => {
-          const { processDiscordRelayQueue } = await import("../ecosystem");
-          return processDiscordRelayQueue(20);
+          const { processSlackRelayQueue } = await import("../ecosystem");
+          return processSlackRelayQueue(20);
+        },
+      },
+      {
+        name: "reminders",
+        intervalMs: 30_000,
+        run: async () => {
+          const { processDueReminders } = await import("../reminders");
+          return processDueReminders();
         },
       },
     ],

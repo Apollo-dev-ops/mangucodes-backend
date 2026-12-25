@@ -1,7 +1,22 @@
 import * as Api from "@/lib/_core/api";
+import { Platform } from "react-native";
 import * as Auth from "@/lib/_core/auth";
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+
+async function registerPushToken() {
+  if (Platform.OS === "web") return;
+  try {
+    const Notifications = await import("expo-notifications");
+    const { status } = await Notifications.requestPermissionsAsync();
+    if (status !== "granted") return;
+    const tokenData = await Notifications.getExpoPushTokenAsync();
+    const token = tokenData?.data;
+    if (token) await Api.registerPushToken(token, Platform.OS);
+  } catch {
+    // Push registration is best-effort.
+  }
+}
 
 export type AuthState = {
   user: Auth.User | null;
@@ -46,6 +61,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signedInUser.current = userInfo;
       setUser(userInfo);
       await Auth.setUserInfo(userInfo);
+      void registerPushToken();
       return true;
     } catch (err) {
       if (requestGeneration !== refreshGeneration.current) return false;

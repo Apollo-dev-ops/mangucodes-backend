@@ -1,8 +1,10 @@
 # Admin MFA and step-up (Stage 2 item 2.2)
 
-Status: partially built. Session rotation and stale-session rejection are
-implemented and tested (`tests/session-lifecycle.test.ts`). Full TOTP enrollment
-is not built.
+Status: implemented. Session rotation and stale-session rejection are
+implemented and tested (`tests/session-lifecycle.test.ts`). TOTP enrollment,
+verification and disable are implemented in `server/_core/totp.ts` and the
+`account` router (`totpStatus`, `totpSetup`, `totpEnable`, `totpDisable`), with
+login enforcement in `/api/auth/login` and a settings UI in `app/settings.tsx`.
 
 What exists:
 - `revokeAllSessionsOnPasswordChange` revokes every session on a password change.

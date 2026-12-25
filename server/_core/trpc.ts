@@ -30,6 +30,9 @@ const requireUser = t.middleware(async (opts) => {
   if (!ctx.user) {
     throw new TRPCError({ code: "UNAUTHORIZED", message: UNAUTHED_ERR_MSG });
   }
+  if (ctx.user.deletedAt) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "This account has been deleted." });
+  }
 
   return next({
     ctx: {
@@ -40,6 +43,16 @@ const requireUser = t.middleware(async (opts) => {
 });
 
 export const protectedProcedure = baseProcedure.use(requireUser);
+
+export const verifiedProcedure = protectedProcedure.use(
+  t.middleware(async ({ ctx, next }) => {
+    const user = ctx.user;
+    if (!user || !user.emailVerified) {
+      throw new TRPCError({ code: "FORBIDDEN", message: "Verify your email before this action." });
+    }
+    return next({ ctx: { ...ctx, user } });
+  }),
+);
 
 const requireBot = t.middleware(async (opts) => {
   const { ctx, next } = opts;
@@ -68,7 +81,7 @@ export const adminProcedure = baseProcedure.use(
   t.middleware(async (opts) => {
     const { ctx, next } = opts;
 
-    if (!ctx.user || ctx.user.role !== "admin") {
+    if (!ctx.user || ctx.user.deletedAt || ctx.user.role !== "admin") {
       throw new TRPCError({ code: "FORBIDDEN", message: NOT_ADMIN_ERR_MSG });
     }
 

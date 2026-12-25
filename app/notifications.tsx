@@ -3,7 +3,7 @@ import { useDesignColors } from "@/hooks/use-design-colors";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { Pressable, RefreshControl, ScrollView, View } from "react-native";
 
 import { BackBar, Button, Card, ErrorView, LoadingView, Screen, Txt } from "@/components/kit";
 
@@ -26,13 +26,40 @@ export default function NotificationsScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const utils = trpc.useUtils();
-  const query = trpc.notifications.list.useQuery(undefined, { enabled: Boolean(user) });
+  const [refreshing, setRefreshing] = React.useState(false);
+  const [category, setCategory] = React.useState<string | undefined>(undefined);
+  const query = trpc.notifications.list.useQuery({ kind: category }, { enabled: Boolean(user) });
   const markRead = trpc.notifications.markRead.useMutation({
     onSuccess: () => {
       utils.notifications.list.invalidate();
+      utils.notifications.unreadCount.invalidate();
       utils.home.dashboard.invalidate();
     },
   });
+  const markAllRead = trpc.notifications.markAllRead.useMutation({
+    onSuccess: () => {
+      utils.notifications.list.invalidate();
+      utils.notifications.unreadCount.invalidate();
+      utils.home.dashboard.invalidate();
+    },
+  });
+  const dismiss = trpc.notifications.dismiss.useMutation({
+    onSuccess: () => {
+      utils.notifications.list.invalidate();
+      utils.notifications.unreadCount.invalidate();
+    },
+  });
+  const markUnread = trpc.notifications.markUnread.useMutation({
+    onSuccess: () => {
+      utils.notifications.list.invalidate();
+      utils.notifications.unreadCount.invalidate();
+    },
+  });
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await query.refetch();
+    setRefreshing(false);
+  };
 
   if (!user) {
     return (
@@ -51,19 +78,29 @@ export default function NotificationsScreen() {
     <Screen responsive={responsive}>
       <BackBar
         right={
-          query.data?.unread ? (
-            <Pressable onPress={() => markRead.mutate({})}>
+          (query.data?.unread ?? 0) > 0 ? (
+            <Pressable onPress={() => markAllRead.mutate()}>
               <Txt variant="label" color={C.cobalt}>MARK ALL READ</Txt>
             </Pressable>
           ) : undefined
         }
       />
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 30, width: "100%", maxWidth: 880, alignSelf: "center" }} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 30, width: "100%", maxWidth: 880, alignSelf: "center" }} showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}>
         <Txt variant="label" color={C.cobalt}>YOUR INBOX</Txt>
         <Txt variant="display" level={1} style={{ marginTop: 4 }}>Notifications.</Txt>
         <Txt variant="body" color={C.muted} style={{ marginTop: 6 }}>
           Replies, contest calls, event changes and club announcements.
         </Txt>
+
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 12 }}>
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            {[undefined, "reply", "mention", "dm", "event", "project", "system"].map((k) => (
+              <Pressable key={String(k)} onPress={() => setCategory(k)} style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, backgroundColor: category === k ? C.cobalt : C.paper, borderWidth: 1, borderColor: C.line }}>
+                <Txt variant="caption" color={category === k ? C.onAccent : C.ink}>{k ?? "All"}</Txt>
+              </Pressable>
+            ))}
+          </View>
+        </ScrollView>
 
         {query.isLoading ? (
           <LoadingView />
@@ -87,15 +124,15 @@ export default function NotificationsScreen() {
                   <Txt variant="label" color={C.cobalt} style={{ marginBottom: 6 }}>{label}</Txt>
                   <View style={{ gap: 8 }}>
                     {groups[label].map((item) => (
-                      <Pressable
-                        key={item.id}
-                        onPress={() => {
-                          if (!item.read) markRead.mutate({ id: item.id });
-                          if (item.link) router.push(item.link as never);
-                        }}
-                      >
-                        <Card style={{ padding: 13, backgroundColor: item.read ? C.cream : C.limeSoft, borderColor: item.read ? C.line : C.lineDark }}>
-                          <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 11 }}>
+                      <View key={item.id} style={{ position: "relative" }}>
+                        <Pressable
+                          onPress={() => {
+                            if (!item.read) markRead.mutate({ id: item.id });
+                            if (item.link) router.push(item.link as never);
+                          }}
+                        >
+                          <Card style={{ padding: 13, backgroundColor: item.read ? C.cream : C.limeSoft, borderColor: item.read ? C.line : C.lineDark }}>
+                            <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 11 }}>
                             <View style={[styles.icon, !item.read && { backgroundColor: C.cobalt, borderColor: C.cobalt }]}>
                               <Feather name={ICONS[item.kind] ?? "info"} size={15} color={item.read ? C.ink : C.onAccent} />
                             </View>
@@ -110,7 +147,11 @@ export default function NotificationsScreen() {
                             {item.link ? <Feather name="chevron-right" size={15} color={C.faint} /> : null}
                           </View>
                         </Card>
-                      </Pressable>
+                        </Pressable>
+                        <Pressable onPress={() => dismiss.mutate({ id: item.id })} style={{ position: "absolute", top: 8, right: 8, zIndex: 2, padding: 4 }}>
+                          <Feather name="x" size={14} color={C.faint} />
+                        </Pressable>
+                      </View>
                     ))}
                   </View>
                 </View>

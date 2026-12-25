@@ -252,7 +252,7 @@ class SDKServer {
         .select({ user: users })
         .from(authSessions)
         .innerJoin(users, eq(authSessions.userId, users.id))
-        .where(and(eq(authSessions.tokenHash, tokenHash), isNull(authSessions.revokedAt), gt(authSessions.expiresAt, new Date())))
+        .where(and(eq(authSessions.tokenHash, tokenHash), isNull(authSessions.revokedAt), gt(authSessions.expiresAt, new Date()), isNull(users.deletedAt)))
         .limit(1),
     );
     if (!rows[0]) throw ForbiddenError("Invalid application session");

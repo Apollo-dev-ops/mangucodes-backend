@@ -73,6 +73,7 @@ async function makeUser(name: string) {
       openId: `test-journey-${name}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       name,
       role: "user",
+      emailVerified: true,
     })
     .returning();
   userIds.push(user.id);
@@ -96,6 +97,10 @@ function ctxFor(id: number | null): TrpcContext {
           loginMethod: "email/password",
           role: "user",
           isBot: false,
+          emailVerified: true,
+          deletedAt: null,
+          totpSecret: null,
+          totpEnabled: false,
           createdAt: new Date(),
           updatedAt: new Date(),
           lastSignedIn: new Date(),

@@ -60,14 +60,14 @@ export async function apiCall<T>(endpoint: string, options: RequestInit = {}): P
   return data as T;
 }
 
-export async function registerAccount(input: { username: string; email: string; password: string }) {
+export async function registerAccount(input: { username: string; email: string; password: string; admissionNumber: string; form: string }) {
   return apiCall<{ verificationRequired: boolean; message: string }>("/api/auth/register", {
     method: "POST",
     body: JSON.stringify(input),
   });
 }
 
-export async function loginAccount(input: { identifier: string; password: string }): Promise<Auth.User> {
+export async function loginAccount(input: { identifier: string; password: string; totpCode?: string }): Promise<Auth.User> {
   const result = await apiCall<{ user: Auth.User; sessionToken?: string }>("/api/auth/login", {
     method: "POST",
     body: JSON.stringify(input),
@@ -110,6 +110,17 @@ export async function requestPasswordReset(identifier: string) {
     method: "POST",
     body: JSON.stringify({ identifier }),
   });
+}
+
+export async function verifyEmail(oobCode: string): Promise<{ verified: boolean }> {
+  return apiCall<{ verified: boolean }>("/api/auth/verify-email", {
+    method: "POST",
+    body: JSON.stringify({ oobCode }),
+  });
+}
+
+export async function registerPushToken(token: string, platform: string): Promise<void> {
+  try { await apiCall<{ success: boolean }>("/api/push/register", { method: "POST", body: JSON.stringify({ token, platform }) }); } catch { /* best-effort */ }
 }
 
 export async function logout(): Promise<void> {

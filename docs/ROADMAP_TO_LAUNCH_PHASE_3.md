@@ -24,11 +24,16 @@ Target: a user can sign in and use the app on the web. CI is green on `main`.
 | 1.1 | P0-1 own-origin CORS: `isSameOriginRequest` in `server/_core/cors.ts` accepts the request host; shared by CORS and the CSRF guard | DONE (code + tests) | Browser sign-in attempt is not 403; fonts return 200 |
 | 1.2 | P1-1 red CI: `security-phase2.test.ts` F-01 guard now asserts the storage allowlist | DONE (code) | CI `quality` job green on `main` |
 | 1.3 | Deploy the council review screen (`app/council-review.tsx`, admin route) | DONE (deployed) | `/council-review` loads; a signed-in admin runs a review |
-| 1.4 | P3 login copy: "Request failed. Try again." -> name the real cause | TODO | Error text says what failed |
-| 1.5 | Port the app-repo a11y work into the deployed copy (or deploy the app repo) | TODO | Every route has a title, one `h1`, one `main` |
+| 1.4 | P3 login copy: "Request failed. Try again." -> name the real cause | DONE (deployed) | Error text says what failed |
+| 1.5 | Port the app-repo a11y work into the deployed copy (or deploy the app repo) | DONE (deployed) | Every route has a title, one `h1`, one `main` |
 
 Exit check for Stage 1: guest and signed-in browser pass on production web;
 `main` green in CI; the council screen loads for an admin.
+
+**Stage 1 exit check: passed on 2026-12-25** for the guest journey. 21 of 21
+sampled routes carry a title, one visible `h1` and one `main`. The login error
+names the cause. A council review ran through the admin route with 3 of 3 seats.
+A signed-in browser journey still needs an account. See `docs/STAGE_2_KICKOFF.md`.
 
 ## Stage 2 — Close the safety gaps (required before real users)
 

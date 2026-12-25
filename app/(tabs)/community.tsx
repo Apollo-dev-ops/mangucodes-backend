@@ -28,7 +28,6 @@ const QUICK_LINKS: { icon: keyof typeof Feather.glyphMap; title: string; subtitl
   { icon: "inbox", title: "Messages", subtitle: "Direct and group conversations", route: "/messages" },
   { icon: "bookmark", title: "Saved", subtitle: "Messages, threads and resources you kept", route: "/saved" },
   { icon: "shield", title: "Moderation", subtitle: "Reports and review tools", route: "/moderation" },
-  { icon: "layers", title: "Council review", subtitle: "Ask several AI seats one question", route: "/council-review" },
   { icon: "bell", title: "Notifications", subtitle: "Mentions, replies and direct message preferences", route: "/notification-settings" },
   { icon: "user", title: "Commons profile", subtitle: "How you appear in the Commons", route: "/commons-profile" },
   { icon: "users", title: "Member directory", subtitle: "Find people by skill and presence", route: "/members" },
@@ -43,9 +42,7 @@ export default function CommunityScreen() {
   const responsive = useResponsive();
   const { isDesktop } = responsive;
   const router = useRouter();
-  const { user, loading } = useAuth();
-  // Hold guest-only content until the session check settles.
-  const guest = !loading && !user;
+  const { user } = useAuth();
   const utils = trpc.useUtils();
   const [sort, setSort] = useState<"hot" | "new">("hot");
   const [community, setCommunity] = useState("all");
@@ -110,7 +107,7 @@ export default function CommunityScreen() {
         return (
           <View style={{ marginTop: 12, gap: 16 }}>
             <Txt variant="body" color={C.inkSoft}>
-              {loading ? "Loading your workspace…" : user ? `Welcome back, ${user.name ?? "friend"}. Your conversations, communities and saved items.` : "Sign in to see your personal workspace."}
+              {user ? `Welcome back, ${user.name ?? "friend"}. Your conversations, communities and saved items.` : "Sign in to see your personal workspace."}
             </Txt>
             {user ? (
               <>
@@ -210,8 +207,6 @@ export default function CommunityScreen() {
         />
         {user ? (
           <Button title="New post" icon="edit-3" small onPress={() => router.push("/post/new")} />
-        ) : loading ? (
-          <Skeleton height={36} width={110} />
         ) : (
           <Button title="Sign in to post" variant="outline" small onPress={() => router.push("/welcome")} />
         )}
@@ -271,7 +266,7 @@ export default function CommunityScreen() {
           ))}
         </Card>
       ) : (
-        <EmptyState icon="message-circle" title="Nothing here yet." body="Have a question or a build to share? Start the conversation." action={loading ? undefined : user ? "New post" : "Sign in"} onAction={loading ? undefined : () => router.push(user ? "/post/new" : "/welcome")} />
+        <EmptyState icon="message-circle" title="Nothing here yet." body="Have a question or a build to share? Start the conversation." action={user ? "New post" : "Sign in"} onAction={() => router.push(user ? "/post/new" : "/welcome")} />
       )}
 
       <View style={{ marginTop: 20, alignItems: "center" }}>
@@ -299,7 +294,7 @@ export default function CommunityScreen() {
         <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", marginTop: 12, gap: 12 }}>
           <View style={{ flex: 1 }}>
             <Txt variant="label" color={C.cobalt}>Commons</Txt>
-            <Txt variant="display" level={1} style={{ marginTop: 4 }}>The Commons.</Txt>
+            <Txt variant="display" style={{ marginTop: 4 }}>The Commons.</Txt>
           </View>
           <Txt variant="caption" color={C.muted} style={{ marginBottom: 4 }}>{feed.data?.length ?? 0} posts</Txt>
         </View>
@@ -339,7 +334,7 @@ export default function CommunityScreen() {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="New post"
-          onPress={() => { if (loading) return; router.push(user ? "/post/new" : "/welcome"); }}
+          onPress={() => router.push(user ? "/post/new" : "/welcome")}
           style={({ pressed }) => [
             {
               position: "absolute",

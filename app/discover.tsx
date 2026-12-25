@@ -23,7 +23,7 @@ export default function DiscoverScreen() {
   const body = (
     <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 36 }}>
       <Txt variant="label" color={C.cobalt}>COMMONS</Txt>
-      <Txt variant="display" level={1} style={{ marginTop: 4 }}>Discover.</Txt>
+      <Txt variant="display" style={{ marginTop: 4 }}>Discover.</Txt>
       <Txt variant="body" color={C.muted} style={{ marginTop: 6 }}>Communities, channels, members and discussions.</Txt>
 
       <View style={{ marginTop: 12 }}>

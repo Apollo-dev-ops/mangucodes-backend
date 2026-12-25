@@ -38,7 +38,7 @@ export default function CommunityHomeScreen() {
       ) : (
         <>
           <Txt variant="label" color={C.cobalt}>COMMUNITY</Txt>
-          <Txt variant="display" level={1} style={{ marginTop: 4 }}>{community.name}</Txt>
+          <Txt variant="display" style={{ marginTop: 4 }}>{community.name}</Txt>
           {community.description ? <Txt variant="body" color={C.muted} style={{ marginTop: 6 }}>{community.description}</Txt> : null}
           <Txt variant="caption" color={C.muted} style={{ marginTop: 4 }}>/{community.slug} · {community.visibility}</Txt>
 

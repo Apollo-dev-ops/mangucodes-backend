@@ -26,8 +26,8 @@ function todayLine() {
 const EXPLORE: { label: string; hint: string; icon: keyof typeof Feather.glyphMap; route: Href }[] = [
   { label: "Build", hint: "Projects", icon: "folder", route: "/projects" },
   { label: "Compete", hint: "Contests", icon: "award", route: "/contests" },
-  { label: "Connect", hint: "Events", icon: "calendar", route: "/events" },
-  { label: "Library", hint: "Books", icon: "book", route: "/library" },
+  { label: "Reflect", hint: "Reflection", icon: "eye", route: "/library" },
+  { label: "Improve", hint: "Goals and progress", icon: "trending-up", route: "/(tabs)/learn" },
 ];
 
 export default function HomeScreen() {
@@ -35,11 +35,8 @@ export default function HomeScreen() {
   const responsive = useResponsive();
   const { isDesktop, isMobile } = responsive;
   const router = useRouter();
-  const { user, loading } = useAuth();
+  const { user } = useAuth();
   const authed = Boolean(user);
-  // A signed-in person has a cached user at first render. Until the session
-  // check settles for a guest, hold the guest card back so no guest data shows.
-  const guest = !loading && !user;
   const dashboard = trpc.home.dashboard.useQuery(undefined, { enabled: authed });
   const contests = trpc.contests.list.useQuery();
   const events = trpc.events.list.useQuery();
@@ -111,7 +108,7 @@ export default function HomeScreen() {
         <Button title="All paths" variant="outline" onPress={() => router.push("/(tabs)/learn")} />
       </View>
     </Card>
-  ) : guest ? (
+  ) : !authed ? (
     <Card style={{ padding: 20 }}>
       <Txt variant="label" color={C.cobalt}>Guest mode</Txt>
       <Txt variant="h3" style={{ marginTop: 6 }}>Keep your progress with you.</Txt>
@@ -119,12 +116,6 @@ export default function HomeScreen() {
         Sign in to save your streak, submit code for judge feedback and join the Commons.
       </Txt>
       <Button title="Sign in to continue" iconRight="arrow-right" onPress={() => router.push("/welcome")} style={{ marginTop: 14, alignSelf: "flex-start" }} />
-    </Card>
-  ) : !authed ? (
-    <Card style={{ padding: 20, gap: 10 }}>
-      <Skeleton height={12} width="30%" />
-      <Skeleton height={22} width="70%" />
-      <Skeleton height={44} width="55%" />
     </Card>
   ) : null;
 
@@ -418,7 +409,7 @@ export default function HomeScreen() {
       >
         <View style={{ marginTop: 12 }}>
           <Txt variant="label" color={C.cobalt}>{todayLine()}</Txt>
-          <Txt variant="display" level={1} style={{ marginTop: 4 }}>
+          <Txt variant="display" style={{ marginTop: 4 }}>
             {greeting()}, {firstName}.
           </Txt>
           <Txt variant="bodyLarge" color={C.inkSoft} style={{ marginTop: 6, maxWidth: 560 }}>

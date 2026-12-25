@@ -29,7 +29,6 @@ export default function CommonsProfileScreen() {
   const upsert = trpc.commons.profiles.upsert.useMutation({ onSuccess: () => profile.refetch() });
   const followMut = trpc.social.follow.useMutation();
   const createDirectMut = trpc.commons.conversations.createDirect.useMutation();
-  const [messageError, setMessageError] = useState("");
 
   const [username, setUsername] = useState("");
   const [bio, setBio] = useState("");
@@ -55,7 +54,7 @@ export default function CommonsProfileScreen() {
       <BackBar />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 36 }}>
         <Txt variant="label" color={C.cobalt}>COMMONS</Txt>
-        <Txt variant="display" level={1} style={{ marginTop: 4 }}>Profile.</Txt>
+        <Txt variant="display" style={{ marginTop: 4 }}>Profile.</Txt>
 
         {profile.data ? (
           <Card style={{ marginTop: 16, padding: 16 }}>
@@ -83,16 +82,12 @@ export default function CommonsProfileScreen() {
               <Button title="Follow" small variant="outline" icon="user-plus" onPress={async () => {
                 try { await followMut.mutateAsync({ username: profile.data!.username }); } catch { /* ignore */ }
               }} />
-              <Button title="Message" small icon="message-square" loading={createDirectMut.isPending} onPress={async () => {
-                setMessageError("");
+              <Button title="Message" small icon="message-square" onPress={async () => {
                 try {
                   const res: any = await createDirectMut.mutateAsync({ userId: targetId as number });
                   if (res?.id) router.push(`/chat?id=${res.id}`);
-                } catch (e: any) {
-                  setMessageError(e?.message ?? "Could not start the conversation.");
-                }
+                } catch { /* ignore */ }
               }} />
-              {messageError ? <Txt variant="caption" color={C.red} style={{ marginTop: 6 }}>{messageError}</Txt> : null}
             </View>
           </Card>
         ) : null}

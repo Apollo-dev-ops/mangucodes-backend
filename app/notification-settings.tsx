@@ -10,7 +10,7 @@ import { trpc } from "@/lib/trpc";
 export default function NotificationSettingsScreen() {
   const C = useDesignColors();
   const responsive = useResponsive();
-  const { user, loading } = useAuth();
+  const { user } = useAuth();
   const prefs = trpc.commons.notificationPrefs.get.useQuery(undefined, { enabled: Boolean(user) });
   const update = trpc.commons.notificationPrefs.update.useMutation({ onSuccess: () => prefs.refetch() });
   const [readReceipts, setReadReceipts] = useState(false);
@@ -27,9 +27,7 @@ export default function NotificationSettingsScreen() {
   const replyVal = prefs.data ? prefs.data.replies : true;
   const dmVal = prefs.data ? prefs.data.dms : true;
 
-  // Hold the sign-in gate until the session check settles, without dropping the heading.
-  if (!user && loading) return <Screen responsive={responsive}><BackBar /><View style={{ padding: 24 }}><Txt variant="display" level={1}>Notifications.</Txt></View><LoadingView label="Checking your session" /></Screen>;
-  if (!user) return <Screen responsive={responsive}><BackBar /><View style={{ padding: 24 }}><Txt variant="heading" level={1}>Sign in required</Txt></View></Screen>;
+  if (!user) return <Screen responsive={responsive}><BackBar /><View style={{ padding: 24 }}><Txt variant="heading">Sign in required</Txt></View></Screen>;
   if (prefs.isLoading) return <Screen responsive={responsive}><BackBar /><LoadingView label="Loading preferences" /></Screen>;
 
   const toggle = (val: boolean, key: "mentions" | "replies" | "dms") => {
@@ -42,7 +40,7 @@ export default function NotificationSettingsScreen() {
       <BackBar />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 36 }}>
         <Txt variant="label" color={C.cobalt}>COMMONS</Txt>
-        <Txt variant="display" level={1} style={{ marginTop: 4 }}>Notifications.</Txt>
+        <Txt variant="display" style={{ marginTop: 4 }}>Notifications.</Txt>
         <View style={{ gap: 10, marginTop: 16 }}>
           {[
             { label: "Mentions", value: mentionVal, key: "mentions" as const },

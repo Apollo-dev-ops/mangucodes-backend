@@ -40,7 +40,7 @@ export default function FollowersScreen() {
         <BackBar />
         <View style={{ padding: 24, alignItems: "center" }}>
           <Feather name="users" size={24} color={C.faint} />
-          <Txt variant="heading" level={1} style={{ marginTop: 10 }}>Sign in to see your followers</Txt>
+          <Txt variant="heading" style={{ marginTop: 10 }}>Sign in to see your followers</Txt>
           <Button title="Sign in to continue" onPress={() => router.push("/welcome")} style={{ marginTop: 16 }} />
         </View>
       </Screen>

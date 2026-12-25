@@ -44,7 +44,7 @@ export default function StudyScreen() {
       <BackBar right={<Chip label="FLASHCARDS" tone="lime" />} />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40, width: "100%", maxWidth: 900, alignSelf: "center" }} showsVerticalScrollIndicator={false}>
         <Txt variant="label" color={C.cobalt} style={{ marginTop: 8 }}>RECALL DRILLS</Txt>
-        <Txt variant="display" level={1} style={{ marginTop: 4 }}>Flashcards.</Txt>
+        <Txt variant="display" style={{ marginTop: 4 }}>Flashcards.</Txt>
         <Txt variant="body" color={C.muted} style={{ marginTop: 6, maxWidth: 560 }}>
           Flip a card, say the answer in your head, then grade yourself. Repeat the hard ones.
         </Txt>

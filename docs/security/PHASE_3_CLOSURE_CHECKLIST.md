@@ -82,8 +82,8 @@ Status values: NOT STARTED, IMPLEMENTED, TESTING, VERIFIED, BLOCKED, DEFERRED, A
 - Error tracking: NOT STARTED
 - Security monitoring: NOT STARTED
 - Alerting: BLOCKED (no destination)
-- Backup verification: BLOCKED (F-05)
-- Restore drill: BLOCKED (F-05)
+- Backup verification: VERIFIED (F-05) — logical backup of 90 tables / 15,793 rows, restore drill with 0 mismatches. Managed backup policy documented (free tier: daily, 7-day retention, no PITR). See docs/security/BACKUP_POLICY.md.
+- Restore drill: VERIFIED (F-05) — cloned backup_verify schema, 0 row-count mismatches, schema dropped after verification.
 
 ## Privacy
 - Account export: NOT STARTED

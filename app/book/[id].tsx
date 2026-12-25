@@ -63,7 +63,7 @@ export default function BookScreen() {
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
         <View style={{ flexDirection: "row", gap: 16, marginTop: 6 }}>
           <View style={{ width: 92, height: 128, borderRadius: 6, backgroundColor: cover, alignItems: "center", justifyContent: "center" }}>
-            <Txt variant="display" level={1} color="#fff" style={{ fontFamily: F.serif, fontSize: 44 }}>
+            <Txt variant="display" color="#fff" style={{ fontFamily: F.serif, fontSize: 44 }}>
               {book.title.replace(/^the\s+/i, "").trim().charAt(0).toUpperCase() || "?"}
             </Txt>
           </View>

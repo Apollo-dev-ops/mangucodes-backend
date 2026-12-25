@@ -13,8 +13,7 @@ import "react-native-reanimated";
 import { AccessibilityInfo, Platform } from "react-native";
 import "@/lib/_core/nativewind-pressable";
 import { ThemeProvider, useThemeContext } from "@/lib/theme-provider";
-import { AuthProvider, useAuth } from "@/hooks/use-auth";
-import { useNotificationSync } from "@/hooks/use-notification-sync";
+import { AuthProvider } from "@/hooks/use-auth";
 import { useColors } from "@/hooks/use-colors";
 import { SafeAreaFrameContext, SafeAreaInsetsContext, SafeAreaProvider, initialWindowMetrics } from "react-native-safe-area-context";
 import type { EdgeInsets, Metrics, Rect } from "react-native-safe-area-context";
@@ -28,17 +27,11 @@ const DEFAULT_WEB_FRAME: Rect = { x: 0, y: 0, width: 0, height: 0 };
 
 export const unstable_settings = { anchor: "(tabs)" };
 
-function NotificationSync() {
-  const { user } = useAuth();
-  useNotificationSync(Boolean(user));
-  return null;
-}
-
 function AppShell() {
   const colors = useColors();
   const { colorScheme } = useThemeContext();
   const [reduceMotion, setReduceMotion] = useState(false);
-  const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: false, retry: 1, staleTime: 30_000 } } }));
+  const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: false, retry: 1, staleTime: 60_000, gcTime: 300_000 } } }));
   const [trpcClient] = useState(() => createTRPCClient());
   useEffect(() => {
     let active = true;
@@ -51,7 +44,6 @@ function AppShell() {
       <trpc.Provider client={trpcClient} queryClient={queryClient}>
         <QueryClientProvider client={queryClient}>
           <AuthProvider>
-            <NotificationSync />
             <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background }, animation: reduceMotion ? "none" : "slide_from_right" }}>
               <Stack.Screen name="(tabs)" />
             </Stack>

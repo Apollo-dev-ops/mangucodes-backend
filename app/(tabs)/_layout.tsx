@@ -1,6 +1,6 @@
 import { Feather } from "@expo/vector-icons";
 import { Tabs } from "expo-router";
-import { Platform, View } from "react-native";
+import { ActivityIndicator, Platform, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { HapticTab } from "@/components/haptic-tab";
@@ -14,7 +14,7 @@ const TABS: { name: string; title: string; icon: keyof typeof Feather.glyphMap }
   { name: "index", title: "Home", icon: "home" },
   { name: "learn", title: "Learn", icon: "book-open" },
   { name: "practice", title: "Practise", icon: "code" },
-  { name: "community", title: "Commons", icon: "message-square" },
+  { name: "community", title: "Connect", icon: "message-square" },
   { name: "me", title: "Profile", icon: "user" },
 ];
 
@@ -22,14 +22,17 @@ export default function TabLayout() {
   const insets = useSafeAreaInsets();
   const C = useDesignColors();
   const { isDesktop } = useResponsive();
-  const { error, refresh } = useAuth();
+  const { loading, error, refresh } = useAuth();
   const bottomPadding = Platform.OS === "web" ? 8 : Math.max(insets.bottom, 8);
   const tabBarHeight = 60 + bottomPadding;
 
-  // Do not hold the whole tab layout on the session check. The layout used to
-  // return a spinner while `loading`, so the exported HTML of every tab route
-  // had no title, no heading and no main landmark. Each screen already shows
-  // its own loading state, so the structure can render at once.
+  if (loading) {
+    return (
+      <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: C.paper }}>
+        <ActivityIndicator color={C.cobalt} />
+      </View>
+    );
+  }
   if (error) {
     return (
       <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: C.paper }}>

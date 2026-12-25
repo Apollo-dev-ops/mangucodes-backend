@@ -12,7 +12,7 @@ import { useReducedMotion } from "@/hooks/use-reduced-motion";
 import { useResponsive } from "@/hooks/use-responsive";
 import { firstParam, normalizeQuery, parseListParam } from "@/lib/search-history";
 import { buildResultsHref, SEARCH_PAGE } from "@/lib/search-config";
-import { formatCount, sortTags } from "@/shared/search/taxonomy";
+import { formatCount, sortTags } from "@/server/search/taxonomy";
 import { trpc } from "@/lib/trpc";
 
 type Mode = "include" | "exclude";

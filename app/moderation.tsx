@@ -10,7 +10,7 @@ import { trpc } from "@/lib/trpc";
 export default function ModerationScreen() {
   const C = useDesignColors();
   const responsive = useResponsive();
-  const { user, loading } = useAuth();
+  const { user } = useAuth();
   const gutter = responsive.horizontalGutter;
   const [showAudit, setShowAudit] = useState(false);
   const [reason, setReason] = useState("");
@@ -19,17 +19,14 @@ export default function ModerationScreen() {
   const audit = trpc.commons.moderation.audit.useQuery(undefined, { enabled: Boolean(user) && showAudit, retry: false });
   const resolve = trpc.commons.moderation.resolve.useMutation({ onSuccess: () => reports.refetch() });
 
-  // The heading stays in place while the session check runs, so a signed-in
-  // person sees neither the sign-in gate nor a missing heading.
-  if (!user && loading) return <Screen responsive={responsive}><BackBar /><View style={{ padding: 24 }}><Txt variant="display" level={1}>Moderation.</Txt></View><LoadingView label="Checking your session" /></Screen>;
-  if (!user) return <Screen responsive={responsive}><BackBar /><View style={{ padding: 24, alignItems: "center" }}><Txt variant="heading" level={1}>Sign in required</Txt></View></Screen>;
+  if (!user) return <Screen responsive={responsive}><BackBar /><View style={{ padding: 24, alignItems: "center" }}><Txt variant="heading">Sign in required</Txt></View></Screen>;
   if (reports.isError) return <Screen responsive={responsive}><BackBar /><View style={{ padding: 24, alignItems: "center" }}><Txt variant="heading">Admin access required</Txt><Txt variant="body" color={C.muted} style={{ marginTop: 6, textAlign: "center" }}>Only an administrator can view moderation reports.</Txt></View></Screen>;
   if (reports.isLoading) return <Screen responsive={responsive}><BackBar /><LoadingView label="Loading reports" /></Screen>;
 
   const body = (
     <ScrollView contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: 36 }}>
       <Txt variant="label" color={C.cobalt}>COMMONS</Txt>
-      <Txt variant="display" level={1} style={{ marginTop: 4 }}>Moderation.</Txt>
+      <Txt variant="display" style={{ marginTop: 4 }}>Moderation.</Txt>
       <Txt variant="body" color={C.muted} style={{ marginTop: 6 }}>Report queue and enforcement.</Txt>
 
       <View style={{ flexDirection: "row", gap: 8, marginTop: 12 }}>

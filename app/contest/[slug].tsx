@@ -62,7 +62,7 @@ export default function ContestScreen() {
       <BackBar right={<Chip label={live ? "LIVE" : upcoming ? "UPCOMING" : "ENDED"} tone={live ? "success" : upcoming ? "cobalt" : "default"} />} />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
         <Txt variant="label" color={C.cobalt}>CLUB CONTEST</Txt>
-        <Txt variant="display" level={1} style={{ marginTop: 5 }}>{contest.title}</Txt>
+        <Txt variant="display" style={{ marginTop: 5 }}>{contest.title}</Txt>
         <Txt variant="body" color={C.inkSoft} style={{ marginTop: 10, lineHeight: 23 }}>{contest.description}</Txt>
 
         <View style={{ flexDirection: "row", gap: 9, marginTop: 16 }}>

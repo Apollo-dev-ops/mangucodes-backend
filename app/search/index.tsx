@@ -11,7 +11,7 @@ import { useReducedMotion } from "@/hooks/use-reduced-motion";
 import { useResponsive } from "@/hooks/use-responsive";
 import { clearSearchHistory, loadSearchHistory, recordSearch, VISIBLE_SEARCH_HISTORY, type SearchHistoryEntry } from "@/lib/search-history";
 import { buildResultsHref, SEARCH_PAGE, SEARCH_TAGS } from "@/lib/search-config";
-import { formatCount } from "@/shared/search/taxonomy";
+import { formatCount } from "@/server/search/taxonomy";
 import { trpc } from "@/lib/trpc";
 
 export default function SearchLandingScreen() {
@@ -68,7 +68,7 @@ export default function SearchLandingScreen() {
             <Txt variant="label" color={C.cobalt}>
               Search
             </Txt>
-            <Txt variant="h2" level={1} style={{ marginTop: 2 }}>
+            <Txt variant="h2" style={{ marginTop: 2 }}>
               Search ManguCodes.
             </Txt>
             <Txt variant="body" color={C.inkSoft} style={{ marginTop: 4, maxWidth: 520 }}>

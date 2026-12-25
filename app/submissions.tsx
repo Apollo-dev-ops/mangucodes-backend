@@ -47,7 +47,7 @@ export default function SubmissionsScreen() {
       <BackBar right={<Txt variant="monoSm" color={C.faint}>{solved} SOLVED</Txt>} />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 30 }} showsVerticalScrollIndicator={false}>
         <Txt variant="label" color={C.cobalt}>YOUR CODE</Txt>
-        <Txt variant="display" level={1} style={{ marginTop: 4 }}>Submissions.</Txt>
+        <Txt variant="display" style={{ marginTop: 4 }}>Submissions.</Txt>
         <Txt variant="body" color={C.muted} style={{ marginTop: 6 }}>
           Every attempt is saved. Read the judge feedback, fix one thing, try again.
         </Txt>

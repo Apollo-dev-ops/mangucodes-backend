@@ -55,7 +55,7 @@ Date: 2026-12-21
 1. Confirm target service/environment (mangucodes-backend / production).
 2. Confirm current deployed commit (62789e5).
 3. Confirm repository and branch (Apollo-dev-ops/mangucodes-backend / main).
-4. Confirm backup/recovery readiness (BLOCKED - F-05).
+4. Confirm backup/recovery readiness (VERIFIED - F-05). Logical backup of 90 tables / 15,793 rows verified with restore drill (0 mismatches). Managed backup policy documented: free tier daily backups, 7-day retention, no PITR. See docs/security/BACKUP_POLICY.md.
 5. Confirm migration order (0007 -> 0008 -> 0009; do not reapply 0005/0006).
 6. Review final diff.
 7. Confirm tests and CI (local green; CI not run).

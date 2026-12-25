@@ -1,6 +1,6 @@
 import type { Href } from "expo-router";
 
-import { CONTENT_TYPES, isContentType, type ContentType } from "@/shared/search/taxonomy";
+import { CONTENT_TYPES, isContentType, type ContentType } from "@/server/search/taxonomy";
 
 /** Content types used by search screens. One list shared with the server taxonomy. */
 export type SearchContentType = ContentType;

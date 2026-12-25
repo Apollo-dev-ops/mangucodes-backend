@@ -121,7 +121,7 @@ export default function LibraryScreen() {
 
         <View style={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: 10 }}>
           <Txt variant="label" color={C.cobalt}>{tab === "shelf" ? "SHELF" : "DISCOVER"}</Txt>
-          <Txt variant="display" level={1} style={{ marginTop: 2 }}>{tab === "shelf" ? "Your books" : "Super search"}</Txt>
+          <Txt variant="display" style={{ marginTop: 2 }}>{tab === "shelf" ? "Your books" : "Super search"}</Txt>
           <Txt variant="body" color={C.muted} style={{ marginTop: 4 }}>
             {tab === "shelf" ? "Pick up where you left off." : "Find books by title, tag, category or popularity."}
           </Txt>

@@ -1,22 +1,7 @@
 import * as Api from "@/lib/_core/api";
-import { Platform } from "react-native";
 import * as Auth from "@/lib/_core/auth";
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-
-async function registerPushToken() {
-  if (Platform.OS === "web") return;
-  try {
-    const Notifications = await import("expo-notifications");
-    const { status } = await Notifications.requestPermissionsAsync();
-    if (status !== "granted") return;
-    const tokenData = await Notifications.getExpoPushTokenAsync();
-    const token = tokenData?.data;
-    if (token) await Api.registerPushToken(token, Platform.OS);
-  } catch {
-    // Push registration is best-effort.
-  }
-}
 
 export type AuthState = {
   user: Auth.User | null;
@@ -31,13 +16,11 @@ const AuthContext = createContext<AuthState | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
-  // Start from the cached user on web so a signed-in person never sees a guest
-  // screen while the session check runs. The check still decides the result.
-  const [user, setUser] = useState<Auth.User | null>(() => Auth.readUserInfoSync());
+  const [user, setUser] = useState<Auth.User | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
   const refreshGeneration = useRef(0);
-  const signedInUser = useRef<Auth.User | null>(user);
+  const signedInUser = useRef<Auth.User | null>(null);
 
   const refresh = useCallback(async () => {
     const requestGeneration = ++refreshGeneration.current;
@@ -61,7 +44,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signedInUser.current = userInfo;
       setUser(userInfo);
       await Auth.setUserInfo(userInfo);
-      void registerPushToken();
       return true;
     } catch (err) {
       if (requestGeneration !== refreshGeneration.current) return false;

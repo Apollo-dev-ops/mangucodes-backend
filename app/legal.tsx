@@ -25,7 +25,7 @@ export default function LegalScreen() {
       <BackBar />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 36 }}>
         <Txt variant="label" color={C.cobalt}>LEGAL</Txt>
-        <Txt variant="display" level={1} style={{ marginTop: 4 }}>The fine print.</Txt>
+        <Txt variant="display" style={{ marginTop: 4 }}>The fine print.</Txt>
         <Txt variant="body" color={C.muted} style={{ marginTop: 6 }}>Plain-language policies for using ManguCodes.</Txt>
         {terms.isLoading || privacy.isLoading ? <LoadingView label="Loading policies" /> : terms.isError || privacy.isError ? <ErrorView message="Legal documents are not available yet. Please try again later." onRetry={() => { void terms.refetch(); void privacy.refetch(); }} /> : (
           <>

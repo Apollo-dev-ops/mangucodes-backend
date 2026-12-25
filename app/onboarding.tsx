@@ -101,7 +101,7 @@ export default function Onboarding() {
           {step === 0 ? (
             <>
               <Txt variant="label" color={C.cobalt}>YOUR PROFILE</Txt>
-              <Txt variant="display" level={1} style={{ marginTop: 8 }}>Who are you?</Txt>
+              <Txt variant="display" style={{ marginTop: 8 }}>Who are you?</Txt>
               <Txt variant="body" color={C.muted} style={{ marginTop: 8, maxWidth: 330 }}>
                 This is how the club will know you in discussions, leaderboards and project pages.
               </Txt>

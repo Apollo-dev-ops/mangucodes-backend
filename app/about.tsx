@@ -32,7 +32,7 @@ export default function AboutScreen() {
           <View style={styles.mark}>
             <BrandMark size={72} />
           </View>
-          <Txt variant="display" level={1} style={{ marginTop: 14, textAlign: "center" }}>ManguCodes</Txt>
+          <Txt variant="display" style={{ marginTop: 14, textAlign: "center" }}>ManguCodes</Txt>
           <Txt variant="label" color={C.cobalt} style={{ marginTop: 6 }}>MANG&apos;U HIGH SCHOOL · KENYA</Txt>
           <Txt variant="body" color={C.muted} center style={{ marginTop: 10, maxWidth: 320, lineHeight: 22 }}>
             The official app of the ManguCodes coding club: learn, practice, compete and build together.

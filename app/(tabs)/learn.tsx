@@ -22,9 +22,7 @@ export default function LearnScreen() {
   const responsive = useResponsive();
   const { isDesktop, isTablet } = responsive;
   const router = useRouter();
-  const { user, loading } = useAuth();
-  // Guest prompts wait for the session check, so a signed-in person never sees them.
-  const guest = !loading && !user;
+  const { user } = useAuth();
   const [subject, setSubject] = useState("all");
   const paths = trpc.learn.paths.useQuery();
   const mine = trpc.learn.myLearning.useQuery(undefined, { enabled: Boolean(user) });
@@ -58,7 +56,7 @@ export default function LearnScreen() {
       >
         <View style={{ marginTop: 12 }}>
           <Txt variant="label" color={C.cobalt}>Curriculum</Txt>
-          <Txt variant="display" level={1} style={{ marginTop: 4 }}>Learn by doing.</Txt>
+          <Txt variant="display" style={{ marginTop: 4 }}>Learn by doing.</Txt>
           <Txt variant="bodyLarge" color={C.inkSoft} style={{ marginTop: 6, maxWidth: 560 }}>
             Short, practical paths written by ManguCodes mentors. Every lesson ends with something you can run.
           </Txt>
@@ -216,7 +214,7 @@ export default function LearnScreen() {
           <Button title="Open book library" small variant="outline" iconRight="arrow-right" onPress={() => router.push("/library")} style={{ marginTop: 14, alignSelf: "flex-start" }} />
         </Card>
 
-        {guest ? (
+        {!user ? (
           <Card style={{ marginTop: 16, backgroundColor: C.cobaltSoft, borderWidth: 0 }}>
             <Txt variant="bodyBold">Want to keep your progress?</Txt>
             <Txt variant="body" color={C.inkSoft} style={{ marginTop: 4 }}>

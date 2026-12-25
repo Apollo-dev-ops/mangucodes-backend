@@ -3,28 +3,25 @@ import { getApiBaseUrl } from "@/constants/api";
 import * as Auth from "./auth";
 import { CSRF_HEADER_NAME, readCsrfToken } from "./csrfToken";
 
+const OFFLINE = "We could not reach the ManguCodes server. Check your connection and try again.";
+
+export function describeHttpStatus(status: number): string {
+  if (status === 0) return OFFLINE;
+  if (status === 400) return "The server did not accept that request. Check the details and try again.";
+  if (status === 401) return "The username or password is wrong.";
+  if (status === 403) return "You are not allowed to do that.";
+  if (status === 404) return "The server does not have that feature yet.";
+  if (status === 413) return "That file is too large to send.";
+  if (status === 429) return "Too many attempts. Wait a minute, then try again.";
+  if (status === 500 || status === 503) return "The server had a problem. Try again in a moment.";
+  return `The server refused the request (HTTP ${status}).`;
+}
+
 export class ApiError extends Error {
   constructor(message: string, public readonly status: number, public readonly code?: string) {
     super(message);
     this.name = "ApiError";
   }
-}
-
-/**
- * A plain reason for a failed call. It is used when the server sends no
- * message of its own, so the user never sees "Request failed".
- */
-export function describeHttpStatus(status: number): string {
-  if (status === 0) return "We could not reach the ManguCodes server. Check your connection and try again.";
-  if (status === 400) return "The server did not accept that request. Check the details and try again.";
-  if (status === 401) return "The username or password is wrong.";
-  if (status === 403) return "This browser is not allowed to make that request. Ask an admin to check the site origin.";
-  if (status === 404) return "The server does not have that feature yet.";
-  if (status === 408 || status === 504) return "The server took too long to answer. Try again.";
-  if (status === 413) return "That file is too large to send.";
-  if (status === 429) return "Too many attempts. Wait a minute, then try again.";
-  if (status >= 500) return "The server had a problem. Try again in a moment.";
-  return `The server refused the request (HTTP ${status}).`;
 }
 
 export async function apiCall<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
@@ -42,32 +39,26 @@ export async function apiCall<T>(endpoint: string, options: RequestInit = {}): P
   }
   const baseUrl = getApiBaseUrl().replace(/\/$/, "");
   const endpointPath = endpoint.startsWith("/") ? endpoint : `/${endpoint}`;
-  let response: Response;
-  try {
-    response = await fetch(baseUrl ? `${baseUrl}${endpointPath}` : endpointPath, {
-      ...options,
-      headers,
-      credentials: "include",
-    });
-  } catch {
-    // No HTTP answer at all: the network, DNS or the CORS preflight failed.
-    throw new ApiError(describeHttpStatus(0), 0);
-  }
+  const response = await fetch(baseUrl ? `${baseUrl}${endpointPath}` : endpointPath, {
+    ...options,
+    headers,
+    credentials: "include",
+  });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new ApiError(data?.message || describeHttpStatus(response.status), response.status, data?.code);
+    throw new ApiError(data?.message || "Request failed. Try again.", response.status, data?.code);
   }
   return data as T;
 }
 
-export async function registerAccount(input: { username: string; email: string; password: string; admissionNumber: string; form: string }) {
+export async function registerAccount(input: { username: string; email: string; password: string }) {
   return apiCall<{ verificationRequired: boolean; message: string }>("/api/auth/register", {
     method: "POST",
     body: JSON.stringify(input),
   });
 }
 
-export async function loginAccount(input: { identifier: string; password: string; totpCode?: string }): Promise<Auth.User> {
+export async function loginAccount(input: { identifier: string; password: string }): Promise<Auth.User> {
   const result = await apiCall<{ user: Auth.User; sessionToken?: string }>("/api/auth/login", {
     method: "POST",
     body: JSON.stringify(input),
@@ -110,17 +101,6 @@ export async function requestPasswordReset(identifier: string) {
     method: "POST",
     body: JSON.stringify({ identifier }),
   });
-}
-
-export async function verifyEmail(oobCode: string): Promise<{ verified: boolean }> {
-  return apiCall<{ verified: boolean }>("/api/auth/verify-email", {
-    method: "POST",
-    body: JSON.stringify({ oobCode }),
-  });
-}
-
-export async function registerPushToken(token: string, platform: string): Promise<void> {
-  try { await apiCall<{ success: boolean }>("/api/push/register", { method: "POST", body: JSON.stringify({ token, platform }) }); } catch { /* best-effort */ }
 }
 
 export async function logout(): Promise<void> {

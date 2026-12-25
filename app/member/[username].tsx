@@ -25,8 +25,6 @@ export default function MemberScreen() {
   const unfollow = trpc.social.unfollow.useMutation({ onSuccess: refresh });
   const respond = trpc.social.respond.useMutation({ onSuccess: refresh });
   const toggleBlock = trpc.commons.blocks.toggle.useMutation({ onSuccess: refresh });
-  const createDirectMut = trpc.commons.conversations.createDirect.useMutation();
-  const [messageError, setMessageError] = React.useState<string | null>(null);
 
   if (query.isLoading) {
     return (
@@ -112,27 +110,6 @@ export default function MemberScreen() {
               style={{ marginTop: 12, minWidth: 150 }}
             />
           ) : null}
-
-          {!isMe && !isBlocked ? (
-            <Button
-              title="Message"
-              variant="outline"
-              icon="message-square"
-              small
-              loading={createDirectMut.isPending}
-              style={{ marginTop: 12, minWidth: 150 }}
-              onPress={async () => {
-                setMessageError(null);
-                try {
-                  const res: any = await createDirectMut.mutateAsync({ userId: profile.userId });
-                  if (res?.id) router.push(`/chat?id=${res.id}`);
-                } catch (e: any) {
-                  setMessageError(e?.message ?? "Could not start the conversation.");
-                }
-              }}
-            />
-          ) : null}
-          {messageError ? <Txt variant="caption" color={C.red} style={{ marginTop: 8 }}>{messageError}</Txt> : null}
 
           {isMe && followState === "self" ? (
             <Button title="Follow requests" variant="outline" icon="inbox" onPress={() => router.push("/followers")} small style={{ marginTop: 12 }} />

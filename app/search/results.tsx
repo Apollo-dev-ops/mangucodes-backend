@@ -9,7 +9,7 @@ import { useReducedMotion } from "@/hooks/use-reduced-motion";
 import { useResponsive } from "@/hooks/use-responsive";
 import { firstParam, normalizeQuery, parseListParam, recordSearch } from "@/lib/search-history";
 import { buildTagsHref, isSearchContentType, SEARCH_PAGE, type SearchContentType } from "@/lib/search-config";
-import { formatCount } from "@/shared/search/taxonomy";
+import { formatCount } from "@/server/search/taxonomy";
 import { trpc } from "@/lib/trpc";
 
 const PAGE_SIZE = 15;

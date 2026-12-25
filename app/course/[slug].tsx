@@ -55,7 +55,7 @@ export default function CourseDetailScreen() {
       <BackBar right={<Chip label={course.status.toUpperCase()} tone={course.status === "published" ? "success" : "warning"} />} />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
         <Txt variant="label" color={C.cobalt}>{course.level.toUpperCase()} · COURSE</Txt>
-        <Txt variant="display" level={1} style={{ marginTop: 6 }}>{course.title}</Txt>
+        <Txt variant="display" style={{ marginTop: 6 }}>{course.title}</Txt>
         <Txt variant="body" color={C.muted} style={{ marginTop: 8 }}>{course.summary}</Txt>
         {course.description ? <Txt variant="caption" color={C.muted} style={{ marginTop: 10, lineHeight: 20 }}>{course.description}</Txt> : null}
 

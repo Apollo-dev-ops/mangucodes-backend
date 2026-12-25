@@ -27,7 +27,7 @@ export default function EventsScreen() {
       <BackBar />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 32 }} showsVerticalScrollIndicator={false}>
         <Txt variant="label" color={C.cobalt}>CLUB CALENDAR</Txt>
-        <Txt variant="display" level={1} style={{ marginTop: 4 }}>Events.</Txt>
+        <Txt variant="display" style={{ marginTop: 4 }}>Events.</Txt>
         <Txt variant="body" color={C.muted} style={{ marginTop: 6, maxWidth: 340 }}>
           Workshops, build nights, hackathons and showcases. Showing up is half the skill.
         </Txt>

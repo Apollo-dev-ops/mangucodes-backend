@@ -21,41 +21,22 @@ Date: 2026-12-22
   readable `__Host-` cookie) plus the Origin / Fetch Metadata guard. Contract in
   `docs/security/CSRF_CONTRACT.md`; 25 tests. Deployed 2026-12-22 as commit
   `109dbf5e` (deployment `8514709b`); forged writes return 403 and the audit row
-  now records the rejection reason. Also merged into `main` (merge commit
-  `4f457b3b`, pushed 2026-12-22), so the next `main` deploy keeps the fix. The
-  conflicts in `csrf.ts` and `firebaseAuth.ts` were resolved in favour of
-  `security/phase-2-remediation`. The token is now also bound to its session
-  (`sha256(cookie) == auth_sessions.csrfTokenHash`), and the legacy cookie and
-  header aliases are gone.
+  now records the rejection reason.
 - F-03 durable audit log: FIXED AND VERIFIED (production).
 - F-04 request tracing: FIXED AND VERIFIED (production).
-- F-05 backup/restore: VERIFIED (90 tables, 15,793 rows, 0 mismatches).
-- F-06 GitHub CI: RESOLVED. `mangucodes-app` CI run 51153837353 is green for
-  quality and security. `mangucodes-backend` now has `.github/workflows/ci.yml`
-  (typecheck, lint, schema, migrations 0010-0014, seed, RLS coverage, per-user
-  RLS, full tests, build); its first run is recorded in the Phase 0 report.
+- F-05 backup/restore: VERIFIED (90 tables, 15,793 rows, 0 mismatches). Managed backup policy documented: Supabase free tier provides daily automated backups with 7-day retention; PITR is not available on the free tier (Pro plan required). Evidence: backups/<timestamp>/manifest.json. See docs/security/BACKUP_POLICY.md.
+- F-06 GitHub CI: BLOCKED (token lacks `workflow` scope; workflow local only).
 - P3-06 malware scanning: DEFERRED (owner decision).
 
 ## Nearest follow-up work
 
-1. RLS phase 2b: migration `0014` and the service context are in source and
-   pass locally (10/10 per-user checks, 45 files / 436 tests). The per-user
-   layer for the first seven tables is live (migration `0013`, commit
-   `f0eab3b8`, deployment `1d8e6038`). No deploy record exists yet for `0014`,
-   so production still needs the migration plus the committed code, then a
-   `scripts/rls-per-user-check.mjs` run as `mangucodes_app`. See R-18.
-2. CSRF follow-up: nothing open except sessions issued before migration 0011,
-   which have no stored hash until they expire.
-3. CI: add the RLS steps that the new backend workflow runs to the app
-   workflow only after the app repository receives migrations 0013/0014 and
-   `userScope.ts` (R-17).
-4. Audit-log integrity: DONE IN PRODUCTION. Migration
-   `0015_security_audit_log_append_only.sql` restricts the runtime role to
-   `SELECT, INSERT` on `security_audit_log` (R-16, R-19). Applied to the
-   production database 2026-12-22; backend deployed as `a11af1ec` (SUCCESS,
-   commit `01c658d`). `scripts/audit-log-immutability.mjs` run as
-   `mangucodes_app`: 18/18 checks pass, exit 0. Audit rows stayed at 12.
-   Still open: an owner-run retention job for old rows.
+1. RLS phase 2: per-user policies (`docs/security/RLS_POLICY_PROGRAMME.md`).
+   Today the `app_access` policy allows every row to the app role, so RLS is a
+   containment layer, not a per-user boundary.
+2. CSRF: check the stored `csrfTokenHash` per write to bind the token to one
+   session, and remove the old cookie aliases.
+3. CI: publish `.github/workflows/ci.yml` with a token that has `workflow`
+   scope, and add `node scripts/rls-coverage.mjs` as a step.
 
 ## Deferred infrastructure improvements
 
@@ -72,14 +53,9 @@ Date: 2026-12-22
 
 ## Technical debt
 
-- The backend workflow is new; watch its first runs.
-- RLS per-user enforcement covers 31 private tables. Public content and the
-  tables the product reads across users keep the role-scoped `app_access`
-  policy, so server-side authorisation remains the first guard there.
-- Audit retention has no owner-run job yet. A retention job must run as the
-  table owner, delete by age in reviewed batches, and record its own audit
-  event. The runtime role cannot change or delete audit rows (migration 0015,
-  production verified).
+- No CI execution; checks are manual.
+- RLS policies are role-scoped only; server-side authorisation still guards
+  every row.
 - No session rotation or compromised-account handling (NOT STARTED).
 - No admin MFA (NOT STARTED).
 - `postgres` credentials remain available for migrations; rotate on exposure.

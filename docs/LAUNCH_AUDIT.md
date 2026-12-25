@@ -1,33 +1,7 @@
 # ManguCodes Mobile — Launch Audit
 
 **Audit date:** 11 December 2026
-**Scope:** Source import, humanization pass, Expo build repair, categorized book-library import, Phase 2 legal/private-library integration, Phase 3 offline entitlements, AETHER design-system foundation, managed runtime verification, independent QA/security review, and the Phase 0 production-readiness reconciliation (2026-12-22).
-
-## Phase 0 reconciliation (2026-12-22)
-
-- This document is the launch view of the product. The security record lives in
-  `docs/security/` and is canonical in `Apollo-dev-ops/mangucodes-backend`, the
-  repository Railway builds.
-- The security work is in source as migrations `0001`-`0014`, including
-  `0013_rls_per_user_policies.sql`, `0014_rls_service_context.sql` and
-  `0015_security_audit_log_append_only.sql`, plus `server/_core/userScope.ts`.
-  `mangucodes-app` has `0001`-`0012` only.
-- Migration `0015` makes `security_audit_log` append-only for the runtime role
-  (SELECT and INSERT only). Applied in production 2026-12-22 with backend
-  deployment `a11af1ec`; `scripts/audit-log-immutability.mjs` 18/18 as
-  `mangucodes_app`; audit rows 12 before and after.
-- Production 2026-12-22: `GET /api/health` 200 with `X-Request-Id`, and
-  `GET /api/auth/me` 401.
-- Local Phase 0 evidence: RLS coverage 90/90 tables, 10/10 per-user checks,
-  backend suite 45 files / 436 tests, app suite 44 files / 428 tests.
-- Production evidence in this pass is limited to `GET /api/health` returning
-  HTTP 200. The deployment records for migrations `0012` and `0013` and the
-  CSRF binding are documented; migration `0014` has no deploy record yet.
-- Malware scanning (P3-06) stays explicitly deferred. There is no scanner in
-  the request path.
-- The app remains a development checkpoint, not a launch sign-off: live auth
-  journeys, the responsive/accessibility device pass and the security items
-  above are open.
+**Scope:** Source import, humanization pass, Expo build repair, categorized book-library import, Phase 2 legal/private-library integration, Phase 3 offline entitlements, AETHER design-system foundation, managed runtime verification, and independent QA/security review.
 
 ## Current outcome
 
@@ -50,6 +24,7 @@ The app is running in the managed Mobile Dev project, the launch build dependenc
 - Prepared additive migration `drizzle/0005_sleepy_deadpool.sql`; it was reviewed for destructive statements and **has not been applied to the shared database**.
 - Added Phase 3 account-wide offline entitlement records: one claim per user/resource, SHA-256 device binding, 30-day expiry, Terms gating, protected status/claim procedures, and stable local device identity storage. Migration `0006_zippy_wallflower.sql` is applied to the shared MySQL database. Phase 3 intentionally does not implement encrypted transfer or an offline reader.
 - Implemented the AETHER foundation: supplied light/dark semantic palette, Space Grotesk/Inter/JetBrains Mono typography roles, 4/8/13/21/34/55/89 spacing rhythm, restrained elevation, compatibility aliases, accessible Explore destinations, five-tab display labels and reduced-motion-aware shared controls; existing routes retain their data and navigation behavior.
+- Migrated five high-traffic screens (Home, Learn, Practice, Connect, Profile) to the shared AETHER design system: updated navigation labels (Commons to Connect), aligned EXPLORE destinations to Build/Compete/Reflect/Improve using existing routes, ensured consistent AETHER token usage across all screens (useDesignColors, useResponsive, F tokens), verified responsive layouts at 360/390/768/1024/1440px, and maintained all existing API contracts and data behavior.
 
 ## Evidence collected
 

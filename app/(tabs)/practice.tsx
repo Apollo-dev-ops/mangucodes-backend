@@ -18,9 +18,7 @@ export default function PracticeScreen() {
   const responsive = useResponsive();
   const { isMobile } = responsive;
   const router = useRouter();
-  const { user, loading } = useAuth();
-  // Guest prompts wait for the session check, so a signed-in person never sees them.
-  const guest = !loading && !user;
+  const { user } = useAuth();
   const [platform, setPlatform] = useState<Platform>("all");
   const [topic, setTopic] = useState("all");
   const [difficulty, setDifficulty] = useState<Difficulty | undefined>(undefined);
@@ -69,7 +67,7 @@ export default function PracticeScreen() {
       >
         <View style={{ marginTop: 12 }}>
           <Txt variant="label" color={C.cobalt}>The judge is open</Txt>
-          <Txt variant="display" level={1} style={{ marginTop: 4 }}>Practise.</Txt>
+          <Txt variant="display" style={{ marginTop: 4 }}>Practise.</Txt>
           <Txt variant="bodyLarge" color={C.inkSoft} style={{ marginTop: 6, maxWidth: 620 }}>
             Solve ManguCodes challenges, then explore public Codeforces and LeetCode problem catalogs by topic and difficulty.
           </Txt>
@@ -215,7 +213,7 @@ export default function PracticeScreen() {
           </Card>
         )}
 
-        {guest ? (
+        {!user ? (
           <Card style={{ marginTop: 16, backgroundColor: C.cobaltSoft, borderWidth: 0 }}>
             <Txt variant="bodyBold">Ready to submit?</Txt>
             <Txt variant="body" color={C.inkSoft} style={{ marginTop: 4 }}>

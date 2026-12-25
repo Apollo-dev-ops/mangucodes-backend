@@ -49,7 +49,7 @@ export default function MessagesScreen() {
     return (
       <Screen responsive={responsive}>
         <BackBar />
-        <EmptyState icon="lock" level={1} title="Sign in to view messages" body="Direct and group conversations from the Commons live here." action="Sign in" onAction={() => router.push("/welcome")} />
+        <EmptyState icon="lock" title="Sign in to view messages" body="Direct and group conversations from the Commons live here." action="Sign in" onAction={() => router.push("/welcome")} />
       </Screen>
     );
   }
@@ -74,7 +74,7 @@ export default function MessagesScreen() {
     <View style={{ flex: 1, minWidth: 0 }}>
       <ScrollView contentContainerStyle={{ paddingHorizontal: responsive.isDesktop || responsive.isTablet ? 0 : gutter, paddingBottom: 40, width: "100%", maxWidth: responsive.isDesktop || responsive.isTablet ? undefined : 880, alignSelf: responsive.isDesktop || responsive.isTablet ? undefined : "center" }} keyboardShouldPersistTaps="handled">
         <Txt variant="label" color={C.cobalt}>Commons</Txt>
-        <Txt variant="display" level={1} style={{ marginTop: 4 }}>Messages.</Txt>
+        <Txt variant="display" style={{ marginTop: 4 }}>Messages.</Txt>
         <Txt variant="bodyLarge" color={C.inkSoft} style={{ marginTop: 6 }}>
           Direct and group conversations.
         </Txt>

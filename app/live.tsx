@@ -146,8 +146,17 @@ export default function LiveScreen() {
   const { user } = useAuth();
   const status = trpc.voice.status.useQuery();
   const tokenMutation = trpc.voice.token.useMutation();
+  const createMutation = trpc.liveRooms.create.useMutation();
+  const joinMutation = trpc.liveRooms.join.useMutation();
 
   const [roomName, setRoomName] = useState("");
+  const [mode, setMode] = useState<"join" | "create">("join");
+  const [joinId, setJoinId] = useState("");
+  const [joinPasscode, setJoinPasscode] = useState("");
+  const [createName, setCreateName] = useState("");
+  const [visibility, setVisibility] = useState<"public" | "private">("public");
+  const [createPasscode, setCreatePasscode] = useState("");
+  const [createdRoomId, setCreatedRoomId] = useState<string | null>(null);
   const [joined, setJoined] = useState(false);
   const [token, setToken] = useState<string | null>(null);
   const [url, setUrl] = useState<string | null>(null);
@@ -188,6 +197,50 @@ export default function LiveScreen() {
     setToken(null);
     setUrl(null);
     setError(null);
+  };
+
+  const joinById = async (idOverride?: string) => {
+    const id = (idOverride ?? joinId).trim();
+    if (!id) return;
+    setError(null);
+    try {
+      const res = await joinMutation.mutateAsync({ roomId: id, passcode: joinPasscode.trim() || undefined });
+      setToken(res.token);
+      setUrl(res.url);
+      setJoined(true);
+      setRoomName(res.room);
+      const updated = await recordLiveRoom(res.room);
+      setRecentRooms(updated);
+    } catch (e: any) {
+      setError(e?.message ?? "Could not join the room.");
+    }
+  };
+
+  const createRoom = async () => {
+    const name = createName.trim();
+    if (!name) return;
+    setError(null);
+    setCreatedRoomId(null);
+    try {
+      const created = await createMutation.mutateAsync({
+        name,
+        visibility,
+        passcode: visibility === "private" ? createPasscode.trim() || undefined : undefined,
+      });
+      setCreatedRoomId(created.roomId);
+      const res = await joinMutation.mutateAsync({
+        roomId: created.roomId,
+        passcode: visibility === "private" ? createPasscode.trim() || undefined : undefined,
+      });
+      setToken(res.token);
+      setUrl(res.url);
+      setJoined(true);
+      setRoomName(res.room);
+      const updated = await recordLiveRoom(res.room);
+      setRecentRooms(updated);
+    } catch (e: any) {
+      setError(e?.message ?? "Could not create the room.");
+    }
   };
 
   const removeRecent = async (name: string) => {
@@ -289,19 +342,75 @@ export default function LiveScreen() {
       </Txt>
 
       <Card style={{ marginTop: 16, padding: 14 }}>
-        <Txt variant="bodyBold">Room name</Txt>
-        <View style={{ flexDirection: "row", gap: 8, marginTop: 8 }}>
-          <TextInput
-            value={roomName}
-            onChangeText={setRoomName}
-            placeholder="e.g. study-session-1"
-            placeholderTextColor={C.faint}
-            autoCapitalize="none"
-            onSubmitEditing={() => join()}
-            style={{ flex: 1, borderWidth: 1, borderColor: C.line, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, color: C.ink, backgroundColor: C.white }}
-          />
-          <Button title="Join" onPress={() => join()} loading={tokenMutation.isPending} />
+        <View style={{ flexDirection: "row", gap: 8 }}>
+          <Button title="Join room" variant={mode === "join" ? "primary" : "outline"} small onPress={() => setMode("join")} />
+          <Button title="Create room" variant={mode === "create" ? "primary" : "outline"} small onPress={() => setMode("create")} />
         </View>
+
+        {mode === "join" ? (
+          <View style={{ marginTop: 12 }}>
+            <Txt variant="bodyBold">Room ID</Txt>
+            <TextInput
+              value={joinId}
+              onChangeText={setJoinId}
+              placeholder="e.g. lr_a1b2c3d4"
+              placeholderTextColor={C.faint}
+              autoCapitalize="none"
+              style={{ borderWidth: 1, borderColor: C.line, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, color: C.ink, backgroundColor: C.white, marginTop: 8 }}
+            />
+            <Txt variant="bodyBold" style={{ marginTop: 10 }}>Passcode (if private)</Txt>
+            <TextInput
+              value={joinPasscode}
+              onChangeText={setJoinPasscode}
+              placeholder="Enter passcode"
+              placeholderTextColor={C.faint}
+              secureTextEntry
+              style={{ borderWidth: 1, borderColor: C.line, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, color: C.ink, backgroundColor: C.white, marginTop: 8 }}
+            />
+            <View style={{ marginTop: 10 }}>
+              <Button title="Join" onPress={() => joinById()} loading={joinMutation.isPending} />
+            </View>
+          </View>
+        ) : (
+          <View style={{ marginTop: 12 }}>
+            <Txt variant="bodyBold">Room name</Txt>
+            <TextInput
+              value={createName}
+              onChangeText={setCreateName}
+              placeholder="e.g. study-session-1"
+              placeholderTextColor={C.faint}
+              autoCapitalize="none"
+              style={{ borderWidth: 1, borderColor: C.line, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, color: C.ink, backgroundColor: C.white, marginTop: 8 }}
+            />
+            <Txt variant="bodyBold" style={{ marginTop: 10 }}>Visibility</Txt>
+            <View style={{ flexDirection: "row", gap: 8, marginTop: 8 }}>
+              <Button title="Public" variant={visibility === "public" ? "primary" : "outline"} small onPress={() => setVisibility("public")} />
+              <Button title="Private" variant={visibility === "private" ? "primary" : "outline"} small onPress={() => setVisibility("private")} />
+            </View>
+            {visibility === "private" ? (
+              <View style={{ marginTop: 10 }}>
+                <Txt variant="bodyBold">Passcode</Txt>
+                <TextInput
+                  value={createPasscode}
+                  onChangeText={setCreatePasscode}
+                  placeholder="Choose a passcode"
+                  placeholderTextColor={C.faint}
+                  secureTextEntry
+                  style={{ borderWidth: 1, borderColor: C.line, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, color: C.ink, backgroundColor: C.white, marginTop: 8 }}
+                />
+              </View>
+            ) : null}
+            <View style={{ marginTop: 10 }}>
+              <Button title="Create and join" onPress={() => createRoom()} loading={createMutation.isPending || joinMutation.isPending} />
+            </View>
+            {createdRoomId ? (
+              <Txt variant="caption" color={C.cobalt} style={{ marginTop: 8 }}>
+                Room created. Share this ID: {createdRoomId}
+              </Txt>
+            ) : null}
+          </View>
+        )}
+
         {error ? <Txt variant="caption" color={C.red} style={{ marginTop: 8 }}>{error}</Txt> : null}
       </Card>
 

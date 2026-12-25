@@ -1051,6 +1051,28 @@ export const sandboxExecutions = pgTable(
   (table) => [index("sandbox_executions_created_idx").on(table.createdAt)],
 );
 
+/** A protected or public live voice/video room created by a member. */
+export const liveRooms = pgTable(
+  "live_rooms",
+  {
+    id: serial("id").primaryKey(),
+    name: varchar("name", { length: 80 }).notNull(),
+    roomId: varchar("roomId", { length: 32 }).notNull(),
+    visibility: text("visibility", { enum: ["public", "private"] }).default("public").notNull(),
+    passcodeHash: text("passcodeHash"),
+    createdBy: integer("createdBy").notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("live_rooms_name_unique").on(table.name),
+    uniqueIndex("live_rooms_room_id_unique").on(table.roomId),
+    index("live_rooms_created_by_idx").on(table.createdBy),
+  ],
+);
+
+export type LiveRoom = typeof liveRooms.$inferSelect;
+export type InsertLiveRoom = typeof liveRooms.$inferInsert;
+
 export type BotToken = typeof botTokens.$inferSelect;
 export type BotScope = typeof botScopes.$inferSelect;
 export type BotAuditEntry = typeof botAuditLog.$inferSelect;

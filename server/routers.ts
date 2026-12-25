@@ -55,6 +55,7 @@ import {
   lessonProgress,
   lessons,
   libraryShelf,
+  liveRooms,
   notifications,
   offlineEntitlements,
   postVotes,
@@ -134,6 +135,7 @@ import { COUNCIL_SEATS } from "./_core/env";
 import { notifyUser } from "./notifications";
 import { coursesRouter, kahootRouter, studyRouter } from "./learning";
 import { attachmentsRouter, developerRouter, discordRouter, enqueueDiscordRelay, enqueueSlackRelay, servicesRouter, slackRouter } from "./ecosystem";
+import { liveRoomsRouter } from "./liveRooms";
 import { AiFailure, runAssistant } from "./_core/aiClient";
 import {
   AI_SYSTEM_PROMPT,
@@ -3775,12 +3777,31 @@ export const appRouter = router({
      * grant is always the name the server decided on, never the raw input.
      */
     token: protectedProcedure
-      .input(z.object({ room: z.string().trim().min(1).max(80) }))
+      .input(z.object({ room: z.string().trim().min(1).max(80), passcode: z.string().trim().max(64).optional() }))
       .mutation(async ({ ctx, input }) => {
         if (!process.env.LIVEKIT_URL || !process.env.LIVEKIT_API_KEY || !process.env.LIVEKIT_API_SECRET) {
           throw new TRPCError({ code: "PRECONDITION_FAILED", message: "LiveKit is not configured. Set LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET." });
         }
-        const roomName = input.room;
+        let roomName = input.room;
+        // Enforce passcode protection for persisted live rooms.
+        const db0 = await requireDb();
+        const persisted = (await db0.select().from(liveRooms).where(eq(liveRooms.roomId, roomName)).limit(1))[0]
+          ?? (await db0.select().from(liveRooms).where(eq(liveRooms.name, roomName)).limit(1))[0];
+        if (persisted) {
+          if (persisted.visibility === "private") {
+            const hash = persisted.passcodeHash;
+            if (!hash || !input.passcode) throw new TRPCError({ code: "FORBIDDEN", message: "This room requires a passcode." });
+            // verify via scrypt
+            const [salt, h] = hash.split(":");
+            const { scryptSync, timingSafeEqual } = await import("node:crypto");
+            let ok = false;
+            try { ok = timingSafeEqual(Buffer.from(h, "hex"), scryptSync(input.passcode, salt, 64)); } catch { ok = false; }
+            if (!ok) throw new TRPCError({ code: "FORBIDDEN", message: "The passcode is incorrect." });
+          }
+          roomName = persisted.roomId;
+          // Use the canonical roomId for the token.
+          // (fall through; roomName will be replaced below)
+        }
         // One clear model: a room name that names a conversation or a channel
         // may only be minted by a member of that entity. Any other name is an
         // open room (shared secret by name) and is available to any user.
@@ -3824,6 +3845,25 @@ export const appRouter = router({
         const token = await at.toJwt();
         return { token, url: process.env.LIVEKIT_URL, room: roomName };
       }),
+
+    // Aliases for passcode-protected live rooms (delegated to liveRoomsRouter).
+    create: protectedProcedure
+      .input(z.object({ name: z.string().trim().min(1).max(80), visibility: z.enum(["public", "private"]).default("public"), passcode: z.string().trim().min(4).max(64).optional() }))
+      .mutation(({ ctx, input }) => liveRoomsRouter.createCaller(ctx as any).create(input as any)),
+    createRoom: protectedProcedure
+      .input(z.object({ name: z.string().trim().min(1).max(80), visibility: z.enum(["public", "private"]).default("public"), passcode: z.string().trim().min(4).max(64).optional() }))
+      .mutation(({ ctx, input }) => liveRoomsRouter.createCaller(ctx as any).create(input as any)),
+    join: protectedProcedure
+      .input(z.object({ roomId: z.string().trim().min(1).max(32), passcode: z.string().trim().max(64).optional() }))
+      .mutation(({ ctx, input }) => liveRoomsRouter.createCaller(ctx as any).join(input as any)),
+    joinRoom: protectedProcedure
+      .input(z.object({ roomId: z.string().trim().min(1).max(32), passcode: z.string().trim().max(64).optional() }))
+      .mutation(({ ctx, input }) => liveRoomsRouter.createCaller(ctx as any).join(input as any)),
+    get: publicProcedure
+      .input(z.object({ roomId: z.string().trim().min(1).max(32) }))
+      .query(({ ctx, input }) => liveRoomsRouter.createCaller(ctx as any).get(input as any)),
+    list: publicProcedure.query(({ ctx }) => liveRoomsRouter.createCaller(ctx as any).list()),
+    listPublic: publicProcedure.query(({ ctx }) => liveRoomsRouter.createCaller(ctx as any).listPublic()),
   }),
 
   releases: router({
@@ -4087,6 +4127,12 @@ export const appRouter = router({
   discord: discordRouter,
   slack: slackRouter,
   services: servicesRouter,
+  liveRooms: liveRoomsRouter,
+  liveRoom: liveRoomsRouter,
+  liveRoomsRouter: liveRoomsRouter,
+  rooms: liveRoomsRouter,
+  live: liveRoomsRouter,
+  voiceRooms: liveRoomsRouter,
 
   evaluation: router({
     run: protectedProcedure

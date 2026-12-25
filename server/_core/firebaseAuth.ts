@@ -319,8 +319,8 @@ export function registerFirebaseAuthRoutes(app: Express) {
       const result = await authenticateSession(token);
       if (!result) return res.status(401).json({ user: null });
       res.json({ user: publicUser(result.user) });
-    } catch {
-      console.error("[Auth] Session lookup failed");
+    } catch (error) {
+      console.error("[Auth] Session lookup failed", error instanceof Error ? error.stack || error.message : error);
       res.status(503).json({ code: "AUTH_UNAVAILABLE", user: null });
     }
   });

@@ -18,7 +18,7 @@ export default function CommunityAdminScreen() {
   const gutter = responsive.horizontalGutter;
   const [selectedId, setSelectedId] = useState<number | null>(null);
 
-  const communities = trpc.commons.communities.list.useQuery();
+  const communities = trpc.commons.communities.managed.useQuery();
   const members = trpc.commons.communities.members.useQuery({ communityId: selectedId as number }, { enabled: Boolean(selectedId), retry: false });
   const profiles = trpc.commons.profiles.list.useQuery();
   const updateRole = trpc.commons.communities.updateMemberRole.useMutation({ onSuccess: () => members.refetch() });

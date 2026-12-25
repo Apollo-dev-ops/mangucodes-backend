@@ -3545,6 +3545,14 @@ export const appRouter = router({
             : eq(commonsCommunities.visibility, "public");
         return db.select().from(commonsCommunities).where(communityFilter).orderBy(desc(commonsCommunities.createdAt)).limit(100);
       }),
+      managed: protectedProcedure.query(async ({ ctx }) => {
+        const db = await requireDb();
+        if (ctx.user.role === "admin") return db.select().from(commonsCommunities).orderBy(desc(commonsCommunities.createdAt)).limit(100);
+        const memberships = await db.select({ communityId: commonsCommunityMembers.communityId }).from(commonsCommunityMembers).where(and(eq(commonsCommunityMembers.userId, ctx.user.id), eq(commonsCommunityMembers.status, "active"), inArray(commonsCommunityMembers.role, ["owner", "admin"])));
+        const ids = memberships.map((m) => m.communityId);
+        if (ids.length === 0) return [];
+        return db.select().from(commonsCommunities).where(inArray(commonsCommunities.id, ids)).orderBy(desc(commonsCommunities.createdAt)).limit(100);
+      }),
       create: protectedProcedure.input(z.object({ name: z.string().trim().min(1).max(120), slug: z.string().trim().min(1).max(80), description: z.string().max(500).optional() })).mutation(async ({ ctx, input }) => {
         const db = await requireDb();
         const [inserted] = await db.insert(commonsCommunities).values({ name: input.name, slug: input.slug, description: input.description ?? null }).returning();

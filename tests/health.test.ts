@@ -1,7 +1,7 @@
 import express from "express";
 import type { Server } from "node:http";
 import { afterEach, describe, expect, it } from "vitest";
-import { createReadinessHandler, databaseReadinessCheck, livenessBody, readinessBody } from "../server/_core/health";
+import { createReadinessHandler, databaseReadinessCheck, deployedCommit, livenessBody, readinessBody } from "../server/_core/health";
 
 let server: Server | null = null;
 
@@ -23,8 +23,17 @@ async function startWith(handler: express.RequestHandler) {
 
 describe("Phase 3 liveness and readiness", () => {
   it("liveness answers 200 without touching a dependency", () => {
-    const body = livenessBody(1_700_000_000_000);
-    expect(body).toEqual({ ok: true, status: "live", timestamp: 1_700_000_000_000 });
+    const body = livenessBody(1_700_000_000_000, "abc1234");
+    expect(body).toEqual({ ok: true, status: "live", commit: "abc1234", timestamp: 1_700_000_000_000 });
+  });
+
+  it("liveness reports the commit Railway deployed", () => {
+    const sha = "3855355a1b2c3d4e5f60718293a4b5c6d7e8f901";
+    expect(deployedCommit({ RAILWAY_GIT_COMMIT_SHA: sha })).toBe(sha);
+    expect(deployedCommit({ RAILWAY_GIT_COMMIT_SHA: "", SOURCE_COMMIT: "0123abc" })).toBe("0123abc");
+    expect(deployedCommit({})).toBe("unknown");
+    // Only a hex SHA is echoed back, so a stray value never reaches the response.
+    expect(deployedCommit({ RAILWAY_GIT_COMMIT_SHA: "postgres://user:secret@host" })).toBe("unknown");
   });
 
   it("readiness answers 200 when the database query succeeds", async () => {

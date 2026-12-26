@@ -25,7 +25,7 @@ import { seedDatabase } from "../seed";
 import { getDb, closeDb } from "../db";
 import { shouldSeed, trustProxySetting, warnsAboutUntrustedEdge } from "./startupConfig";
 import { createShutdownHandler } from "./shutdown";
-import { createReadinessHandler, databaseReadinessCheck, livenessHandler } from "./health";
+import { createReadinessHandler, databaseReadinessCheck, deployedCommit, livenessHandler } from "./health";
 import { startBackgroundWorkers } from "./backgroundWorkers";
 
 /**
@@ -277,7 +277,8 @@ async function startServer() {
 
   const port = parseInt(process.env.PORT || "3000");
   server.listen(port, () => {
-    console.log("[api] server listening");
+    // The commit lets a deploy be checked from the log or from /api/health.
+    console.log(`[api] server listening on commit ${deployedCommit()}`);
   });
 
   // Background queues: the bot event worker and the outgoing Discord bridge.

@@ -1,70 +1,1419 @@
-import { useDesignColors } from "@/hooks/use-design-colors";
-import { useResponsive } from "@/hooks/use-responsive";
+import { Feather } from "@expo/vector-icons";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import * as DocumentPicker from "expo-document-picker";
 import { useRouter } from "expo-router";
-import React, { useState } from "react";
-import { ScrollView, TextInput, View } from "react-native";
-import { BackBar, Button, Card, ErrorView, LoadingView, Screen, Txt } from "@/components/kit";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  TextInput,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { CopilotIcon } from "@/components/copilot-icon";
+import { BackBar, Button, Dialog, EmptyState, IconButton, Screen, Txt } from "@/components/kit";
+import { Markdown } from "@/components/markdown";
+import { F, RADIUS } from "@/constants/design";
 import { useAuth } from "@/hooks/use-auth";
+import { useDesignColors } from "@/hooks/use-design-colors";
+import { useReducedMotion } from "@/hooks/use-reduced-motion";
+import { useResponsive } from "@/hooks/use-responsive";
+import { copyText } from "@/lib/clipboard";
+import { streamMiko, type MikoStreamMode } from "@/lib/miko-stream";
 import { trpc } from "@/lib/trpc";
 
-type Msg = { role: "user" | "assistant"; content: string };
+type ConversationRow = {
+  id: number;
+  title: string;
+  pinned: boolean;
+  lastMessageAt: Date | string;
+  messageCount: number;
+  preview: string | null;
+};
 
-export default function AiAssistantScreen() {
+type MessageRow = {
+  id: number;
+  role: "user" | "assistant";
+  content: string;
+  model: string | null;
+  activity: string[] | null;
+  error: string | null;
+  createdAt: Date | string;
+};
+
+type SelectedFile = {
+  id: number;
+  fileName: string;
+  contentType: string;
+  byteSize: number;
+  status: string;
+};
+
+const SIDEBAR_KEY = "miko:sidebarCollapsed:v1";
+const COMPOSER_MAX_WIDTH = 800;
+const COMPOSER_MIN_HEIGHT = 72;
+const COMPOSER_MAX_HEIGHT = 200;
+const INPUT_MAX_HEIGHT = 176;
+const CONVERSATION_COLUMN = 760;
+
+function groupLabel(value: Date | string): string {
+  const date = new Date(value);
+  const today = new Date();
+  const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+  const time = date.getTime();
+  if (time >= startOfToday) return "Today";
+  if (time >= startOfToday - 86_400_000) return "Yesterday";
+  if (time >= startOfToday - 7 * 86_400_000) return "Previous 7 days";
+  return "Earlier";
+}
+
+function timeLabel(value: Date | string): string {
+  return new Date(value).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+}
+
+async function readBase64(uri: string): Promise<string> {
+  const response = await fetch(uri);
+  const blob = await response.blob();
+  return await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = reader.result as string;
+      resolve(result.split(",")[1] ?? "");
+    };
+    reader.onerror = () => reject(new Error("The file could not be read."));
+    reader.readAsDataURL(blob);
+  });
+}
+
+export default function MikoScreen() {
   const C = useDesignColors();
   const responsive = useResponsive();
   const router = useRouter();
   const { user } = useAuth();
-  const [input, setInput] = useState("");
-  const [messages, setMessages] = useState<Msg[]>([]);
+  const reduceMotion = useReducedMotion();
+  const insets = useSafeAreaInsets();
 
-  const chat = trpc.ai.chat.useMutation({
-    onSuccess: (data) => {
-      setMessages((prev) => [...prev, { role: "assistant", content: data.content }]);
+  const [activeId, setActiveId] = useState<number | null>(null);
+  const [search, setSearch] = useState("");
+  const [input, setInput] = useState("");
+  const [inputHeight, setInputHeight] = useState(24);
+  const [focused, setFocused] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [renaming, setRenaming] = useState<ConversationRow | null>(null);
+  const [renameText, setRenameText] = useState("");
+  const [deleting, setDeleting] = useState<ConversationRow | null>(null);
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [feedback, setFeedback] = useState<Record<number, "helpful" | "unhelpful">>({});
+  const [showActivity, setShowActivity] = useState<Record<number, boolean>>({});
+  const [olderMessages, setOlderMessages] = useState<MessageRow[]>([]);
+  const [olderHasMore, setOlderHasMore] = useState<boolean | null>(null);
+  const [loadingEarlier, setLoadingEarlier] = useState(false);
+  const [editing, setEditing] = useState<{ id: number; content: string } | null>(null);
+  const [files, setFiles] = useState<SelectedFile[]>([]);
+  const [uploading, setUploading] = useState(0);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [streamText, setStreamText] = useState("");
+  const [streamActivity, setStreamActivity] = useState<string[]>([]);
+  const [streamError, setStreamError] = useState<string | null>(null);
+  const [pendingUser, setPendingUser] = useState<string | null>(null);
+  const [selectedModel, setSelectedModel] = useState<string | undefined>(undefined);
+  const [modelDialog, setModelDialog] = useState(false);
+  const [memoryDialog, setMemoryDialog] = useState(false);
+  const [memoryText, setMemoryText] = useState("");
+
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const controllerRef = useRef<AbortController | null>(null);
+  const conversationRef = useRef<number | null>(null);
+  const deltaTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const deltaValue = useRef("");
+
+  const utils = trpc.useUtils();
+  const listQuery = trpc.miko.conversations.list.useQuery(
+    { search: search.trim() || undefined },
+    { enabled: Boolean(user) },
+  );
+  const conversationQuery = trpc.miko.conversations.get.useQuery(
+    { id: activeId ?? 0, limit: 60 },
+    { enabled: Boolean(user) && activeId !== null },
+  );
+  const usageQuery = trpc.miko.usage.useQuery(undefined, { enabled: Boolean(user) });
+  const modelsQuery = trpc.miko.models.useQuery(undefined, { enabled: Boolean(user) });
+  const memoryQuery = trpc.miko.memory.list.useQuery(undefined, { enabled: Boolean(user) });
+  const filesQuery = trpc.attachments.list.useQuery(
+    { targetType: "miko", targetId: activeId ?? 0 },
+    { enabled: Boolean(user) && activeId !== null },
+  );
+  const attachmentsConfig = trpc.attachments.config.useQuery();
+  const uploadFile = trpc.attachments.upload.useMutation();
+  const submitFeedback = trpc.aiFeedback.submit.useMutation();
+  const addMemory = trpc.miko.memory.add.useMutation({
+    onSuccess: () => {
+      setMemoryText("");
+      void utils.miko.memory.list.invalidate();
+    },
+  });
+  const removeMemory = trpc.miko.memory.remove.useMutation({
+    onSuccess: () => void utils.miko.memory.list.invalidate(),
+  });
+  const clearMemory = trpc.miko.memory.clear.useMutation({
+    onSuccess: () => void utils.miko.memory.list.invalidate(),
+  });
+  const setMemoryEnabled = trpc.miko.memory.setEnabled.useMutation({
+    onSuccess: () => void utils.miko.memory.list.invalidate(),
+  });
+  const rename = trpc.miko.conversations.rename.useMutation({
+    onSuccess: () => {
+      setRenaming(null);
+      void utils.miko.conversations.list.invalidate();
+      if (activeId) void utils.miko.conversations.get.invalidate({ id: activeId });
+    },
+  });
+  const pin = trpc.miko.conversations.pin.useMutation({
+    onSuccess: () => void utils.miko.conversations.list.invalidate(),
+  });
+  const remove = trpc.miko.conversations.remove.useMutation({
+    onSuccess: () => {
+      setDeleting(null);
+      setActiveId(null);
+      void utils.miko.conversations.list.invalidate();
+      void utils.miko.conversations.get.invalidate();
+    },
+  });
+  const clearAll = trpc.miko.conversations.clearAll.useMutation({
+    onSuccess: () => {
+      setConfirmClear(false);
+      setActiveId(null);
+      void utils.miko.conversations.list.invalidate();
     },
   });
 
+  const models = modelsQuery.data ?? [];
+  const activeModel = models.find((model) => model.id === selectedModel) ?? models.find((model) => model.default) ?? null;
+  const modelName = activeModel?.label ?? "not reported";
+  const configured = models.some((model) => model.available);
+
+  const messages = useMemo(() => {
+    const page = (conversationQuery.data?.messages ?? []) as MessageRow[];
+    const seen = new Set<number>();
+    return [...olderMessages, ...page].filter((row) => {
+      if (seen.has(row.id)) return false;
+      seen.add(row.id);
+      return true;
+    });
+  }, [conversationQuery.data?.messages, olderMessages]);
+  const hasMore = olderHasMore ?? Boolean(conversationQuery.data?.hasMore);
+
+  useEffect(() => {
+    AsyncStorage.getItem(SIDEBAR_KEY)
+      .then((value) => setSidebarCollapsed(value === "true"))
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    conversationRef.current = activeId;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setOlderMessages([]);
+    setOlderHasMore(null);
+    setStreamError(null);
+    setEditing(null);
+  }, [activeId]);
+
+  useEffect(() => {
+    if (messages.length === 0 && !streamText && !pendingUser) return;
+    const timer = setTimeout(() => scrollRef.current?.scrollToEnd({ animated: !reduceMotion }), 60);
+    return () => clearTimeout(timer);
+  }, [messages.length, streamText, pendingUser, busy, reduceMotion]);
+
+  useEffect(() => {
+    if (activeModel?.id && !selectedModel) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setSelectedModel(activeModel.id);
+    }
+  }, [activeModel?.id, selectedModel]);
+
+  useEffect(() => () => {
+    controllerRef.current?.abort();
+    if (deltaTimer.current) clearTimeout(deltaTimer.current);
+  }, []);
+
+  const invalidateConversation = useCallback(
+    (conversationId: number) => {
+      void utils.miko.conversations.get.invalidate({ id: conversationId });
+      void utils.miko.conversations.list.invalidate();
+      void utils.miko.usage.invalidate();
+      void utils.attachments.list.invalidate();
+    },
+    [utils],
+  );
+
+  const pushDelta = useCallback((content: string) => {
+    deltaValue.current = content;
+    if (deltaTimer.current) return;
+    deltaTimer.current = setTimeout(() => {
+      deltaTimer.current = null;
+      setStreamText(deltaValue.current);
+    }, 50);
+  }, []);
+
+  const runStream = useCallback(
+    async (request: { mode: MikoStreamMode; message?: string; editMessageId?: number; attachmentIds?: number[]; conversationId?: number }) => {
+      controllerRef.current?.abort();
+      const controller = new AbortController();
+      controllerRef.current = controller;
+      setBusy(true);
+    setStreamError(null);
+      setStreamText("");
+      setStreamActivity(["preparing request"]);
+      setPendingUser(request.mode === "chat" ? request.message ?? "" : null);
+      if (request.mode === "chat") {
+        setInput("");
+        setInputHeight(24);
+      }
+      try {
+        await streamMiko(
+          {
+            conversationId: request.conversationId ?? activeId ?? undefined,
+            mode: request.mode,
+            message: request.message,
+            editMessageId: request.editMessageId,
+            attachmentIds: request.attachmentIds,
+            currentRoute: "/ai-assistant",
+            model: activeModel?.id,
+          },
+          {
+            onStart: (event) => {
+              conversationRef.current = event.conversationId;
+              setActiveId(event.conversationId);
+              setStreamActivity(event.activity);
+              if (request.mode === "chat") {
+                setFiles([]);
+    setEditing(null);
+              }
+            },
+            onDelta: (content) => {
+              setStreamActivity(["generating response"]);
+              pushDelta(content);
+            },
+            onDone: (event) => {
+              if (deltaTimer.current) {
+                clearTimeout(deltaTimer.current);
+                deltaTimer.current = null;
+              }
+              setStreamText("");
+              setPendingUser(null);
+              setStreamActivity(event.activity);
+              if (event.error) setStreamError(event.error);
+              invalidateConversation(event.conversationId);
+            },
+            onError: (message) => {
+              setStreamText("");
+              setPendingUser(null);
+              setStreamError(message);
+              if (conversationRef.current) invalidateConversation(conversationRef.current);
+            },
+          },
+          controller.signal,
+        );
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setStreamError(error instanceof Error ? error.message : "Miko could not send the message.");
+        }
+      } finally {
+        if (deltaTimer.current) {
+          clearTimeout(deltaTimer.current);
+          deltaTimer.current = null;
+        }
+        const stopped = controller.signal.aborted;
+        setBusy(false);
+        setPendingUser(null);
+        // A stopped answer keeps its text until the server has stored the
+        // partial turn, so the screen never looks empty for a moment.
+        if (!stopped) setStreamText("");
+        const openedId = conversationRef.current;
+        if (openedId) {
+          invalidateConversation(openedId);
+          if (stopped) setTimeout(() => invalidateConversation(openedId), 1500);
+        }
+        controllerRef.current = null;
+      }
+    },
+    [activeId, activeModel, invalidateConversation, pushDelta],
+  );
+
+  const send = useCallback(() => {
+    const text = input.trim();
+    if (busy) return;
+    if (!text && files.length === 0) return;
+    const body = text || "I attached a file. What should I check first?";
+    if (editing) {
+      void runStream({ mode: "edit", message: body, editMessageId: editing.id });
+    setEditing(null);
+      setInput("");
+      setInputHeight(24);
+      return;
+    }
+    void runStream({ mode: "chat", message: body, attachmentIds: files.map((file) => file.id) });
+  }, [busy, editing, files, input, runStream]);
+
+  const stop = useCallback(() => {
+    controllerRef.current?.abort();
+  }, []);
+
+  const startNewChat = () => {
+    controllerRef.current?.abort();
+    setActiveId(null);
+    setInput("");
+    setInputHeight(24);
+    setEditing(null);
+    setFiles([]);
+    setStreamError(null);
+    setDrawerOpen(false);
+  };
+
+  const openConversation = (id: number) => {
+    setActiveId(id);
+    setDrawerOpen(false);
+  };
+
+  const pickFile = useCallback(async () => {
+    setFileError(null);
+    try {
+      const result = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true, multiple: false });
+      if (result.canceled) return;
+      const asset = result.assets?.[0];
+      if (!asset) return;
+      const contentType = asset.mimeType || "application/octet-stream";
+      const allowed = attachmentsConfig.data?.contentTypes ?? [];
+      if (allowed.length > 0 && !allowed.includes(contentType)) {
+        setFileError("That file type is not accepted. Use an image, PDF, text, markdown, JSON or ZIP file.");
+        return;
+      }
+      const maxBytes = attachmentsConfig.data?.maxBytes ?? 20 * 1024 * 1024;
+      if (typeof asset.size === "number" && asset.size > maxBytes) {
+        setFileError(`The file is larger than ${Math.round(maxBytes / (1024 * 1024))} MB.`);
+        return;
+      }
+      setUploading((count) => count + 1);
+      try {
+        const dataBase64 = await readBase64(asset.uri);
+        const stored = await uploadFile.mutateAsync({
+          targetType: "miko",
+          targetId: activeId ?? undefined,
+          fileName: asset.name,
+          contentType,
+          dataBase64,
+        });
+        setFiles((current) => [
+          ...current,
+          {
+            id: stored.id,
+            fileName: asset.name,
+            contentType,
+            byteSize: asset.size ?? 0,
+            status: stored.status,
+          },
+        ]);
+        if (activeId) void utils.attachments.list.invalidate();
+      } catch (error) {
+        setFileError(error instanceof Error ? error.message : "The file could not be uploaded.");
+      } finally {
+        setUploading((count) => Math.max(0, count - 1));
+      }
+    } catch {
+      setFileError("The file picker could not open.");
+    }
+  }, [activeId, attachmentsConfig.data, uploadFile, utils.attachments.list]);
+
+  const loadEarlier = useCallback(async () => {
+    if (!activeId || messages.length === 0 || loadingEarlier) return;
+    setLoadingEarlier(true);
+    try {
+      const page = await utils.miko.conversations.get.fetch({
+        id: activeId,
+        beforeId: messages[0].id,
+        limit: 40,
+      });
+      setOlderMessages((current) => [...(page.messages as MessageRow[]), ...current]);
+      setOlderHasMore(page.hasMore);
+    } catch {
+      setStreamError("Older messages could not be loaded.");
+    } finally {
+      setLoadingEarlier(false);
+    }
+  }, [activeId, loadingEarlier, messages, utils.miko.conversations.get]);
+
+  const grouped = useMemo(() => {
+    const rows = (listQuery.data ?? []) as ConversationRow[];
+    const groups: { label: string; rows: ConversationRow[] }[] = [];
+    for (const row of rows) {
+      const label = groupLabel(row.lastMessageAt);
+      const found = groups.find((group) => group.label === label);
+      if (found) found.rows.push(row);
+      else groups.push({ label, rows: [row] });
+    }
+    return groups;
+  }, [listQuery.data]);
+
+  const lastAssistant = [...messages].reverse().find((message) => message.role === "assistant");
+  const lastMessage = messages[messages.length - 1];
+  const canRegenerate = Boolean(activeId) && Boolean(lastMessage?.role === "user" || lastAssistant) && !busy;
+  const chatFiles = filesQuery.data ?? [];
+
+  const toggleSidebar = () => {
+    setSidebarCollapsed((current) => {
+      const next = !current;
+      AsyncStorage.setItem(SIDEBAR_KEY, String(next)).catch(() => {});
+      return next;
+    });
+  };
+
   if (!user) {
-    return <Screen responsive={responsive}><BackBar /><View style={{ padding: 24, alignItems: "center" }}><Txt variant="heading">Sign in to use the assistant</Txt><Button title="Sign in" onPress={() => router.push("/welcome")} style={{ marginTop: 16 }} /></View></Screen>;
+    return (
+      <Screen responsive={responsive}>
+        <BackBar />
+        <View style={{ padding: 24, alignItems: "center" }}>
+          <Feather name="message-circle" size={24} color={C.faint} />
+          <Txt variant="heading" style={{ marginTop: 10 }}>
+            Sign in to talk to Miko
+          </Txt>
+          <Txt variant="body" color={C.muted} style={{ marginTop: 6, textAlign: "center" }}>
+            Miko keeps your conversations in your account.
+          </Txt>
+          <Button title="Sign in" onPress={() => router.push("/welcome")} style={{ marginTop: 16 }} />
+        </View>
+      </Screen>
+    );
   }
 
-  const send = () => {
-    const text = input.trim();
-    if (!text) return;
-    const next = [...messages, { role: "user" as const, content: text }];
-    setMessages(next);
-    setInput("");
-    chat.mutate({ messages: next.map((m) => ({ role: m.role, content: m.content })) });
-  };
+  const memoryEnabled = memoryQuery.data?.enabled ?? true;
+  const memories = memoryQuery.data?.memories ?? [];
+
+  const sidebar = (
+    <View style={{ flex: 1, gap: 10 }}>
+      <Button title="New chat" icon="plus" onPress={startNewChat} fullWidth />
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 8,
+          borderWidth: 1,
+          borderColor: C.line,
+          borderRadius: RADIUS.md,
+          paddingHorizontal: 10,
+          backgroundColor: C.surface,
+        }}
+      >
+        <Feather name="search" size={15} color={C.faint} />
+        <TextInput
+          value={search}
+          onChangeText={setSearch}
+          placeholder="Search chats"
+          placeholderTextColor={C.faint}
+          accessibilityLabel="Search conversations"
+          style={{ flex: 1, paddingVertical: 10, color: C.ink, fontFamily: F.sansRegular, fontSize: 14 }}
+        />
+      </View>
+
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 12, gap: 14 }}>
+        {listQuery.isLoading ? (
+          <Txt variant="caption" color={C.muted}>
+            Loading chats…
+          </Txt>
+        ) : null}
+        {!listQuery.isLoading && grouped.length === 0 ? (
+          <Txt variant="caption" color={C.muted}>
+            {search.trim() ? "No chat matches this search." : "No chats yet. Start one above."}
+          </Txt>
+        ) : null}
+        {grouped.map((group) => (
+          <View key={group.label} style={{ gap: 4 }}>
+            <Txt variant="label" color={C.muted}>
+              {group.label}
+            </Txt>
+            {group.rows.map((row) => {
+              const selected = row.id === activeId;
+              return (
+                <View
+                  key={row.id}
+                  style={{
+                    borderRadius: RADIUS.md,
+                    backgroundColor: selected ? C.accentSurface : "transparent",
+                    flexDirection: "row",
+                    alignItems: "center",
+                  }}
+                >
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Open chat ${row.title}`}
+                    accessibilityState={{ selected }}
+                    onPress={() => openConversation(row.id)}
+                    style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 9, paddingLeft: 10, minHeight: 44 }}
+                  >
+                    <Feather name={row.pinned ? "bookmark" : "message-square"} size={14} color={selected ? C.cobalt : C.faint} />
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Txt variant="body" color={C.ink} numberOfLines={1}>
+                        {row.title}
+                      </Txt>
+                      {row.preview ? (
+                        <Txt variant="caption" color={C.muted} numberOfLines={1}>
+                          {row.preview}
+                        </Txt>
+                      ) : null}
+                    </View>
+                  </Pressable>
+                  <IconButton
+                    icon="more-horizontal"
+                    accessibilityLabel={`Actions for ${row.title}`}
+                    size={32}
+                    tone="ghost"
+                    onPress={() => {
+                      setRenaming(row);
+                      setRenameText(row.title);
+                    }}
+                  />
+                </View>
+              );
+            })}
+          </View>
+        ))}
+      </ScrollView>
+
+      <View style={{ gap: 6, borderTopWidth: 1, borderTopColor: C.line, paddingTop: 10 }}>
+        <Txt variant="caption" color={C.muted}>
+          {usageQuery.data
+            ? `${usageQuery.data.tokens.toLocaleString()} of ${usageQuery.data.allowance.dailyTokens.toLocaleString()} tokens used today`
+            : "Usage loads with your account."}
+        </Txt>
+        <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
+          <Button title="Memory" variant="ghost" small icon="bookmark" onPress={() => setMemoryDialog(true)} />
+          <Button title="Settings" variant="ghost" small onPress={() => router.push("/settings")} />
+          <Button
+            title="Clear all"
+            variant="ghost"
+            small
+            onPress={() => setConfirmClear(true)}
+            disabled={(listQuery.data ?? []).length === 0}
+          />
+        </View>
+      </View>
+    </View>
+  );
+
+  const showSidebar = responsive.isDesktop && !sidebarCollapsed;
+
+  const composer = (
+    <View
+      testID="miko-composer"
+      style={{
+        width: "100%",
+        maxWidth: COMPOSER_MAX_WIDTH,
+        alignSelf: "center",
+        backgroundColor: C.surface,
+        borderWidth: 1,
+        borderColor: focused ? C.cobalt : C.line,
+        borderRadius: 24,
+        paddingHorizontal: 12,
+        paddingVertical: 10,
+        minHeight: COMPOSER_MIN_HEIGHT,
+        maxHeight: COMPOSER_MAX_HEIGHT,
+        shadowColor: "#101014",
+        shadowOpacity: focused ? 0.1 : 0.05,
+        shadowRadius: focused ? 18 : 10,
+        shadowOffset: { width: 0, height: 4 },
+        elevation: focused ? 3 : 1,
+      }}
+    >
+      {files.length > 0 ? (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 8 }}>
+          {files.map((file) => (
+            <View
+              key={file.id}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 6,
+                borderWidth: 1,
+                borderColor: C.line,
+                borderRadius: RADIUS.pill,
+                paddingLeft: 10,
+                paddingRight: 4,
+                paddingVertical: 4,
+                backgroundColor: C.subtle,
+              }}
+            >
+              <Feather name="paperclip" size={12} color={C.muted} />
+              <Txt variant="caption" color={C.ink} numberOfLines={1} style={{ maxWidth: 180 }}>
+                {file.fileName}
+              </Txt>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Remove ${file.fileName}`}
+                onPress={() => setFiles((current) => current.filter((row) => row.id !== file.id))}
+                hitSlop={6}
+                style={{ padding: 4 }}
+              >
+                <Feather name="x" size={12} color={C.muted} />
+              </Pressable>
+            </View>
+          ))}
+        </View>
+      ) : null}
+
+      {editing ? (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 6 }}>
+          <Feather name="edit-2" size={12} color={C.cobalt} />
+          <Txt variant="caption" color={C.cobalt} style={{ flex: 1 }}>
+            Editing an earlier message. Send to replace it and the answer.
+          </Txt>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Cancel edit"
+            onPress={() => {
+    setEditing(null);
+              setInput("");
+              setInputHeight(24);
+            }}
+            style={{ padding: 4 }}
+          >
+            <Txt variant="caption" color={C.muted}>Cancel</Txt>
+          </Pressable>
+        </View>
+      ) : null}
+
+      <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 6 }}>
+        <IconButton
+          icon="paperclip"
+          accessibilityLabel="Attach a file"
+          size={38}
+          tone="ghost"
+          disabled={uploading > 0}
+          onPress={() => void pickFile()}
+          style={{ marginBottom: 1 }}
+        />
+        <TextInput
+          testID="miko-input"
+          value={input}
+          onChangeText={setInput}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          onContentSizeChange={(event) => {
+            const next = Math.min(INPUT_MAX_HEIGHT, Math.max(24, Math.round(event.nativeEvent.contentSize.height)));
+            setInputHeight(next);
+          }}
+          onKeyPress={(event) => {
+            const native = event.nativeEvent as { key?: string; shiftKey?: boolean };
+            if (Platform.OS !== "web") return;
+            if (native.key !== "Enter" || native.shiftKey) return;
+            event.preventDefault?.();
+            send();
+          }}
+          placeholder={configured ? "Message Miko" : "Miko is not configured yet"}
+          placeholderTextColor={C.faint}
+          accessibilityLabel="Message Miko"
+          multiline
+          maxLength={4000}
+          style={{
+            flex: 1,
+            minHeight: 24,
+            height: inputHeight,
+            maxHeight: INPUT_MAX_HEIGHT,
+            paddingTop: 8,
+            paddingBottom: 8,
+            paddingHorizontal: 4,
+            color: C.ink,
+            backgroundColor: "transparent",
+            fontFamily: F.sansRegular,
+            fontSize: 16,
+            lineHeight: 24,
+            textAlignVertical: "top",
+          }}
+        />
+        {busy ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Stop generating"
+            onPress={stop}
+            style={{
+              width: 40,
+              height: 40,
+              borderRadius: 20,
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: C.ink,
+            }}
+          >
+            <Feather name="square" size={14} color={C.surface} />
+          </Pressable>
+        ) : (
+          <Pressable
+            testID="miko-send"
+            accessibilityRole="button"
+            accessibilityLabel="Send message"
+            accessibilityState={{ disabled: (!input.trim() && files.length === 0) || busy, busy }}
+            onPress={send}
+            disabled={(!input.trim() && files.length === 0) || busy}
+            style={{
+              width: 40,
+              height: 40,
+              borderRadius: 20,
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: (!input.trim() && files.length === 0) || busy ? C.line : C.cobalt,
+            }}
+          >
+            {uploading > 0 ? (
+              <ActivityIndicator size="small" color={C.onAccent} />
+            ) : (
+              <Feather name="arrow-up" size={18} color={(!input.trim() && files.length === 0) || busy ? C.muted : C.onAccent} />
+            )}
+          </Pressable>
+        )}
+      </View>
+    </View>
+  );
 
   return (
     <Screen responsive={responsive}>
-      <BackBar />
-      <View style={{ flex: 1, paddingHorizontal: 16, paddingBottom: 16 }}>
-        <Txt variant="label" color={C.cobalt}>AI ASSISTANT</Txt>
-        <Txt variant="heading" style={{ marginTop: 4 }}>Nemotron.</Txt>
-        <ScrollView style={{ flex: 1, marginTop: 12 }} contentContainerStyle={{ gap: 10 }}>
-          {messages.length === 0 ? <Card><Txt variant="body" color={C.muted}>Ask anything about code, lessons, or the community.</Txt></Card> : null}
-          {messages.map((m, i) => (
-            <View key={i} style={{ padding: 10, borderRadius: 10, backgroundColor: m.role === "user" ? C.accentSurface : C.surface, borderWidth: 1, borderColor: C.line }}>
-              <Txt variant="caption" color={C.muted}>{m.role}</Txt>
-              <Txt variant="body" color={C.ink} style={{ marginTop: 4 }}>{m.content}</Txt>
+      <BackBar
+        right={
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={configured ? `Model ${modelName}` : "Model status"}
+              onPress={() => setModelDialog(true)}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 6,
+                borderWidth: 1,
+                borderColor: C.line,
+                borderRadius: RADIUS.pill,
+                paddingHorizontal: 10,
+                paddingVertical: 6,
+                backgroundColor: C.surface,
+                maxWidth: responsive.isMobile ? 130 : 260,
+              }}
+            >
+              <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: configured ? C.green : C.amber }} />
+              <Txt variant="monoSm" color={C.muted} numberOfLines={1} style={{ flexShrink: 1 }}>
+                {modelName}
+              </Txt>
+            </Pressable>
+            {responsive.isDesktop ? (
+              <IconButton
+                icon={sidebarCollapsed ? "chevron-right" : "chevron-left"}
+                accessibilityLabel={sidebarCollapsed ? "Expand conversation list" : "Collapse conversation list"}
+                size={36}
+                tone="ghost"
+                onPress={toggleSidebar}
+              />
+            ) : (
+              <IconButton icon="menu" accessibilityLabel="Open conversation list" size={36} onPress={() => setDrawerOpen(true)} />
+            )}
+          </View>
+        }
+      />
+
+      <View style={{ flex: 1, flexDirection: "row", paddingHorizontal: responsive.isDesktop ? 20 : 0 }}>
+        {showSidebar ? (
+          <View
+            style={{
+              width: 288,
+              borderRightWidth: 1,
+              borderRightColor: C.line,
+              paddingRight: 14,
+              paddingTop: 8,
+              paddingBottom: 10,
+            }}
+          >
+            {sidebar}
+          </View>
+        ) : null}
+
+        <KeyboardAvoidingView
+          style={{ flex: 1, paddingLeft: showSidebar ? 18 : 0 }}
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+        >
+          <View style={{ paddingHorizontal: responsive.isDesktop ? 0 : 16, paddingTop: 4 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <View
+                style={{
+                  width: 26,
+                  height: 26,
+                  borderRadius: 13,
+                  backgroundColor: C.cobaltSoft,
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <CopilotIcon size={14} color={C.cobalt} />
+              </View>
+              <Txt variant="label" color={C.cobalt}>
+                MIKO
+              </Txt>
+              <View style={{ flex: 1 }} />
+              <Txt variant="monoSm" color={configured ? C.green : C.amber}>
+                {configured ? "ONLINE" : "NOT CONFIGURED"}
+              </Txt>
             </View>
-          ))}
-          {chat.isPending ? <LoadingView label="Thinking" /> : null}
-          {chat.isError ? <ErrorView message={chat.error.message} /> : null}
-        </ScrollView>
-        <View style={{ flexDirection: "row", gap: 8, marginTop: 8 }}>
-          <TextInput
-            value={input}
-            onChangeText={setInput}
-            placeholder="Ask a question"
-            placeholderTextColor={C.faint}
-            style={{ flex: 1, borderWidth: 1, borderColor: C.line, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, color: C.ink, backgroundColor: C.white }}
-            multiline
-          />
-          <Button title="Send" small onPress={send} loading={chat.isPending} />
-        </View>
+            <Txt variant="heading" style={{ marginTop: 4 }} numberOfLines={1} level={1}>
+              {activeId ? conversationQuery.data?.conversation.title ?? "Chat" : "How can I help?"}
+            </Txt>
+          </View>
+
+          <ScrollView
+            ref={scrollRef}
+            style={{ flex: 1, marginTop: 8 }}
+            contentContainerStyle={{
+              gap: 18,
+              paddingHorizontal: responsive.isDesktop ? 0 : 16,
+              paddingBottom: 18,
+              paddingTop: 4,
+              maxWidth: CONVERSATION_COLUMN,
+              width: "100%",
+              alignSelf: "center",
+            }}
+            showsVerticalScrollIndicator={false}
+          >
+            {hasMore ? (
+              <View style={{ alignItems: "center" }}>
+                <Button
+                  title={loadingEarlier ? "Loading…" : "Load earlier messages"}
+                  variant="ghost"
+                  small
+                  loading={loadingEarlier}
+                  onPress={() => void loadEarlier()}
+                />
+              </View>
+            ) : null}
+
+            {messages.length === 0 && !busy && !pendingUser ? (
+              <EmptyState
+                icon="message-circle"
+                title="Ask Miko about code, lessons or practice"
+                body="Miko reads approved knowledge and your practice context. It never sees private chats or account data."
+              />
+            ) : null}
+
+            {messages.map((message) => {
+              const isUser = message.role === "user";
+              return (
+                <View
+                  key={message.id}
+                  style={{
+                    alignSelf: isUser ? "flex-end" : "flex-start",
+                    width: isUser ? undefined : "100%",
+                    maxWidth: isUser ? "86%" : "100%",
+                    gap: 6,
+                  }}
+                >
+                  {isUser ? (
+                    <View
+                      style={{
+                        backgroundColor: C.accentSurface,
+                        borderRadius: RADIUS.lg,
+                        paddingHorizontal: 16,
+                        paddingVertical: 12,
+                      }}
+                    >
+                      <Txt variant="body" color={C.ink} style={{ fontSize: 15.5, lineHeight: 24 }}>
+                        {message.content}
+                      </Txt>
+                    </View>
+                  ) : (
+                    <View style={{ paddingVertical: 2 }}>
+                      <Markdown content={message.content} />
+                    </View>
+                  )}
+
+                  {message.error && message.error !== message.content ? (
+                    <Txt variant="caption" color={C.error}>
+                      {message.error}
+                    </Txt>
+                  ) : null}
+
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 2, flexWrap: "wrap" }}>
+                    <Txt variant="caption" color={C.faint}>
+                      {timeLabel(message.createdAt)}
+                    </Txt>
+                    {!isUser && message.model ? (
+                      <Txt variant="monoSm" color={C.faint}>
+                        {message.model}
+                      </Txt>
+                    ) : null}
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Copy message"
+                      onPress={() => void copyText(message.content)}
+                      style={{ padding: 7, minHeight: 34 }}
+                    >
+                      <Feather name="copy" size={13} color={C.faint} />
+                    </Pressable>
+                    {!isUser ? (
+                      <>
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel="Mark answer helpful"
+                          accessibilityState={{ selected: feedback[message.id] === "helpful" }}
+                          onPress={() => {
+                            setFeedback((prev) => ({ ...prev, [message.id]: "helpful" }));
+                            submitFeedback.mutate({ rating: "helpful", messageId: message.id, model: message.model ?? undefined });
+                          }}
+                          style={{ padding: 7, minHeight: 34 }}
+                        >
+                          <Feather name="thumbs-up" size={13} color={feedback[message.id] === "helpful" ? C.green : C.faint} />
+                        </Pressable>
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel="Mark answer unhelpful"
+                          accessibilityState={{ selected: feedback[message.id] === "unhelpful" }}
+                          onPress={() => {
+                            setFeedback((prev) => ({ ...prev, [message.id]: "unhelpful" }));
+                            submitFeedback.mutate({ rating: "unhelpful", messageId: message.id, model: message.model ?? undefined });
+                          }}
+                          style={{ padding: 7, minHeight: 34 }}
+                        >
+                          <Feather name="thumbs-down" size={13} color={feedback[message.id] === "unhelpful" ? C.error : C.faint} />
+                        </Pressable>
+                        {message.activity && message.activity.length > 0 ? (
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel="Show work summary"
+                            onPress={() => setShowActivity((prev) => ({ ...prev, [message.id]: !prev[message.id] }))}
+                            style={{ padding: 7, minHeight: 34, flexDirection: "row", alignItems: "center", gap: 4 }}
+                          >
+                            <Feather name="activity" size={13} color={C.faint} />
+                            <Txt variant="caption" color={C.faint}>
+                              {showActivity[message.id] ? "Hide steps" : "Steps"}
+                            </Txt>
+                          </Pressable>
+                        ) : null}
+                      </>
+                    ) : (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Edit this message"
+                        onPress={() => {
+                          setEditing({ id: message.id, content: message.content });
+                          setInput(message.content);
+                        }}
+                        style={{ padding: 7, minHeight: 34 }}
+                      >
+                        <Feather name="edit-2" size={13} color={C.faint} />
+                      </Pressable>
+                    )}
+                  </View>
+
+                  {showActivity[message.id] && message.activity ? (
+                    <View style={{ gap: 2, paddingLeft: 4 }}>
+                      {message.activity.map((step, index) => (
+                        <Txt key={`${step}-${index}`} variant="caption" color={C.muted}>
+                          • {step}
+                        </Txt>
+                      ))}
+                    </View>
+                  ) : null}
+                </View>
+              );
+            })}
+
+            {pendingUser ? (
+              <View style={{ alignSelf: "flex-end", maxWidth: "86%" }}>
+                <View style={{ backgroundColor: C.accentSurface, borderRadius: RADIUS.lg, paddingHorizontal: 16, paddingVertical: 12 }}>
+                  <Txt variant="body" color={C.ink} style={{ fontSize: 15.5, lineHeight: 24 }}>
+                    {pendingUser}
+                  </Txt>
+                </View>
+              </View>
+            ) : null}
+
+            {busy ? (
+              <View style={{ width: "100%", gap: 10 }}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                  <ActivityIndicator size="small" color={C.cobalt} />
+                  <Txt variant="caption" color={C.muted}>
+                    {streamActivity[streamActivity.length - 1] ?? "Preparing request"}
+                  </Txt>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Stop generating"
+                    onPress={stop}
+                    style={{ marginLeft: 6, paddingHorizontal: 10, paddingVertical: 4, borderRadius: RADIUS.pill, backgroundColor: C.line }}
+                  >
+                    <Txt variant="caption" color={C.ink}>Stop</Txt>
+                  </Pressable>
+                </View>
+                {streamText ? <Markdown content={streamText} /> : null}
+              </View>
+            ) : null}
+
+            {streamError && !busy ? (
+              <View style={{ backgroundColor: C.errorSurface, borderRadius: RADIUS.md, padding: 12, gap: 8 }}>
+                <Txt variant="body" color={C.error}>{streamError}</Txt>
+                <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
+                  {activeId && lastMessage?.role !== "user" ? (
+                    <Button title="Try again" small variant="ghost" onPress={() => void runStream({ mode: "regenerate" })} />
+                  ) : null}
+                  <Button title="Dismiss" small variant="ghost" onPress={() => setStreamError(null)} />
+                </View>
+              </View>
+            ) : null}
+
+            {canRegenerate && !busy ? (
+              <View style={{ flexDirection: "row", gap: 4 }}>
+                <Button
+                  title="Regenerate"
+                  icon="refresh-cw"
+                  small
+                  variant="ghost"
+                  onPress={() => void runStream({ mode: "regenerate" })}
+                />
+              </View>
+            ) : null}
+          </ScrollView>
+
+          <View
+            style={{
+              paddingHorizontal: responsive.isDesktop ? 0 : 16,
+              paddingTop: 6,
+              paddingBottom: (responsive.isMobile ? Math.max(insets.bottom, 8) : 10) + (Platform.OS === "ios" ? 4 : 0),
+              gap: 6,
+            }}
+          >
+            {chatFiles.length > 0 ? (
+              <View style={{ width: "100%", maxWidth: COMPOSER_MAX_WIDTH, alignSelf: "center", flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                <Txt variant="caption" color={C.muted} style={{ width: "100%" }}>
+                  Files in this chat
+                </Txt>
+                {chatFiles.map((file) => (
+                  <View
+                    key={file.id}
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 6,
+                      borderRadius: RADIUS.pill,
+                      borderWidth: 1,
+                      borderColor: C.line,
+                      paddingHorizontal: 10,
+                      paddingVertical: 4,
+                      backgroundColor: C.subtle,
+                    }}
+                  >
+                    <Feather name="file" size={11} color={C.muted} />
+                    <Txt variant="caption" color={C.ink} numberOfLines={1} style={{ maxWidth: 150 }}>
+                      {file.fileName}
+                    </Txt>
+                    <Txt variant="monoSm" color={file.status === "approved" ? C.green : C.amber}>
+                      {file.status === "approved" ? "READY" : "REVIEW"}
+                    </Txt>
+                  </View>
+                ))}
+              </View>
+            ) : null}
+
+            {composer}
+
+            <View style={{ width: "100%", maxWidth: COMPOSER_MAX_WIDTH, alignSelf: "center", gap: 2 }}>
+              {fileError ? (
+                <Txt variant="caption" color={C.error}>
+                  {fileError}
+                </Txt>
+              ) : null}
+              <Txt variant="caption" color={C.faint} numberOfLines={2}>
+                {Platform.OS === "web"
+                  ? "Press Enter to send, Shift+Enter for a new line. Files wait for an administrator review before Miko can read them."
+                  : "Miko may be wrong. Check code before you run it. Files wait for an administrator review."}
+              </Txt>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
       </View>
+
+      <Modal visible={drawerOpen} transparent animationType="slide" onRequestClose={() => setDrawerOpen(false)}>
+        <View style={{ flex: 1, backgroundColor: "rgba(8,8,11,0.35)", flexDirection: "row" }}>
+          <View style={{ width: 300, maxWidth: "86%", backgroundColor: C.paper, padding: 14, paddingTop: 20 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 10 }}>
+              <Txt variant="heading">Chats</Txt>
+              <View style={{ flex: 1 }} />
+              <IconButton icon="x" accessibilityLabel="Close conversation list" onPress={() => setDrawerOpen(false)} />
+            </View>
+            {sidebar}
+          </View>
+          <Pressable accessibilityRole="button" accessibilityLabel="Close conversation list" style={{ flex: 1 }} onPress={() => setDrawerOpen(false)} />
+        </View>
+      </Modal>
+
+      <Dialog
+        visible={modelDialog}
+        title="Model"
+        onClose={() => setModelDialog(false)}
+        footer={
+          <Button
+            title="Close"
+            small
+            variant="ghost"
+            onPress={() => {
+              setModelDialog(false);
+            }}
+          />
+        }
+      >
+        <View style={{ gap: 10 }}>
+          {models.length === 0 ? (
+            <Txt variant="body" color={C.muted}>
+              No model is registered for Miko. Ask an administrator to check the model registry.
+            </Txt>
+          ) : null}
+          {models.map((model) => {
+            const chosen = model.id === activeModel?.id;
+            return (
+              <Pressable
+                key={model.id}
+                accessibilityRole="button"
+                accessibilityLabel={`Use model ${model.label}`}
+                accessibilityState={{ selected: chosen, disabled: !model.available }}
+                onPress={() => {
+                  setSelectedModel(model.id);
+                  setModelDialog(false);
+                }}
+                style={{
+                  borderWidth: 1,
+                  borderColor: chosen ? C.cobalt : C.line,
+                  borderRadius: RADIUS.md,
+                  padding: 12,
+                  gap: 4,
+                  backgroundColor: chosen ? C.cobaltSoft : C.surface,
+                }}
+              >
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                  <Txt variant="bodyBold" color={C.ink} style={{ flex: 1 }} numberOfLines={1}>
+                    {model.label}
+                  </Txt>
+                  <Txt variant="monoSm" color={model.available ? C.green : C.amber}>
+                    {model.available ? "AVAILABLE" : "NOT CONFIGURED"}
+                  </Txt>
+                </View>
+                <Txt variant="caption" color={C.muted}>
+                  {model.description} Provider: NVIDIA. Context {model.contextWindow.toLocaleString()} tokens.
+                  {model.default ? " Default model." : ""}
+                </Txt>
+              </Pressable>
+            );
+          })}
+          <Txt variant="caption" color={C.muted}>
+            {models.length <= 1
+              ? "Only one model is configured for Miko. The list shows the real model, not a choice of models that cannot answer."
+              : "The server checks every model choice before it sends a request."}
+          </Txt>
+        </View>
+      </Dialog>
+
+      <Dialog
+        visible={memoryDialog}
+        title="Memory"
+        onClose={() => setMemoryDialog(false)}
+        footer={
+          <Button title="Close" small variant="ghost" onPress={() => setMemoryDialog(false)} />
+        }
+      >
+        <View style={{ gap: 12 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+            <View style={{ flex: 1 }}>
+              <Txt variant="bodyBold">Use saved memories</Txt>
+              <Txt variant="caption" color={C.muted}>
+                When this is off, saved memories are not sent to the model.
+              </Txt>
+            </View>
+            <Button
+              title={memoryEnabled ? "On" : "Off"}
+              small
+              variant={memoryEnabled ? "primary" : "ghost"}
+              loading={setMemoryEnabled.isPending}
+              onPress={() => setMemoryEnabled.mutate({ enabled: !memoryEnabled })}
+            />
+          </View>
+
+          <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-end" }}>
+            <TextInput
+              value={memoryText}
+              onChangeText={setMemoryText}
+              placeholder="A fact Miko should remember"
+              placeholderTextColor={C.faint}
+              accessibilityLabel="New memory"
+              maxLength={500}
+              style={{
+                flex: 1,
+                borderWidth: 1,
+                borderColor: C.line,
+                borderRadius: RADIUS.md,
+                paddingHorizontal: 12,
+                paddingVertical: 10,
+                color: C.ink,
+                backgroundColor: C.surface,
+                fontFamily: F.sansRegular,
+              }}
+            />
+            <Button
+              title="Save"
+              small
+              loading={addMemory.isPending}
+              disabled={memoryText.trim().length < 3}
+              onPress={() => addMemory.mutate({ content: memoryText.trim() })}
+            />
+          </View>
+          {addMemory.error ? (
+            <Txt variant="caption" color={C.error}>{addMemory.error.message}</Txt>
+          ) : null}
+
+          <ScrollView style={{ maxHeight: 240 }} contentContainerStyle={{ gap: 8 }}>
+            {memories.length === 0 ? (
+              <Txt variant="caption" color={C.muted}>
+                No memories saved. Miko starts each chat with the conversation history only.
+              </Txt>
+            ) : null}
+            {memories.map((memory) => (
+              <View
+                key={memory.id}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 8,
+                  borderWidth: 1,
+                  borderColor: C.line,
+                  borderRadius: RADIUS.md,
+                  padding: 10,
+                }}
+              >
+                <Txt variant="body" color={C.ink} style={{ flex: 1 }}>
+                  {memory.content}
+                </Txt>
+                <IconButton
+                  icon="trash-2"
+                  accessibilityLabel="Delete this memory"
+                  size={32}
+                  tone="danger"
+                  onPress={() => removeMemory.mutate({ id: memory.id })}
+                />
+              </View>
+            ))}
+          </ScrollView>
+
+          {memories.length > 0 ? (
+            <Button
+              title="Delete all memories"
+              small
+              variant="destructive"
+              loading={clearMemory.isPending}
+              onPress={() => clearMemory.mutate()}
+            />
+          ) : null}
+          <Txt variant="caption" color={C.muted}>
+            Memories stay until you delete them. Deleting a chat never deletes a memory.
+          </Txt>
+        </View>
+      </Dialog>
+
+      <Dialog
+        visible={Boolean(renaming)}
+        title="Rename chat"
+        onClose={() => setRenaming(null)}
+        footer={
+          <View style={{ flexDirection: "row", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" }}>
+            <Button
+              title="Delete"
+              variant="destructive"
+              small
+              onPress={() => {
+                setDeleting(renaming);
+                setRenaming(null);
+              }}
+            />
+            <Button
+              title={renaming?.pinned ? "Unpin" : "Pin"}
+              variant="ghost"
+              small
+              onPress={() => {
+                if (!renaming) return;
+                pin.mutate({ id: renaming.id, pinned: !renaming.pinned });
+                setRenaming(null);
+              }}
+            />
+            <Button
+              title="Save"
+              small
+              loading={rename.isPending}
+              disabled={!renameText.trim()}
+              onPress={() => renaming && rename.mutate({ id: renaming.id, title: renameText.trim() })}
+            />
+          </View>
+        }
+      >
+        <TextInput
+          value={renameText}
+          onChangeText={setRenameText}
+          maxLength={120}
+          accessibilityLabel="Chat title"
+          style={{
+            borderWidth: 1,
+            borderColor: C.line,
+            borderRadius: RADIUS.md,
+            paddingHorizontal: 12,
+            paddingVertical: 10,
+            color: C.ink,
+            backgroundColor: C.surface,
+            fontFamily: F.sansRegular,
+          }}
+        />
+        <Txt variant="caption" color={C.muted} style={{ marginTop: 8 }}>
+          The title is only a label. It does not change what Miko remembers.
+        </Txt>
+      </Dialog>
+
+      <Dialog
+        visible={Boolean(deleting)}
+        title="Delete chat?"
+        onClose={() => setDeleting(null)}
+        footer={
+          <View style={{ flexDirection: "row", gap: 8, justifyContent: "flex-end" }}>
+            <Button title="Keep" variant="ghost" small onPress={() => setDeleting(null)} />
+            <Button
+              title="Delete"
+              variant="destructive"
+              small
+              loading={remove.isPending}
+              onPress={() => deleting && remove.mutate({ id: deleting.id })}
+            />
+          </View>
+        }
+      >
+        <Txt variant="body" color={C.muted}>
+          This removes the chat and its messages from your account. Saved memories are separate and stay. It cannot be undone.
+        </Txt>
+      </Dialog>
+
+      <Dialog
+        visible={confirmClear}
+        title="Delete all chats?"
+        onClose={() => setConfirmClear(false)}
+        footer={
+          <View style={{ flexDirection: "row", gap: 8, justifyContent: "flex-end" }}>
+            <Button title="Keep" variant="ghost" small onPress={() => setConfirmClear(false)} />
+            <Button title="Delete all" variant="destructive" small loading={clearAll.isPending} onPress={() => clearAll.mutate()} />
+          </View>
+        }
+      >
+        <Txt variant="body" color={C.muted}>
+          Every chat in your account is removed. Saved memories and your daily token usage are not changed.
+        </Txt>
+      </Dialog>
     </Screen>
   );
 }

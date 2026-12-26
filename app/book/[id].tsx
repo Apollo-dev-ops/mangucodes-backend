@@ -1,6 +1,5 @@
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { useResponsive } from "@/hooks/use-responsive";
-import { Feather } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React from "react";
 import { Linking, Pressable, ScrollView, View } from "react-native";

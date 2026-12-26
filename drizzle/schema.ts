@@ -649,6 +649,11 @@ export const commonsCommunityMembers = pgTable("commons_community_members", {
   approvedAt: timestamp("approvedAt"),
   approvedBy: integer("approvedBy"),
   joinedAt: timestamp("joinedAt").defaultNow().notNull(),
+  /** Temporary assignment expiry; null means permanent. Enforced at auth time. */
+  expiresAt: timestamp("expiresAt"),
+  assignedBy: integer("assignedBy"),
+  revokedAt: timestamp("revokedAt"),
+  revocationReason: text("revocationReason"),
 });
 
 export const channels = pgTable("commons_channels", {
@@ -703,6 +708,7 @@ export const conversationMembers = pgTable(
     muted: boolean("muted").default(false).notNull(),
     archived: boolean("archived").default(false).notNull(),
     requestStatus: text("requestStatus", { enum: ["pending", "accepted", "declined"] }).default("accepted").notNull(),
+    role: text("role", { enum: ["owner", "admin", "member"] }).default("member").notNull(),
   },
   // Matches migration 0005, so a duplicate join is a no-op at the database.
   (table) => [uniqueIndex("commons_conversation_members_member_unique").on(table.conversationId, table.userId)],
@@ -1051,6 +1057,67 @@ export const sandboxExecutions = pgTable(
   (table) => [index("sandbox_executions_created_idx").on(table.createdAt)],
 );
 
+/** One Miko conversation, owned by one user. */
+export const mikoConversations = pgTable(
+  "miko_conversations",
+  {
+    id: serial("id").primaryKey(),
+    userId: integer("userId").notNull(),
+    title: varchar("title", { length: 120 }).default("New chat").notNull(),
+    pinned: boolean("pinned").default(false).notNull(),
+    archivedAt: timestamp("archivedAt"),
+    lastMessageAt: timestamp("lastMessageAt").defaultNow().notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().notNull(),
+  },
+  (table) => [index("miko_conversations_user_idx").on(table.userId, table.lastMessageAt)],
+);
+
+/** One stored message in a Miko conversation. */
+export const mikoMessages = pgTable(
+  "miko_messages",
+  {
+    id: serial("id").primaryKey(),
+    conversationId: integer("conversationId").notNull(),
+    role: text("role", { enum: ["user", "assistant"] }).notNull(),
+    content: text("content").notNull(),
+    model: varchar("model", { length: 120 }),
+    activity: jsonb("activity").$type<string[]>(),
+    usage: jsonb("usage").$type<{ promptTokens?: number; completionTokens?: number; totalTokens?: number }>(),
+    error: text("error"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [index("miko_messages_conversation_idx").on(table.conversationId, table.id)],
+);
+
+export type MikoConversation = typeof mikoConversations.$inferSelect;
+export type MikoMessage = typeof mikoMessages.$inferSelect;
+
+/**
+ * One long-term fact the user saved for Miko. It is separate from chat history,
+ * so removing a conversation never removes a memory.
+ */
+export const mikoMemories = pgTable(
+  "miko_memories",
+  {
+    id: serial("id").primaryKey(),
+    userId: integer("userId").notNull(),
+    content: varchar("content", { length: 500 }).notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().notNull(),
+  },
+  (table) => [index("miko_memories_user_idx").on(table.userId, table.createdAt)],
+);
+
+/** Per-user Miko settings. Memory is on by default and can be turned off. */
+export const mikoPreferences = pgTable("miko_preferences", {
+  userId: integer("userId").primaryKey(),
+  memoryEnabled: boolean("memoryEnabled").default(true).notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().notNull(),
+});
+
+export type MikoMemory = typeof mikoMemories.$inferSelect;
+
 /** A protected or public live voice/video room created by a member. */
 export const liveRooms = pgTable(
   "live_rooms",
@@ -1072,6 +1139,95 @@ export const liveRooms = pgTable(
 
 export type LiveRoom = typeof liveRooms.$inferSelect;
 export type InsertLiveRoom = typeof liveRooms.$inferInsert;
+
+/* ------------------------------------------------------------------ RBAC */
+
+/**
+ * A reusable role definition. Built-in roles have `isBuiltin = true` and a
+ * stable `key`. Custom roles store an explicit permission set and are scoped
+ * to the scope type they were created in. A role grants nothing by itself; it
+ * only matters through a `roleAssignments` row.
+ */
+export const roleDefinitions = pgTable(
+  "role_definitions",
+  {
+    id: serial("id").primaryKey(),
+    /** Stable machine key, e.g. "community.moderator" or "custom.<uuid>". */
+    key: varchar("key", { length: 120 }).notNull().unique(),
+    scopeType: text("scopeType", { enum: ["platform", "department", "community", "workspace", "group", "contest", "event", "support"] }).notNull(),
+    name: varchar("name", { length: 120 }).notNull(),
+    description: text("description"),
+    /** JSON array of permission keys. Validated server-side against the registry. */
+    permissions: jsonb("permissions").$type<string[]>().notNull().default([]),
+    isBuiltin: boolean("isBuiltin").default(false).notNull(),
+    createdBy: integer("createdBy"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    deactivatedAt: timestamp("deactivatedAt"),
+  },
+  (table) => [index("role_definitions_scope_idx").on(table.scopeType)],
+);
+
+export type RoleDefinition = typeof roleDefinitions.$inferSelect;
+
+/**
+ * A role granted to a principal within a scope. Status + expiration are
+ * enforced at authorization time, so a delayed cleanup job cannot leave
+ * privileges active.
+ */
+export const roleAssignments = pgTable(
+  "role_assignments",
+  {
+    id: serial("id").primaryKey(),
+    principalId: integer("principalId").notNull(),
+    roleId: integer("roleId").notNull(),
+    scopeType: text("scopeType", { enum: ["platform", "department", "community", "workspace", "group", "contest", "event", "support"] }).notNull(),
+    scopeId: integer("scopeId"),
+    status: text("status", { enum: ["active", "pending", "revoked", "expired"] }).default("active").notNull(),
+    assignedBy: integer("assignedBy").notNull(),
+    assignedAt: timestamp("assignedAt").defaultNow().notNull(),
+    effectiveAt: timestamp("effectiveAt").defaultNow().notNull(),
+    expiresAt: timestamp("expiresAt"),
+    revokedAt: timestamp("revokedAt"),
+    revokedBy: integer("revokedBy"),
+    revocationReason: text("revocationReason"),
+    approvalStatus: text("approvalStatus", { enum: ["not_required", "pending", "approved", "rejected"] }).default("not_required").notNull(),
+    approvedBy: integer("approvedBy"),
+    approvedAt: timestamp("approvedAt"),
+    reason: text("reason"),
+    correlationId: varchar("correlationId", { length: 64 }),
+  },
+  (table) => [
+    index("role_assignments_principal_idx").on(table.principalId),
+    index("role_assignments_scope_idx").on(table.scopeType, table.scopeId),
+    index("role_assignments_status_idx").on(table.status),
+    index("role_assignments_expires_idx").on(table.expiresAt),
+  ],
+);
+
+export type RoleAssignment = typeof roleAssignments.$inferSelect;
+
+/** Durable audit trail for role and permission changes. */
+export const roleAuditLog = pgTable(
+  "role_audit_log",
+  {
+    id: serial("id").primaryKey(),
+    actorId: integer("actorId").notNull(),
+    action: varchar("action", { length: 60 }).notNull(),
+    targetPrincipalId: integer("targetPrincipalId"),
+    roleId: integer("roleId"),
+    scopeType: text("scopeType", { enum: ["platform", "department", "community", "workspace", "group", "contest", "event", "support"] }),
+    scopeId: integer("scopeId"),
+    previousRoleId: integer("previousRoleId"),
+    newRoleId: integer("newRoleId"),
+    reason: text("reason"),
+    outcome: text("outcome", { enum: ["success", "denied", "failed"] }).default("success").notNull(),
+    correlationId: varchar("correlationId", { length: 64 }),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [index("role_audit_log_created_idx").on(table.createdAt), index("role_audit_log_actor_idx").on(table.actorId)],
+);
+
+export type RoleAuditEntry = typeof roleAuditLog.$inferSelect;
 
 export type BotToken = typeof botTokens.$inferSelect;
 export type BotScope = typeof botScopes.$inferSelect;
@@ -1244,7 +1400,7 @@ export const attachments = pgTable(
   {
     id: serial("id").primaryKey(),
     ownerId: integer("ownerId").notNull(),
-    targetType: text("targetType", { enum: ["post", "comment", "message", "project", "lesson", "support"] }).notNull(),
+    targetType: text("targetType", { enum: ["post", "comment", "message", "project", "lesson", "support", "miko"] }).notNull(),
     targetId: integer("targetId"),
     fileName: varchar("fileName", { length: 255 }).notNull(),
     contentType: varchar("contentType", { length: 120 }).notNull(),

@@ -7,7 +7,6 @@ import { Pressable, ScrollView, View } from "react-native";
 
 import { BackBar, Button, Card, ErrorView, LoadingView, Screen, Txt } from "@/components/kit";
 import { useAuth } from "@/hooks/use-auth";
-import { timeAgo } from "@/lib/format";
 import { trpc } from "@/lib/trpc";
 
 export default function RemindersScreen() {

@@ -14,18 +14,13 @@ export default function VerifyEmail() {
   const router = useRouter();
   const params = useLocalSearchParams<{ oobCode?: string }>();
   const { refresh } = useAuth();
-  const [status, setStatus] = useState<"idle" | "verifying" | "success" | "error">("idle");
-  const [message, setMessage] = useState("");
+  const code = typeof params.oobCode === "string" ? params.oobCode : "";
+  const [status, setStatus] = useState<"idle" | "verifying" | "success" | "error">(() => (code ? "verifying" : "error"));
+  const [message, setMessage] = useState(() => (code ? "" : "Verification code is missing."));
 
   useEffect(() => {
-    const code = typeof params.oobCode === "string" ? params.oobCode : "";
-    if (!code) {
-      setStatus("error");
-      setMessage("Verification code is missing.");
-      return;
-    }
+    if (!code) return;
     let cancelled = false;
-    setStatus("verifying");
     (async () => {
       try {
         await Api.verifyEmail(code);
@@ -40,7 +35,7 @@ export default function VerifyEmail() {
       }
     })();
     return () => { cancelled = true; };
-  }, [params.oobCode, refresh]);
+  }, [code, refresh]);
 
   return (
     <Screen responsive={responsive}>

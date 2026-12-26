@@ -37,7 +37,6 @@ export default function ChatScreen() {
   const [q, setQ] = useState("");
   const [attachment, setAttachment] = useState<{ uri: string; name: string; mimeType?: string } | null>(null);
   const [preview, setPreview] = useState(false);
-  const [readReceipts, setReadReceipts] = useState(false);
 
   const messages = trpc.commons.messages.list.useQuery({ conversationId, limit: 50, q: q.trim() || undefined }, { enabled: Boolean(user) && Number.isFinite(conversationId), refetchInterval: 4000 });
   // A direct request the other person declined is closed for both sides.
@@ -63,7 +62,6 @@ export default function ChatScreen() {
   useEffect(() => {
     if (!Number.isFinite(conversationId)) return;
     AsyncStorage.getItem(`draft:${conversationId}`).then((v) => { if (v) setText(v); }).catch(() => {});
-    AsyncStorage.getItem("readReceipts").then((v) => setReadReceipts(v === "true")).catch(() => {});
   }, [conversationId]);
 
   // Save draft on text change

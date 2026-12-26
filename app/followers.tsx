@@ -48,9 +48,9 @@ export default function FollowersScreen() {
   }
 
   const active = tab === "requests" ? requests : tab === "followers" ? followers : following;
-  const rows = (active.data ?? []) as Array<{ userId: number; username: string; displayName: string; avatar: string; isFollowing?: boolean }>;
+  const rows = (active.data ?? []) as { userId: number; username: string; displayName: string; avatar: string; isFollowing?: boolean }[];
 
-  const tabs: Array<{ key: Tab; label: string }> = [
+  const tabs: { key: Tab; label: string }[] = [
     { key: "requests", label: `Requests${requests.data?.length ? ` (${requests.data.length})` : ""}` },
     { key: "followers", label: "Followers" },
     { key: "following", label: "Following" },

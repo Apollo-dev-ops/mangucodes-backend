@@ -235,6 +235,8 @@ async function callOnceStreaming(
     })),
     max_tokens: maxTokens,
     stream: true,
+    // The provider reports token usage only when the stream asks for it.
+    stream_options: { include_usage: true },
   };
 
   if (request.temperature !== undefined) payload.temperature = request.temperature;

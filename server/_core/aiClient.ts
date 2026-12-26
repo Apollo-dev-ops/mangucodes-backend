@@ -52,6 +52,8 @@ export type AssistantRequest = {
   onDelta?: (delta: string, cumulative: string) => void;
   /** Stop the model call when the user presses Stop. */
   signal?: AbortSignal;
+  /** A registered model id. The server checks it before the call. */
+  model?: string;
 };
 
 /**
@@ -63,8 +65,12 @@ export async function runAssistant(request: AssistantRequest): Promise<Assistant
     throw new AiFailure("not_configured", "The AI assistant is not configured yet.");
   }
 
-  // Security gateway: inspect untrusted input.
-  const userInput = request.messages.map((m) => (typeof m.content === "string" ? m.content : "")).join("\n");
+  // Security gateway: inspect untrusted input only. Our own system prompt
+  // talks about "system prompts" and must never trip the filter.
+  const userInput = request.messages
+    .filter((m) => m.role === "user")
+    .map((m) => (typeof m.content === "string" ? m.content : ""))
+    .join("\n");
   if (detectInjection(userInput) || classifyPolicy(userInput) === "block") {
     throw new AiFailure("blocked", "This request is not allowed.", { retryable: false });
   }
@@ -73,6 +79,7 @@ export async function runAssistant(request: AssistantRequest): Promise<Assistant
   try {
     result = await invokeNvidiaChat({
       messages: request.messages,
+      model: request.model,
       maxTokens: request.maxTokens,
       enableThinking: request.enableThinking,
       temperature: request.temperature,

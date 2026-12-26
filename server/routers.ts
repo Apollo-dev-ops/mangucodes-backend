@@ -129,6 +129,7 @@ import {
   evalRuns,
   knowledgeDocuments,
   modelVersions,
+  sandboxExecutions,
   toolAuditLog,
 } from "../drizzle/schema";
 import { isNvidiaConfigured, MAX_GENERATION_TOKENS } from "./_core/nvidia";
@@ -422,11 +423,15 @@ async function projectForViewer(project: typeof projects.$inferSelect, viewerId:
 
 import { judgeRouter } from "./judgeRouter";
 import { mikoRouter } from "./mikoRouter";
+import { platformRouter } from "./platformRouter";
+import { rbacRouter } from "./rbac/router";
 
 export const appRouter = router({
   system: systemRouter,
   judge: judgeRouter,
   miko: mikoRouter,
+  platform: platformRouter,
+  rbac: rbacRouter,
   github: router({
     status: protectedProcedure.query(({ ctx }) => getGithubConnectionStatus(ctx.user.id)),
 
@@ -1175,8 +1180,23 @@ export const appRouter = router({
           })
           .returning();
 
+        const judgeStartedAt = Date.now();
         const result = await judgeCode({ language: input.language, code: input.code, testCases: problem.testCases });
+        const judgeDurationMs = Date.now() - judgeStartedAt;
         const status = result.verdict === "passed" || result.verdict === "no_tests" ? "reviewed" : "needs_revision";
+
+        // One sandbox row per judge run. Only values the judge reported are stored.
+        try {
+          const timedOut = [...result.results].some((r) => (r.status ?? "").toLowerCase().includes("time limit"));
+          await db.insert(sandboxExecutions).values({
+            submissionId: inserted.id,
+            language: input.language,
+            status: result.verdict === "unavailable" ? "error" : timedOut ? "timeout" : "ok",
+            durationMs: judgeDurationMs,
+          });
+        } catch (e) {
+          console.warn("[judge] failed to record sandbox execution", e);
+        }
 
         // Record an audit row in the new judge schema.
         try {

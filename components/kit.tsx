@@ -203,12 +203,54 @@ export function BackBar({ right, onBack, transparent }: { right?: React.ReactNod
   );
 }
 
+/** Soft tile colours for the header shortcuts, so each button reads as its own chip. */
+const NAV_TINTS = ["tealSurface", "warningSurface", "successSurface", "errorSurface", "surfaceSecondary", "accentSurface"] as const;
+
 export function BrandHeader({ right }: { right?: React.ReactNode }) {
   const colors = useColors();
+  const router = useRouter();
   const pathname = usePathname();
   const { isMobile } = useResponsive();
   const [menuPath, setMenuPath] = useState<string | null>(null);
   const menuOpen = isMobile && menuPath === pathname;
+
+  // A screen may pass one button or a fragment of buttons. Flatten it, then put
+  // each button on its own colour tile like the account and Copilot buttons.
+  const headerItems = React.Children.toArray(right).flatMap((child) => {
+    if (React.isValidElement(child) && child.type === React.Fragment) {
+      return React.Children.toArray((child.props as { children?: React.ReactNode }).children);
+    }
+    return [child];
+  });
+  // The account shortcut belongs in the same menu as the other shortcuts. Home
+  // passes its own avatar, so only add one when the screen did not.
+  const hasAccount = headerItems.some(
+    (item) =>
+      React.isValidElement(item) &&
+      /open profile|sign in/i.test(String((item.props as { accessibilityLabel?: string }).accessibilityLabel ?? "")),
+  );
+  const hideAccount = hasAccount || pathname === "/me" || pathname === "/settings" || pathname === "/welcome";
+  const items = hideAccount
+    ? headerItems
+    : [
+        ...headerItems,
+        <IconButton
+          key="account"
+          icon="user"
+          accessibilityLabel="Open profile"
+          tone="ghost"
+          onPress={() => router.push("/me")}
+        />,
+      ];
+  const tintedItems = items.map((item, index) => (
+    <View key={index} style={{ borderRadius: 22, backgroundColor: colors[NAV_TINTS[index % NAV_TINTS.length]] }}>
+      {React.isValidElement(item)
+        ? React.cloneElement(item as React.ReactElement<{ style?: StyleProp<ViewStyle> }>, {
+            style: { backgroundColor: "transparent", borderWidth: 0 },
+          })
+        : item}
+    </View>
+  ));
 
   useEffect(() => {
     if (!menuOpen || Platform.OS !== "web") return;
@@ -240,14 +282,14 @@ export function BrandHeader({ right }: { right?: React.ReactNode }) {
             <>
               <Pressable accessibilityLabel="Close navigation menu" style={styles.navBackdrop} onPress={() => setMenuPath(null)} />
               <View accessibilityLabel="Navigation menu" style={[styles.navMenu, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                {right}
+                {tintedItems}
                 <AssistantButton />
               </View>
             </>
           ) : null}
         </View>
       ) : (
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>{right}<AssistantButton /></View>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>{tintedItems}<AssistantButton /></View>
       )}
     </View>
   );

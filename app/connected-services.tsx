@@ -24,7 +24,6 @@ export default function ConnectedServicesScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ discord?: string }>();
   const { user } = useAuth();
-  const utils = trpc.useUtils();
   const services = trpc.services.status.useQuery(undefined, { enabled: Boolean(user) });
   const github = trpc.github.status.useQuery(undefined, { enabled: Boolean(user) });
   const discord = trpc.discord.status.useQuery(undefined, { enabled: Boolean(user) });

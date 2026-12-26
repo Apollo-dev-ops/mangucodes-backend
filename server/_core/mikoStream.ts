@@ -1,0 +1,320 @@
+/**
+ * Streaming Miko chat.
+ *
+ * This is a plain Express route, like `/api/coach/assist`, because tRPC cannot
+ * write a response chunk by chunk. It reuses the same services as the buffered
+ * `miko.chat` procedure: the session from `sdk.authenticateRequest`, the global
+ * and per-user governors, the conversation store, the safety gateway inside
+ * `runAssistant`, and the approved knowledge retrieval in `buildMikoContext`.
+ *
+ * Events:
+ *  - `start`: conversation id, title, user message id, mode, model, activity.
+ *  - `delta`: the answer text so far. Private reasoning is never sent.
+ *  - `done`: the stored assistant message, usage, model, activity, error.
+ *  - `error`: a safe message. The http status was already 200 by then.
+ *
+ * If the user closes the stream, the provider call stops and the partial answer
+ * is stored with an error note, so the conversation never keeps a half turn.
+ */
+
+import type { Request, Response } from "express";
+import { and, eq, inArray } from "drizzle-orm";
+import { z } from "zod";
+
+import { sdk } from "./sdk";
+import { getDb } from "../db";
+import { checkRateLimit, checkTokenBudget } from "./aiGuard";
+import { setRetryAfterHeader } from "./retryAfter";
+import { checkGlobalLimits, acquireGlobalSlot, releaseGlobalSlot } from "../ai/governor/globalGovernor";
+import { checkUserLimits } from "../ai/governor/userGovernor";
+import { recordUsage } from "../ai/usage/usageTracker";
+import { attachments } from "../../drizzle/schema";
+import {
+  appendMessage,
+  createConversation,
+  deleteMessagesAfter,
+  getConversation,
+  renameConversation,
+  titleFromMessage,
+  updateUserMessage,
+} from "../miko/conversations";
+import { runMikoChat } from "../miko/mikoChat";
+import { resolveMikoModel } from "../miko/models";
+
+export const mikoStreamSchema = z.object({
+  conversationId: z.number().int().positive().optional(),
+  mode: z.enum(["chat", "regenerate", "edit"]).default("chat"),
+  message: z.string().max(4000).optional(),
+  editMessageId: z.number().int().positive().optional(),
+  attachmentIds: z.array(z.number().int().positive()).max(5).optional(),
+  currentRoute: z.string().max(200).optional(),
+  model: z.string().max(120).optional(),
+});
+
+export type MikoStreamInput = z.infer<typeof mikoStreamSchema>;
+
+type SendEvent = (event: string, data: unknown) => void;
+
+function sendError(res: Response, status: number, message: string, retryAfterMs?: number) {
+  if (res.headersSent) return;
+  if (status === 429 && typeof retryAfterMs === "number") setRetryAfterHeader(res, retryAfterMs);
+  res.status(status).json({ error: message });
+}
+
+async function attachmentRows(userId: number, conversationId: number, ids: number[]) {
+  if (ids.length === 0) return [];
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(attachments)
+    .where(
+      and(
+        inArray(attachments.id, ids),
+        eq(attachments.ownerId, userId),
+        eq(attachments.targetType, "miko"),
+        eq(attachments.targetId, conversationId),
+      ),
+    );
+}
+
+export async function handleMikoChatStream(req: Request, res: Response): Promise<void> {
+  let user: Awaited<ReturnType<typeof sdk.authenticateRequest>>;
+  try {
+    user = await sdk.authenticateRequest(req);
+  } catch {
+    sendError(res, 401, "Sign in to talk to Miko.");
+    return;
+  }
+
+  const parsed = mikoStreamSchema.safeParse(req.body);
+  if (!parsed.success) {
+    sendError(res, 400, "The chat request is not valid.");
+    return;
+  }
+  const input = parsed.data;
+
+  const rate = await checkRateLimit(user.id);
+  if (!rate.ok) {
+    sendError(res, 429, `You are sending messages too quickly. Try again in ${Math.ceil((rate.retryAfterMs ?? 0) / 1000)}s.`, rate.retryAfterMs ?? 0);
+    return;
+  }
+  if (!checkTokenBudget(user.id).ok) {
+    sendError(res, 429, "You reached the daily AI limit. Try again tomorrow.");
+    return;
+  }
+  const globalCheck = await checkGlobalLimits();
+  if (!globalCheck.ok) {
+    sendError(res, 429, globalCheck.reason ?? "The AI service is busy. Try again shortly.");
+    return;
+  }
+  const userCheck = await checkUserLimits(user.id, 1);
+  if (!userCheck.ok) {
+    sendError(res, 429, userCheck.reason ?? "You reached your request limit. Try again shortly.");
+    return;
+  }
+
+  const model = resolveMikoModel(input.model);
+  if (!model) {
+    sendError(res, 400, "That model is not available.");
+    return;
+  }
+  if (!model.available) {
+    sendError(res, 503, "The AI provider is not configured. Ask an administrator to set it up.");
+    return;
+  }
+
+  const db = await getDb();
+  if (!db) {
+    sendError(res, 500, "Database is not available.");
+    return;
+  }
+
+  let conversationId = input.conversationId;
+  let conversationTitle = "New chat";
+  let isFirstMessage = false;
+  if (conversationId) {
+    const owned = await getConversation(user.id, conversationId, { limit: 200 });
+    if (!owned) {
+      sendError(res, 404, "Conversation not found.");
+      return;
+    }
+    conversationTitle = owned.conversation.title;
+    isFirstMessage = owned.messages.length === 0;
+  } else {
+    if (input.mode !== "chat" || !input.message?.trim()) {
+      sendError(res, 400, "A new chat needs a message.");
+      return;
+    }
+    const created = await createConversation(user.id, titleFromMessage(input.message));
+    conversationId = created.id;
+    conversationTitle = titleFromMessage(input.message);
+    isFirstMessage = true;
+  }
+
+  const conversationKey = conversationId;
+  if (!conversationKey) {
+    sendError(res, 400, "The chat could not be opened.");
+    return;
+  }
+
+  const attachmentIds = input.attachmentIds ?? [];
+  const files = await attachmentRows(user.id, conversationKey, attachmentIds);
+  if (files.length !== new Set(attachmentIds).size) {
+    sendError(res, 403, "One of those files is not attached to this chat.");
+    return;
+  }
+
+  let userMessage: string;
+  let history: { role: "user" | "assistant"; content: string }[] = [];
+  let userMessageId: number | null = null;
+
+  if (input.mode === "chat") {
+    const text = input.message?.trim() ?? "";
+    if (!text) {
+      sendError(res, 400, "Type a message first.");
+      return;
+    }
+    const owned = await getConversation(user.id, conversationId, { limit: 200 });
+    history = (owned?.messages ?? []).map((row) => ({ role: row.role, content: row.content })).slice(-20);
+    const stored = await appendMessage({ conversationId, role: "user", content: text });
+    userMessageId = stored.id;
+    userMessage = text;
+  } else if (input.mode === "edit") {
+    const text = input.message?.trim() ?? "";
+    if (!text || !input.editMessageId) {
+      sendError(res, 400, "Choose a message and type the new text.");
+      return;
+    }
+    const owned = await getConversation(user.id, conversationId, { limit: 200 });
+    const index = owned?.messages.findIndex((row) => row.id === input.editMessageId) ?? -1;
+    if (!owned || index < 0) {
+      sendError(res, 404, "That message is not in this chat.");
+      return;
+    }
+    if (!(await updateUserMessage(user.id, conversationId, input.editMessageId, text))) {
+      sendError(res, 400, "Only your own message can be edited.");
+      return;
+    }
+    await deleteMessagesAfter(conversationId, input.editMessageId);
+    history = owned.messages.slice(0, index).map((row) => ({ role: row.role, content: row.content })).slice(-20);
+    userMessageId = input.editMessageId;
+    userMessage = text;
+  } else {
+    const owned = await getConversation(user.id, conversationId, { limit: 200 });
+    const messages = owned?.messages ?? [];
+    let lastUserIndex = -1;
+    for (let i = messages.length - 1; i >= 0; i--) {
+      if (messages[i].role === "user") {
+        lastUserIndex = i;
+        break;
+      }
+    }
+    if (lastUserIndex < 0) {
+      sendError(res, 400, "There is no message to answer again.");
+      return;
+    }
+    history = messages.slice(0, lastUserIndex).map((row) => ({ role: row.role, content: row.content })).slice(-20);
+    userMessage = messages[lastUserIndex].content;
+    userMessageId = messages[lastUserIndex].id;
+  }
+
+  res.writeHead(200, {
+    "Content-Type": "text/event-stream; charset=utf-8",
+    "Cache-Control": "no-cache, no-transform",
+    Connection: "keep-alive",
+    "X-Accel-Buffering": "no",
+  });
+  res.flushHeaders?.();
+
+  let clientClosed = false;
+  const send: SendEvent = (event, data) => {
+    if (clientClosed || res.writableEnded) return;
+    res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  };
+
+  send("start", {
+    conversationId,
+    title: conversationTitle,
+    userMessageId,
+    mode: input.mode,
+    model: model.id,
+    activity: ["preparing request"],
+  });
+
+  const controller = new AbortController();
+  const onClose = () => {
+    // A normal end also emits close; only a connection that went away before
+    // the response finished is a Stop or a closed tab.
+    if (res.writableEnded) return;
+    clientClosed = true;
+    controller.abort();
+  };
+  req.on("close", onClose);
+  res.on("close", onClose);
+
+  let latest = "";
+  await acquireGlobalSlot();
+  try {
+    const result = await runMikoChat({
+      userId: user.id,
+      userRole: user.role ?? "user",
+      userMessage,
+      conversationHistory: history,
+      currentRoute: input.currentRoute,
+      attachments: files.map((file) => ({ fileName: file.fileName, contentType: file.contentType, status: file.status })),
+      model: model.id,
+      maxTokens: Math.min(model.maxTokens, 4096),
+      signal: controller.signal,
+      onDelta: (_delta, cumulative) => {
+        latest = cumulative;
+        send("delta", { content: cumulative });
+      },
+    });
+
+    const stopped = controller.signal.aborted;
+    const content = stopped ? latest.trim() || "Answer stopped." : result.content;
+    const error = stopped ? "You stopped this answer." : result.error ?? null;
+
+    const stored = await appendMessage({
+      conversationId,
+      role: "assistant",
+      content,
+      model: result.model || model.id,
+      activity: result.activity,
+      usage: result.usage,
+      error,
+    });
+
+    if (!error && result.usage.totalTokens > 0) {
+      await recordUsage(user.id, result.usage.totalTokens, 1);
+    }
+
+    if (isFirstMessage && input.mode === "chat") {
+      const title = titleFromMessage(userMessage);
+      if (title !== "New chat") {
+        await renameConversation(user.id, conversationId, title);
+        conversationTitle = title;
+      }
+    }
+
+    send("done", {
+      conversationId,
+      title: conversationTitle,
+      message: stored,
+      model: result.model,
+      usage: result.usage,
+      activity: result.activity,
+      error,
+    });
+  } catch (caught) {
+    const message = "Miko could not finish an answer this time. Please try again.";
+    console.error("[miko] stream failed", caught instanceof Error ? caught.message : caught);
+    send("error", { message });
+  } finally {
+    req.off("close", onClose);
+    res.off("close", onClose);
+    await releaseGlobalSlot();
+    if (!res.writableEnded) res.end();
+  }
+}

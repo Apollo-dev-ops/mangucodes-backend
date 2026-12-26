@@ -84,9 +84,9 @@ export default function LibraryScreen() {
   const updateProgress = trpc.library.updateProgress.useMutation({ onSuccess: () => void shelfQuery.refetch() });
 
   const shelfBooks = shelfQuery.data ?? [];
-  const allBooks = booksQuery.data?.books ?? [];
 
   const discoverBooks = useMemo(() => {
+    const allBooks = booksQuery.data?.books ?? [];
     const includes = Object.entries(tagState).filter(([, v]) => v === 1).map(([k]) => k);
     const excludes = Object.entries(tagState).filter(([, v]) => v === 2).map(([k]) => k);
     return allBooks.filter((book) => {
@@ -95,7 +95,7 @@ export default function LibraryScreen() {
       if (excludes.some((tag) => tags.includes(tag))) return false;
       return true;
     });
-  }, [allBooks, tagState]);
+  }, [booksQuery.data?.books, tagState]);
 
   const activeTags = Object.entries(tagState);
   const cycleTag = (tag: string) => {

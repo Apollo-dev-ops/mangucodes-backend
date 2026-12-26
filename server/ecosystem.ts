@@ -20,6 +20,7 @@ import {
   githubWebhookDeliveries,
   kanbanCards,
   messages,
+  mikoConversations,
   posts,
   profiles,
   projects,
@@ -149,6 +150,19 @@ async function canAccessAttachmentTarget(db: Db, row: AttachmentRow, viewer: Vie
     }
     case "support":
       return !!viewer && (viewer.id === row.ownerId || viewer.role === "admin");
+    case "miko": {
+      // A Miko chat file belongs to the chat owner. The target id is the
+      // conversation id, so the conversation owner must match the file owner.
+      if (!viewer) return false;
+      if (viewer.role === "admin") return true;
+      if (viewer.id !== row.ownerId) return false;
+      const rows = await db
+        .select({ userId: mikoConversations.userId })
+        .from(mikoConversations)
+        .where(eq(mikoConversations.id, row.targetId))
+        .limit(1);
+      return rows[0]?.userId === viewer.id;
+    }
     case "lesson":
       return !!viewer && viewer.role === "admin";
     default:
@@ -182,7 +196,7 @@ export const attachmentsRouter = router({
   upload: protectedProcedure
     .input(
       z.object({
-        targetType: z.enum(["post", "comment", "message", "project", "lesson", "support"]),
+        targetType: z.enum(["post", "comment", "message", "project", "lesson", "support", "miko"]),
         targetId: z.number().int().optional(),
         fileName: z.string().trim().min(1).max(255),
         contentType: z.string().trim().min(3).max(120),
@@ -231,6 +245,13 @@ export const attachmentsRouter = router({
       } else if (input.targetType === "support" && input.targetId) {
         const rows = await db.select({ userId: supportTickets.userId }).from(supportTickets).where(eq(supportTickets.id, input.targetId)).limit(1);
         if (!rows[0] || rows[0].userId !== ctx.user.id) throw new TRPCError({ code: "FORBIDDEN", message: "You can only add files to your own ticket." });
+      } else if (input.targetType === "miko" && input.targetId) {
+        const rows = await db
+          .select({ userId: mikoConversations.userId })
+          .from(mikoConversations)
+          .where(eq(mikoConversations.id, input.targetId))
+          .limit(1);
+        if (!rows[0] || rows[0].userId !== ctx.user.id) throw new TRPCError({ code: "FORBIDDEN", message: "You can only add files to your own chat." });
       } else if (input.targetType === "lesson") {
         if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "Only an administrator can attach lesson files." });
       }
@@ -289,7 +310,7 @@ export const attachmentsRouter = router({
       return { id: inserted.id, status: inserted.status };
     }),
 
-  list: publicProcedure.input(z.object({ targetType: z.enum(["post", "comment", "message", "project", "lesson", "support"]), targetId: z.number().int() })).query(async ({ ctx, input }) => {
+  list: publicProcedure.input(z.object({ targetType: z.enum(["post", "comment", "message", "project", "lesson", "support", "miko"]), targetId: z.number().int() })).query(async ({ ctx, input }) => {
     const db = await requireDb();
     const viewer = ctx.user ? { id: ctx.user.id, role: ctx.user.role } : null;
     const rows = await withServiceAccess(() =>

@@ -63,7 +63,11 @@ export async function hasCommunityRole(db: Db, communityId: number, userId: numb
   if (roles.length === 0) return false;
   const member = await getCommunityMembership(db, communityId, userId);
   // Pending, rejected or otherwise inactive members have no management rights.
-  return !!member && member.status === "active" && roles.includes(member.role);
+  if (!member || member.status !== "active" || !roles.includes(member.role)) return false;
+  // Temporary assignments expire immediately at authorization time.
+  if (member.expiresAt && new Date(member.expiresAt).getTime() <= Date.now()) return false;
+  if (member.revokedAt) return false;
+  return true;
 }
 
 /** Community ids where the user is an active member. Used for visibility filters. */

@@ -1,8 +1,31 @@
 import React from "react";
-import { Linking, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { F, RADIUS } from "@/constants/design";
 import { useDesignColors } from "@/hooks/use-design-colors";
+import { copyText } from "@/lib/clipboard";
+
+/** Copy button for a code block. It says "Copied" only after the write succeeds. */
+function CopyCode({ text, label }: { text: string; label: string }) {
+  const C = useDesignColors();
+  const [state, setState] = React.useState<"idle" | "done" | "failed">("idle");
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={async () => {
+        const ok = await copyText(text);
+        setState(ok ? "done" : "failed");
+        setTimeout(() => setState("idle"), 1500);
+      }}
+      style={{ paddingHorizontal: 8, paddingVertical: 4 }}
+    >
+      <Text style={{ fontFamily: F.monoMedium, fontSize: 10, letterSpacing: 0.8, color: state === "failed" ? C.red : C.codeText }}>
+        {state === "done" ? "COPIED" : state === "failed" ? "COPY FAILED" : "COPY"}
+      </Text>
+    </Pressable>
+  );
+}
 
 function Inline({ text, color }: { text: string; color?: string }) {
   const C = useDesignColors();
@@ -235,6 +258,7 @@ export function Markdown({ content }: { content: string }) {
               <View key={index} style={styles.codeWrap}>
                 <View style={styles.codeBar}>
                   <Text style={styles.codeLang}>{block.language}</Text>
+                  <CopyCode text={block.text} label="Copy code" />
                   <View style={styles.codeDots}>
                     <View style={styles.dot} />
                     <View style={styles.dot} />

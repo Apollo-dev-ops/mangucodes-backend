@@ -8,12 +8,15 @@
 import { runAssistant, type AssistantOutcome, type AssistantRequest } from "../_core/aiClient";
 import { AiFailure } from "../_core/aiClient";
 import { recordTokenUsage } from "../_core/aiGuard";
+import { recordSecurityIncident } from "../ai/incidents";
 import { buildMikoContext, type MikoTurnInput } from "./mikoContext";
 
 export type MikoChatInput = MikoTurnInput & {
   onDelta?: (delta: string, cumulative: string) => void;
   signal?: AbortSignal;
   maxTokens?: number;
+  /** A registered model id, already checked by the router. */
+  model?: string;
 };
 
 export type MikoChatResult = {
@@ -36,7 +39,7 @@ const FRIENDLY_ERRORS: Record<string, string> = {
 };
 
 export async function runMikoChat(input: MikoChatInput): Promise<MikoChatResult> {
-  const { onDelta, signal, maxTokens, ...turnInput } = input;
+  const { onDelta, signal, maxTokens, model, ...turnInput } = input;
   const context = await buildMikoContext(turnInput);
   const activity = [...context.activity];
 
@@ -46,6 +49,7 @@ export async function runMikoChat(input: MikoChatInput): Promise<MikoChatResult>
     outcome = await runAssistant({
       label: "miko:chat",
       messages: context.messages,
+      model,
       maxTokens: maxTokens ?? 4096,
       enableThinking: true,
       temperature: 0.3,
@@ -58,6 +62,16 @@ export async function runMikoChat(input: MikoChatInput): Promise<MikoChatResult>
     activity.push("failed");
     const aiFailure = error instanceof AiFailure ? error : null;
     const code = aiFailure?.code ?? "unavailable";
+    if (code === "blocked") {
+      // Store the fact of the block, not the message itself.
+      await recordSecurityIncident({
+        kind: "policy_violation",
+        severity: "low",
+        actorId: turnInput.userId,
+        detail: `Miko chat message blocked by the safety gateway (length ${turnInput.userMessage.length} characters).`,
+        blocked: true,
+      });
+    }
     const friendly = FRIENDLY_ERRORS[code] ?? "Miko could not complete the request. Please try again.";
     return {
       content: friendly,

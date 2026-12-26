@@ -39,14 +39,23 @@ export async function apiCall<T>(endpoint: string, options: RequestInit = {}): P
   }
   const baseUrl = getApiBaseUrl().replace(/\/$/, "");
   const endpointPath = endpoint.startsWith("/") ? endpoint : `/${endpoint}`;
-  const response = await fetch(baseUrl ? `${baseUrl}${endpointPath}` : endpointPath, {
-    ...options,
-    headers,
-    credentials: "include",
-  });
+  let response: Response;
+  try {
+    response = await fetch(baseUrl ? `${baseUrl}${endpointPath}` : endpointPath, {
+      ...options,
+      headers,
+      credentials: "include",
+    });
+  } catch {
+    throw new ApiError(OFFLINE, 0);
+  }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new ApiError(data?.message || "Request failed. Try again.", response.status, data?.code);
+    throw new ApiError(
+      data?.message || describeHttpStatus(response.status),
+      response.status,
+      data?.code,
+    );
   }
   return data as T;
 }
@@ -94,6 +103,13 @@ export async function loginWithGoogle(idToken: string): Promise<Auth.User> {
   const user = { ...result.user, lastSignedIn: new Date(result.user.lastSignedIn) };
   await Auth.setUserInfo(user);
   return user;
+}
+
+export async function verifyEmail(oobCode: string): Promise<{ verified: boolean }> {
+  return apiCall<{ verified: boolean }>("/api/auth/verify-email", {
+    method: "POST",
+    body: JSON.stringify({ oobCode }),
+  });
 }
 
 export async function requestPasswordReset(identifier: string) {

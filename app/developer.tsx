@@ -1,7 +1,7 @@
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { ScrollView, View } from "react-native";
 
 import { BackBar, Button, Card, Chip, EmptyState, ErrorView, LoadingView, Screen, SectionHeader, Txt } from "@/components/kit";
 import { useAuth } from "@/hooks/use-auth";

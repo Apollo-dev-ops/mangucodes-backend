@@ -33,6 +33,7 @@ const QUICK_LINKS: { icon: keyof typeof Feather.glyphMap; title: string; subtitl
   { icon: "users", title: "Member directory", subtitle: "Find people by skill and presence", route: "/members" },
   { icon: "bar-chart-2", title: "Discussions", subtitle: "Questions, polls and collaboration", route: "/discussions" },
   { icon: "shield", title: "Community admin", subtitle: "Manage communities and members", route: "/community-admin" },
+  { icon: "lock", title: "Admin centre", subtitle: "Roles, approvals, expiry and audit", route: "/admin-centre" },
   { icon: "cpu", title: "AI assistant", subtitle: "Your study and code helper", route: "/ai-assistant" },
   { icon: "radio", title: "Live rooms", subtitle: "Voice and video sessions", route: "/live" },
 ];

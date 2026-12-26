@@ -22,7 +22,6 @@ const ACHIEVEMENT_ICONS: Record<string, keyof typeof Feather.glyphMap> = {
   zap: "zap",
 };
 
-const SKILL_ORDER = ["beginner", "developing", "intermediate", "advanced", "expert"] as const;
 
 const MENU_GROUPS: { label: string; items: { icon: keyof typeof Feather.glyphMap; title: string; subtitle: string; route: Href }[] }[] = [
   {
@@ -42,6 +41,12 @@ const MENU_GROUPS: { label: string; items: { icon: keyof typeof Feather.glyphMap
       { icon: "award", title: "Leaderboard", subtitle: "Weekly and all-time XP", route: "/leaderboard" },
       { icon: "bell", title: "Notifications", subtitle: "Replies, mentions and updates", route: "/notifications" },
       { icon: "message-square", title: "Messages", subtitle: "Direct and group conversations", route: "/messages" },
+    ],
+  },
+  {
+    label: "Admin & access",
+    items: [
+      { icon: "shield", title: "Admin centre", subtitle: "Roles, approvals, expiry and audit", route: "/admin-centre" },
     ],
   },
   {

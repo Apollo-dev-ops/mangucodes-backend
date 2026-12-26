@@ -13,6 +13,7 @@ import { registerSlackRoutes } from "./slack";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { handleCoachAssistStream } from "./coachStream";
+import { handleMikoChatStream } from "./mikoStream";
 import { createCorsMiddleware } from "./cors";
 import { createCsrfGuard, csrfTokenMatchesHash } from "./csrf";
 import { getSessionCsrfHash } from "./sessions";
@@ -184,6 +185,16 @@ async function startServer() {
     void handleCoachAssistStream(req, res).catch((error) => {
       console.error("[coach] stream failed", error instanceof Error ? error.message : error);
       if (!res.headersSent) res.status(500).json({ error: "The AI coach could not finish an answer this time. Please try again." });
+      else if (!res.writableEnded) res.end();
+    });
+  });
+
+  // Streaming Miko answer. The same route serves a new turn, a regeneration and
+  // an edited message, so one client code path covers every write.
+  app.post("/api/miko/stream", (req, res) => {
+    void handleMikoChatStream(req, res).catch((error) => {
+      console.error("[miko] stream failed", error instanceof Error ? error.message : error);
+      if (!res.headersSent) res.status(500).json({ error: "Miko could not finish an answer this time. Please try again." });
       else if (!res.writableEnded) res.end();
     });
   });

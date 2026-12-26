@@ -55,11 +55,30 @@ type SelectedFile = {
 };
 
 const SIDEBAR_KEY = "miko:sidebarCollapsed:v1";
-const COMPOSER_MAX_WIDTH = 800;
-const COMPOSER_MIN_HEIGHT = 72;
-const COMPOSER_MAX_HEIGHT = 200;
-const INPUT_MAX_HEIGHT = 176;
-const CONVERSATION_COLUMN = 760;
+const CONVERSATION_COLUMN = 768;
+const COMPOSER_MAX_WIDTH = CONVERSATION_COLUMN;
+const INPUT_MIN_HEIGHT = 44;
+const INPUT_MAX_HEIGHT = 200;
+/** A pasted block longer than this becomes one removable "Pasted text" chip. */
+const PASTE_INLINE_LIMIT = 1000;
+const PASTE_LINE_LIMIT = 10;
+/** The server accepts a message of this many characters. */
+const MESSAGE_MAX_CHARS = 4000;
+
+type PastedBlock = { id: number; text: string };
+
+/** True on a phone or tablet, where the on-screen keyboard should make a new line. */
+function touchFirst(): boolean {
+  if (Platform.OS !== "web") return true;
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
+  return !window.matchMedia("(pointer: fine)").matches;
+}
+
+/** A paste of this size is easier to send as a chip than as lines in the box. */
+function pasteIsLong(text: string): boolean {
+  if (text.trim().length === 0) return false;
+  return text.length > PASTE_INLINE_LIMIT || text.split(/\r?\n/).length > PASTE_LINE_LIMIT;
+}
 
 function groupLabel(value: Date | string): string {
   const date = new Date(value);
@@ -116,6 +135,7 @@ export default function MikoScreen() {
   const [loadingEarlier, setLoadingEarlier] = useState(false);
   const [editing, setEditing] = useState<{ id: number; content: string } | null>(null);
   const [files, setFiles] = useState<SelectedFile[]>([]);
+  const [pasted, setPasted] = useState<PastedBlock[]>([]);
   const [uploading, setUploading] = useState(0);
   const [fileError, setFileError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -129,6 +149,8 @@ export default function MikoScreen() {
   const [memoryText, setMemoryText] = useState("");
 
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const inputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const pasteSeq = useRef(0);
   const controllerRef = useRef<AbortController | null>(null);
   const conversationRef = useRef<number | null>(null);
   const deltaTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -216,6 +238,29 @@ export default function MikoScreen() {
       .catch(() => {});
   }, []);
 
+  // A long paste becomes a chip, the way a chat app keeps the box readable.
+  // React Native Web does not pass the paste event through the TextInput props,
+  // so the listener goes on the element itself.
+  useEffect(() => {
+    if (Platform.OS !== "web" || !user) return;
+    const target = inputRef.current as unknown as
+      | (HTMLElement & { getScrollableNode?: () => HTMLElement | null })
+      | null;
+    const node = typeof target?.addEventListener === "function" ? target : target?.getScrollableNode?.() ?? null;
+    if (!node) return;
+    const onPaste = (event: Event) => {
+      const text = (event as ClipboardEvent).clipboardData?.getData("text/plain") ?? "";
+      if (!pasteIsLong(text)) return;
+      event.preventDefault();
+      pasteSeq.current += 1;
+      const id = pasteSeq.current;
+      setPasted((current) => [...current, { id, text }]);
+      setFocused(true);
+    };
+    node.addEventListener("paste", onPaste);
+    return () => node.removeEventListener("paste", onPaste);
+  }, [user]);
+
   useEffect(() => {
     conversationRef.current = activeId;
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -274,7 +319,7 @@ export default function MikoScreen() {
       setPendingUser(request.mode === "chat" ? request.message ?? "" : null);
       if (request.mode === "chat") {
         setInput("");
-        setInputHeight(24);
+        setInputHeight(INPUT_MIN_HEIGHT);
       }
       try {
         await streamMiko(
@@ -294,6 +339,7 @@ export default function MikoScreen() {
               setStreamActivity(event.activity);
               if (request.mode === "chat") {
                 setFiles([]);
+                setPasted([]);
     setEditing(null);
               }
             },
@@ -350,17 +396,26 @@ export default function MikoScreen() {
   const send = useCallback(() => {
     const text = input.trim();
     if (busy) return;
-    if (!text && files.length === 0) return;
-    const body = text || "I attached a file. What should I check first?";
+    const blocks = pasted.map((block) => block.text.trim()).filter(Boolean);
+    if (!text && blocks.length === 0 && files.length === 0) return;
+    const body =
+      [...blocks, text].filter(Boolean).join("\n\n") ||
+      "I attached a file. What should I check first?";
+    if (body.length > MESSAGE_MAX_CHARS) {
+      setStreamError(`The message is too long. Keep it under ${MESSAGE_MAX_CHARS.toLocaleString()} characters.`);
+      return;
+    }
     if (editing) {
       void runStream({ mode: "edit", message: body, editMessageId: editing.id });
     setEditing(null);
       setInput("");
-      setInputHeight(24);
+      setInputHeight(INPUT_MIN_HEIGHT);
+      setPasted([]);
       return;
     }
+    setPasted([]);
     void runStream({ mode: "chat", message: body, attachmentIds: files.map((file) => file.id) });
-  }, [busy, editing, files, input, runStream]);
+  }, [busy, editing, files, input, pasted, runStream]);
 
   const stop = useCallback(() => {
     controllerRef.current?.abort();
@@ -370,9 +425,10 @@ export default function MikoScreen() {
     controllerRef.current?.abort();
     setActiveId(null);
     setInput("");
-    setInputHeight(24);
+    setInputHeight(INPUT_MIN_HEIGHT);
     setEditing(null);
     setFiles([]);
+    setPasted([]);
     setStreamError(null);
     setDrawerOpen(false);
   };
@@ -618,11 +674,9 @@ export default function MikoScreen() {
         backgroundColor: C.surface,
         borderWidth: 1,
         borderColor: focused ? C.cobalt : C.line,
-        borderRadius: 24,
-        paddingHorizontal: 12,
-        paddingVertical: 10,
-        minHeight: COMPOSER_MIN_HEIGHT,
-        maxHeight: COMPOSER_MAX_HEIGHT,
+        borderRadius: 26,
+        paddingHorizontal: 10,
+        paddingVertical: 6,
         shadowColor: "#101014",
         shadowOpacity: focused ? 0.1 : 0.05,
         shadowRadius: focused ? 18 : 10,
@@ -630,6 +684,42 @@ export default function MikoScreen() {
         elevation: focused ? 3 : 1,
       }}
     >
+      {pasted.length > 0 ? (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, paddingTop: 4 }}>
+          {pasted.map((block) => (
+            <View
+              key={block.id}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 6,
+                borderWidth: 1,
+                borderColor: C.line,
+                borderRadius: RADIUS.pill,
+                paddingLeft: 10,
+                paddingRight: 4,
+                paddingVertical: 4,
+                backgroundColor: C.subtle,
+                maxWidth: "100%",
+              }}
+            >
+              <Feather name="clipboard" size={12} color={C.muted} />
+              <Txt variant="caption" color={C.ink} numberOfLines={1} style={{ flexShrink: 1 }}>
+                Pasted text · {block.text.length.toLocaleString()} characters
+              </Txt>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Remove pasted text"
+                onPress={() => setPasted((current) => current.filter((row) => row.id !== block.id))}
+                hitSlop={6}
+                style={{ padding: 4 }}
+              >
+                <Feather name="x" size={12} color={C.muted} />
+              </Pressable>
+            </View>
+          ))}
+        </View>
+      ) : null}
       {files.length > 0 ? (
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 8 }}>
           {files.map((file) => (
@@ -678,7 +768,8 @@ export default function MikoScreen() {
             onPress={() => {
     setEditing(null);
               setInput("");
-              setInputHeight(24);
+              setInputHeight(INPUT_MIN_HEIGHT);
+              setPasted([]);
             }}
             style={{ padding: 4 }}
           >
@@ -698,19 +789,27 @@ export default function MikoScreen() {
           style={{ marginBottom: 1 }}
         />
         <TextInput
+          ref={inputRef}
           testID="miko-input"
           value={input}
           onChangeText={setInput}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           onContentSizeChange={(event) => {
-            const next = Math.min(INPUT_MAX_HEIGHT, Math.max(24, Math.round(event.nativeEvent.contentSize.height)));
+            const next = Math.min(
+              INPUT_MAX_HEIGHT,
+              Math.max(INPUT_MIN_HEIGHT, Math.ceil(event.nativeEvent.contentSize.height)),
+            );
             setInputHeight(next);
           }}
           onKeyPress={(event) => {
-            const native = event.nativeEvent as { key?: string; shiftKey?: boolean };
+            const native = event.nativeEvent as { key?: string; shiftKey?: boolean; isComposing?: boolean; keyCode?: number };
             if (Platform.OS !== "web") return;
             if (native.key !== "Enter" || native.shiftKey) return;
+            // A phone keyboard, or an input method that is still composing,
+            // must be able to start a new line.
+            if (native.isComposing || native.keyCode === 229) return;
+            if (touchFirst()) return;
             event.preventDefault?.();
             send();
           }}
@@ -718,21 +817,25 @@ export default function MikoScreen() {
           placeholderTextColor={C.faint}
           accessibilityLabel="Message Miko"
           multiline
-          maxLength={4000}
+          maxLength={MESSAGE_MAX_CHARS}
           style={{
             flex: 1,
-            minHeight: 24,
+            minHeight: INPUT_MIN_HEIGHT,
             height: inputHeight,
             maxHeight: INPUT_MAX_HEIGHT,
-            paddingTop: 8,
-            paddingBottom: 8,
+            paddingTop: 12,
+            paddingBottom: 12,
             paddingHorizontal: 4,
             color: C.ink,
             backgroundColor: "transparent",
             fontFamily: F.sansRegular,
             fontSize: 16,
-            lineHeight: 24,
+            lineHeight: 22,
             textAlignVertical: "top",
+            // The composer border already shows focus, so the web input has no
+            // second box drawn around it.
+            outlineStyle: "solid",
+            outlineWidth: 0,
           }}
         />
         {busy ? (
@@ -756,22 +859,22 @@ export default function MikoScreen() {
             testID="miko-send"
             accessibilityRole="button"
             accessibilityLabel="Send message"
-            accessibilityState={{ disabled: (!input.trim() && files.length === 0) || busy, busy }}
+            accessibilityState={{ disabled: (!input.trim() && files.length === 0 && pasted.length === 0) || busy, busy }}
             onPress={send}
-            disabled={(!input.trim() && files.length === 0) || busy}
+            disabled={(!input.trim() && files.length === 0 && pasted.length === 0) || busy}
             style={{
               width: 40,
               height: 40,
               borderRadius: 20,
               alignItems: "center",
               justifyContent: "center",
-              backgroundColor: (!input.trim() && files.length === 0) || busy ? C.line : C.cobalt,
+              backgroundColor: (!input.trim() && files.length === 0 && pasted.length === 0) || busy ? C.line : C.cobalt,
             }}
           >
             {uploading > 0 ? (
               <ActivityIndicator size="small" color={C.onAccent} />
             ) : (
-              <Feather name="arrow-up" size={18} color={(!input.trim() && files.length === 0) || busy ? C.muted : C.onAccent} />
+              <Feather name="arrow-up" size={18} color={(!input.trim() && files.length === 0 && pasted.length === 0) || busy ? C.muted : C.onAccent} />
             )}
           </Pressable>
         )}
@@ -1058,7 +1161,7 @@ export default function MikoScreen() {
               <View style={{ backgroundColor: C.errorSurface, borderRadius: RADIUS.md, padding: 12, gap: 8 }}>
                 <Txt variant="body" color={C.error}>{streamError}</Txt>
                 <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
-                  {activeId && lastMessage?.role !== "user" ? (
+                  {activeId ? (
                     <Button title="Try again" small variant="ghost" onPress={() => void runStream({ mode: "regenerate" })} />
                   ) : null}
                   <Button title="Dismiss" small variant="ghost" onPress={() => setStreamError(null)} />
@@ -1128,9 +1231,9 @@ export default function MikoScreen() {
                 </Txt>
               ) : null}
               <Txt variant="caption" color={C.faint} numberOfLines={2}>
-                {Platform.OS === "web"
-                  ? "Press Enter to send, Shift+Enter for a new line. Files wait for an administrator review before Miko can read them."
-                  : "Miko may be wrong. Check code before you run it. Files wait for an administrator review."}
+                {Platform.OS === "web" && !touchFirst()
+                  ? "Press Enter to send, Shift+Enter for a new line. A long paste becomes a removable chip. Files wait for an administrator review before Miko can read them."
+                  : "Tap send when you are ready. The return key starts a new line. Files wait for an administrator review before Miko can read them."}
               </Txt>
             </View>
           </View>

@@ -223,7 +223,8 @@ async function startServer() {
           userId: ctx?.user?.id ?? null,
           metadata: { code: error.code },
         });
-        console.error("[trpc]", path, error.code, error.message);
+        const cause = error.cause instanceof Error ? error.cause.message : error.cause;
+        console.error("[trpc]", path, error.code, error.message, cause ? `| cause: ${String(cause)}` : "");
       },
     }),
   );

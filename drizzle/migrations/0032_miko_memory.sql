@@ -24,6 +24,33 @@ create table if not exists miko_preferences (
 -- The attachments table stores the target type in a text column with no check
 -- constraint. Miko chat files use the value 'miko'; no column change is needed.
 
+-- Row level security. Supabase turns RLS on for every new table, so a policy
+-- is required or the runtime role reads and writes nothing.
+do $$
+begin
+  if not exists (
+    select 1 from pg_policies
+    where schemaname = 'public' and tablename = 'miko_memories' and policyname = 'owner_access'
+  ) then
+    create policy owner_access on public.miko_memories for all to mangucodes_app
+      using (("userId" = public.current_user_id()) or public.is_service_request())
+      with check (("userId" = public.current_user_id()) or public.is_service_request());
+  end if;
+
+  if not exists (
+    select 1 from pg_policies
+    where schemaname = 'public' and tablename = 'miko_preferences' and policyname = 'owner_access'
+  ) then
+    create policy owner_access on public.miko_preferences for all to mangucodes_app
+      using (("userId" = public.current_user_id()) or public.is_service_request())
+      with check (("userId" = public.current_user_id()) or public.is_service_request());
+  end if;
+end $$;
+
+grant usage, select on sequence miko_memories_id_seq to mangucodes_app;
+
 -- Rollback:
+-- drop policy if exists owner_access on miko_preferences;
+-- drop policy if exists owner_access on miko_memories;
 -- drop table if exists miko_preferences;
 -- drop table if exists miko_memories;

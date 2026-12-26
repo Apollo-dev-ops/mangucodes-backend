@@ -55,6 +55,34 @@ export type MikoStreamInput = z.infer<typeof mikoStreamSchema>;
 
 type SendEvent = (event: string, data: unknown) => void;
 
+/**
+ * Drizzle reports only its own wrapper message. The driver cause carries the
+ * real reason (a missing table, a closed connection), so read it out for the
+ * log. Nothing here is sent to the client.
+ */
+function describeCause(error: unknown): string {
+  const parts: string[] = [];
+  let current: unknown = error;
+  for (let depth = 0; current && depth < 4; depth += 1) {
+    const message = current instanceof Error ? current.message : String(current);
+    const code = (current as { code?: unknown }).code;
+    parts.push(typeof code === "string" ? `${code}: ${message}` : message);
+    current = (current as { cause?: unknown }).cause;
+  }
+  return parts.join(" <- ");
+}
+
+/** The Miko tables were never created in this database. */
+function missingChatStore(error: unknown): boolean {
+  let current: unknown = error;
+  for (let depth = 0; current && depth < 4; depth += 1) {
+    if ((current as { code?: string }).code === "42P01") return true;
+    if (current instanceof Error && /relation .* does not exist/i.test(current.message)) return true;
+    current = (current as { cause?: unknown }).cause;
+  }
+  return false;
+}
+
 function sendError(res: Response, status: number, message: string, retryAfterMs?: number) {
   if (res.headersSent) return;
   if (status === 429 && typeof retryAfterMs === "number") setRetryAfterHeader(res, retryAfterMs);
@@ -308,8 +336,10 @@ export async function handleMikoChatStream(req: Request, res: Response): Promise
       error,
     });
   } catch (caught) {
-    const message = "Miko could not finish an answer this time. Please try again.";
-    console.error("[miko] stream failed", caught instanceof Error ? caught.message : caught);
+    console.error("[miko] stream failed", describeCause(caught));
+    const message = missingChatStore(caught)
+      ? "The chat store is not ready yet. Ask an administrator to apply migrations 0031 and 0032."
+      : "Miko could not finish an answer this time. Please try again.";
     send("error", { message });
   } finally {
     req.off("close", onClose);

@@ -34,6 +34,45 @@ create table if not exists miko_messages (
 create index if not exists miko_messages_conversation_idx
   on miko_messages ("conversationId", "id");
 
+-- Row level security. Supabase turns RLS on for every new table, so a policy
+-- is required or the runtime role reads and writes nothing.
+do $$
+begin
+  if not exists (
+    select 1 from pg_policies
+    where schemaname = 'public' and tablename = 'miko_conversations' and policyname = 'owner_access'
+  ) then
+    create policy owner_access on public.miko_conversations for all to mangucodes_app
+      using (("userId" = public.current_user_id()) or public.is_service_request())
+      with check (("userId" = public.current_user_id()) or public.is_service_request());
+  end if;
+
+  if not exists (
+    select 1 from pg_policies
+    where schemaname = 'public' and tablename = 'miko_messages' and policyname = 'owner_access'
+  ) then
+    create policy owner_access on public.miko_messages for all to mangucodes_app
+      using (
+        exists (
+          select 1 from public.miko_conversations c
+          where c.id = miko_messages."conversationId"
+        ) or public.is_service_request()
+      )
+      with check (
+        exists (
+          select 1 from public.miko_conversations c
+          where c.id = miko_messages."conversationId"
+        ) or public.is_service_request()
+      );
+  end if;
+end $$;
+
+-- The runtime role needs the id sequences as well as the tables.
+grant usage, select on sequence miko_conversations_id_seq to mangucodes_app;
+grant usage, select on sequence miko_messages_id_seq to mangucodes_app;
+
 -- Rollback:
+-- drop policy if exists owner_access on miko_messages;
+-- drop policy if exists owner_access on miko_conversations;
 -- drop table if exists miko_messages;
 -- drop table if exists miko_conversations;

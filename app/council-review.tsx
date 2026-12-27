@@ -78,7 +78,7 @@ export default function CouncilReviewScreen() {
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
           <Badge label={`${status.data.seats.length} seats`} tone="info" />
           <Badge label={`${status.data.defaultSeats} per review`} />
-          <Badge label={status.data.nvidiaConfigured ? "NVIDIA ready" : "NVIDIA missing"} tone={status.data.nvidiaConfigured ? "success" : "danger"} />
+          <Badge label={status.data.nvidiaConfigured ? "Provider ready" : "Provider missing"} tone={status.data.nvidiaConfigured ? "success" : "danger"} />
           <Badge label={status.data.groqConfigured ? "Groq ready" : "Groq missing"} tone={status.data.groqConfigured ? "success" : "danger"} />
         </View>
       ) : null}

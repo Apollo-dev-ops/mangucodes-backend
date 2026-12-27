@@ -39,14 +39,20 @@ export async function apiCall<T>(endpoint: string, options: RequestInit = {}): P
   }
   const baseUrl = getApiBaseUrl().replace(/\/$/, "");
   const endpointPath = endpoint.startsWith("/") ? endpoint : `/${endpoint}`;
-  const response = await fetch(baseUrl ? `${baseUrl}${endpointPath}` : endpointPath, {
-    ...options,
-    headers,
-    credentials: "include",
-  });
+  let response: Response;
+  try {
+    response = await fetch(baseUrl ? `${baseUrl}${endpointPath}` : endpointPath, {
+      ...options,
+      headers,
+      credentials: "include",
+    });
+  } catch {
+    throw new ApiError(OFFLINE, 0);
+  }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new ApiError(data?.message || "Request failed. Try again.", response.status, data?.code);
+    const message = (data && typeof data.message === "string" && data.message) || describeHttpStatus(response.status);
+    throw new ApiError(message, response.status, data?.code);
   }
   return data as T;
 }

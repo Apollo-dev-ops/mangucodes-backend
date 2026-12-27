@@ -237,7 +237,7 @@ export default function CommunityScreen() {
                     <Txt variant="caption" color={C.muted} numberOfLines={1}>@{member.username}</Txt>
                   </View>
                 </Pressable>
-                <Button title="Follow" variant="outline" small fullWidth onPress={() => followSuggestion.mutate({ username: member.username })} loading={followSuggestion.isPending} style={{ marginTop: 8 }} />
+                <Button title="Follow" variant="outline" small fullWidth onPress={() => followSuggestion.mutate({ username: member.username })} loading={followSuggestion.isPending && followSuggestion.variables?.username === member.username} style={{ marginTop: 8 }} />
               </Card>
             ))}
           </ScrollView>

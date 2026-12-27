@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { getUserMessage } from "@/lib/userError";
 import { Platform, ScrollView, TextInput, View } from "react-native";
 
 import { BackBar, Button, Card, EmptyState, LoadingView, Screen, Txt } from "@/components/kit";
@@ -179,7 +180,7 @@ export default function LiveScreen() {
       const updated = await recordLiveRoom(res.room ?? name);
       setRecentRooms(updated);
     } catch (e: any) {
-      setError(e?.message ?? "Could not join the room.");
+      setError(getUserMessage(e, "Could not join the room."));
     }
   };
 
@@ -268,7 +269,7 @@ export default function LiveScreen() {
           audio={true}
           video={true}
           onDisconnected={() => leave()}
-          onError={(e: any) => setError(e?.message ?? "Connection failed.")}
+          onError={(e: any) => setError(getUserMessage(e, "Connection failed."))}
           style={{ flex: 1, minHeight: 480, borderRadius: 12, overflow: "hidden" }}
         >
           <VideoConferenceWeb />

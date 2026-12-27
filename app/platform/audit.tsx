@@ -1,4 +1,5 @@
 import React from "react";
+import { getUserMessage } from "@/lib/userError";
 import { View } from "react-native";
 
 import { Card, ErrorView, LoadingView, Txt } from "@/components/kit";
@@ -20,8 +21,8 @@ export default function PlatformAuditScreen() {
         subtitle="Tool calls, role changes, judge reviews and model registrations, newest first."
       >
         {audit.isLoading || tools.isLoading ? <LoadingView label="Reading audit records" /> : null}
-        {audit.isError ? <ErrorView message={audit.error.message} onRetry={() => audit.refetch()} /> : null}
-        {tools.isError ? <ErrorView message={tools.error.message} onRetry={() => tools.refetch()} /> : null}
+        {audit.isError ? <ErrorView message={getUserMessage(audit.error)} onRetry={() => audit.refetch()} /> : null}
+        {tools.isError ? <ErrorView message={getUserMessage(tools.error)} onRetry={() => tools.refetch()} /> : null}
 
         {audit.data ? (
           <>

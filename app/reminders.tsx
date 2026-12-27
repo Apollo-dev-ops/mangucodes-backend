@@ -1,4 +1,5 @@
 import { useDesignColors } from "@/hooks/use-design-colors";
+import { getUserMessage } from "@/lib/userError";
 import { useResponsive } from "@/hooks/use-responsive";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -27,7 +28,7 @@ export default function RemindersScreen() {
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 30, width: "100%", maxWidth: 880, alignSelf: "center" }}>
         <Txt variant="label" color={C.cobalt}>UPCOMING</Txt>
         <Txt variant="display" level={1} style={{ marginTop: 4 }}>Reminders.</Txt>
-        {query.isLoading ? <LoadingView /> : query.isError ? <ErrorView message={query.error.message} onRetry={() => query.refetch()} /> : query.data?.items.length ? (
+        {query.isLoading ? <LoadingView /> : query.isError ? <ErrorView message={getUserMessage(query.error)} onRetry={() => query.refetch()} /> : query.data?.items.length ? (
           <View style={{ gap: 8, marginTop: 20 }}>
             {query.data.items.map((r) => (
               <Card key={r.id} style={{ padding: 13 }}>

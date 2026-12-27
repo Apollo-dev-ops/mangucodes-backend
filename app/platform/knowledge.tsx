@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { getUserMessage } from "@/lib/userError";
 import { View } from "react-native";
 
 import { Button, Card, Dialog, ErrorView, LoadingView, SearchField, Txt } from "@/components/kit";
@@ -35,7 +36,7 @@ export default function PlatformKnowledgeScreen() {
         subtitle="Miko and Judge search verified documents. The producing embedding model is shown for every row."
       >
         {list.isLoading ? <LoadingView label="Reading knowledge documents" /> : null}
-        {list.isError ? <ErrorView message={list.error.message} onRetry={() => list.refetch()} /> : null}
+        {list.isError ? <ErrorView message={getUserMessage(list.error)} onRetry={() => list.refetch()} /> : null}
 
         <Notice>
           Vectors are stored as JSONB and ranked in the application over up to 200 verified rows. There is no vector index.

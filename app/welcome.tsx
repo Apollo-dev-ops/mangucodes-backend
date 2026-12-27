@@ -1,4 +1,5 @@
 import { useResponsive } from "@/hooks/use-responsive";
+import { getUserMessage } from "@/lib/userError";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -56,8 +57,8 @@ export default function Welcome() {
       }
     } catch (e) {
       const err = e instanceof Error ? e : new Error("We couldn't complete that request. Please try again.");
-      if (err instanceof Api.ApiError && err.code === "EMAIL_NOT_VERIFIED") { setMessage(err.message); setVerificationNeeded(true); }
-      else setError(err.message || "We couldn't sign you in. Check your details and try again.");
+      if (err instanceof Api.ApiError && err.code === "EMAIL_NOT_VERIFIED") { setMessage(getUserMessage(err)); setVerificationNeeded(true); }
+      else setError(getUserMessage(err, "We couldn't sign you in. Check your details and try again."));
     } finally { setBusy(false); }
   };
 

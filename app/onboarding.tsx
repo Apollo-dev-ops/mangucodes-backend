@@ -1,4 +1,5 @@
 import { useResponsive } from "@/hooks/use-responsive";
+import { getUserMessage } from "@/lib/userError";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -82,7 +83,7 @@ export default function Onboarding() {
       await utils.home.dashboard.invalidate();
       router.replace("/(tabs)");
     } catch (mutationError) {
-      setError(mutationError instanceof Error ? mutationError.message : "Could not save your profile. Try again.");
+      setError(getUserMessage(mutationError, "Could not save your profile. Try again."));
     }
   };
 

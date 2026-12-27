@@ -1,4 +1,5 @@
 import { Feather } from "@expo/vector-icons";
+import { getUserMessage } from "@/lib/userError";
 import { useRouter } from "expo-router";
 import React from "react";
 import { Pressable, RefreshControl, ScrollView, View } from "react-native";
@@ -99,7 +100,7 @@ export default function CoursesScreen() {
             <Skeleton height={110} />
           </View>
         ) : list.isError ? (
-          <ErrorView message={list.error.message} onRetry={() => list.refetch()} />
+          <ErrorView message={getUserMessage(list.error)} onRetry={() => list.refetch()} />
         ) : !list.data?.length ? (
           <EmptyState icon="award" title="No courses yet" body="A mentor can build the first course from learning paths." action="Build a course" onAction={() => router.push("/course-builder")} />
         ) : (

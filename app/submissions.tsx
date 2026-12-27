@@ -1,4 +1,5 @@
 import { useResponsive } from "@/hooks/use-responsive";
+import { getUserMessage } from "@/lib/userError";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -67,7 +68,7 @@ export default function SubmissionsScreen() {
         {query.isLoading ? (
           <LoadingView />
         ) : query.isError ? (
-          <ErrorView message={query.error.message} onRetry={() => query.refetch()} />
+          <ErrorView message={getUserMessage(query.error)} onRetry={() => query.refetch()} />
         ) : rows.length ? (
           <View style={{ gap: 9, marginTop: 16 }}>
             {rows.map((submission) => {

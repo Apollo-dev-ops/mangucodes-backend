@@ -1,4 +1,5 @@
 import React from "react";
+import { getUserMessage } from "@/lib/userError";
 
 import { Card, ErrorView, LoadingView, Txt } from "@/components/kit";
 import { AdminGate, Notice, PlatformPage, Row, StatGrid } from "@/components/platform/bits";
@@ -17,7 +18,7 @@ export default function PlatformMikoScreen() {
         subtitle="Miko answers from the configured provider. Conversations are stored per user and never listed here."
       >
         {query.isLoading ? <LoadingView label="Reading Miko state" /> : null}
-        {query.isError ? <ErrorView message={query.error.message} onRetry={() => query.refetch()} /> : null}
+        {query.isError ? <ErrorView message={getUserMessage(query.error)} onRetry={() => query.refetch()} /> : null}
 
         {query.data ? (
           <>

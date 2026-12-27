@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { getUserMessage } from "@/lib/userError";
 import { Pressable, ScrollView, TextInput, View } from "react-native";
 
 import { BackBar, Card, Screen, Txt } from "@/components/kit";
@@ -61,7 +62,7 @@ export default function RoleBuilderScreen() {
       >
         <Card style={{ padding: 12, marginTop: 16 }}><Txt variant="bodyBold">Create role</Txt></Card>
       </Pressable>
-      {create.isError ? <Txt variant="caption" color={C.error} style={{ marginTop: 8 }}>{create.error?.message}</Txt> : null}
+      {create.isError ? <Txt variant="caption" color={C.error} style={{ marginTop: 8 }}>{getUserMessage(create.error)}</Txt> : null}
       {create.isSuccess ? <Txt variant="caption" color={C.success} style={{ marginTop: 8 }}>Role created.</Txt> : null}
     </ScrollView>
   );

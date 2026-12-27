@@ -1,4 +1,5 @@
 import React from "react";
+import { getUserMessage } from "@/lib/userError";
 import { Pressable, ScrollView, View } from "react-native";
 
 import { BackBar, Card, EmptyState, ErrorView, LoadingView, Screen, Txt } from "@/components/kit";
@@ -27,7 +28,7 @@ export default function ApprovalQueueScreen() {
       <ScrollView contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: 36 }}>
         <Txt variant="label" color={C.cobalt}>GOVERNANCE</Txt>
         <Txt variant="display" style={{ marginTop: 4 }}>Approval queue.</Txt>
-        {pending.isLoading ? <LoadingView label="Loading" /> : pending.isError ? <ErrorView message={pending.error?.message} onRetry={() => pending.refetch()} /> : (
+        {pending.isLoading ? <LoadingView label="Loading" /> : pending.isError ? <ErrorView message={getUserMessage(pending.error)} onRetry={() => pending.refetch()} /> : (
           <View style={{ gap: 8, marginTop: 12 }}>
             {(pending.data ?? []).length === 0 ? <EmptyState icon="check" title="No pending approvals." /> : null}
             {(pending.data ?? []).map((a: any) => (

@@ -1,4 +1,5 @@
 import { useResponsive } from "@/hooks/use-responsive";
+import { getUserMessage } from "@/lib/userError";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { Feather } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -130,7 +131,7 @@ export default function ProjectFormScreen() {
         router.replace(`/project/${result.slug}`);
       }
     } catch (mutationError) {
-      setError(mutationError instanceof Error ? mutationError.message : "Could not save the project.");
+      setError(getUserMessage(mutationError, "Could not save the project."));
     }
   };
 
@@ -213,7 +214,7 @@ export default function ProjectFormScreen() {
                       </View>
 
                       {githubRepositories.isLoading ? <Txt variant="caption" color={C.muted}>Loading repositories from GitHub…</Txt> : null}
-                      {githubRepositories.isError ? <Txt variant="caption" color={C.red}>{githubRepositories.error.message}</Txt> : null}
+                      {githubRepositories.isError ? <Txt variant="caption" color={C.red}>{getUserMessage(githubRepositories.error)}</Txt> : null}
 
                       {githubRepositories.data?.installationRequired ? (
                         <View style={{ gap: 7 }}>

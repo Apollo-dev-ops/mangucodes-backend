@@ -1,4 +1,5 @@
 import React from "react";
+import { getUserMessage } from "@/lib/userError";
 import { View } from "react-native";
 
 import { Button, Card, ErrorView, LoadingView, Txt } from "@/components/kit";
@@ -27,7 +28,7 @@ export default function PlatformJudgeScreen() {
         subtitle="Test results stay authoritative. AI reasoning runs beside them and never replaces a passing or failing test."
       >
         {summary.isLoading ? <LoadingView label="Reading judge state" /> : null}
-        {summary.isError ? <ErrorView message={summary.error.message} onRetry={() => summary.refetch()} /> : null}
+        {summary.isError ? <ErrorView message={getUserMessage(summary.error)} onRetry={() => summary.refetch()} /> : null}
 
         {summary.data ? (
           <>

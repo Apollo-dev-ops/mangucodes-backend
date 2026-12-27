@@ -1,4 +1,5 @@
 import { useResponsive } from "@/hooks/use-responsive";
+import { getUserMessage } from "@/lib/userError";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -84,7 +85,7 @@ export default function FollowersScreen() {
 
         <View style={{ marginTop: 16, gap: 8 }}>
           {active.isLoading ? <LoadingView label="Loading members" /> : null}
-          {active.isError ? <ErrorView message={active.error?.message ?? "Could not load members."} onRetry={() => active.refetch()} /> : null}
+          {active.isError ? <ErrorView message={getUserMessage(active.error, "Could not load members.")} onRetry={() => active.refetch()} /> : null}
           {rows.map((row) => (
             <Card key={row.userId} style={{ padding: 12 }}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flexWrap: "wrap", rowGap: 10 }}>

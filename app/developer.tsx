@@ -1,4 +1,5 @@
 import { Feather } from "@expo/vector-icons";
+import { getUserMessage } from "@/lib/userError";
 import { useRouter } from "expo-router";
 import React, { useState } from "react";
 import { ScrollView, View } from "react-native";
@@ -74,7 +75,7 @@ export default function DeveloperScreen() {
         {overview.isLoading ? (
           <LoadingView label="Loading projects" />
         ) : overview.isError ? (
-          <ErrorView message={overview.error.message} onRetry={() => overview.refetch()} />
+          <ErrorView message={getUserMessage(overview.error)} onRetry={() => overview.refetch()} />
         ) : !overview.data?.projects.length ? (
           <EmptyState
             icon="github"
@@ -107,7 +108,7 @@ export default function DeveloperScreen() {
 
                 <SectionHeader label="PULL REQUESTS" title="Recent" />
                 {pullRequests.isLoading ? <LoadingView label="Loading pull requests" /> : pullRequests.isError ? (
-                  <ErrorView message={pullRequests.error.message} onRetry={() => pullRequests.refetch()} />
+                  <ErrorView message={getUserMessage(pullRequests.error)} onRetry={() => pullRequests.refetch()} />
                 ) : !pullRequests.data?.length ? (
                   <Txt variant="caption" color={C.faint}>No pull requests yet. The webhook adds them when GitHub sends an event.</Txt>
                 ) : (
@@ -129,7 +130,7 @@ export default function DeveloperScreen() {
 
                 <SectionHeader label="ISSUES" title="Recent" />
                 {issues.isLoading ? <LoadingView label="Loading issues" /> : issues.isError ? (
-                  <ErrorView message={issues.error.message} onRetry={() => issues.refetch()} />
+                  <ErrorView message={getUserMessage(issues.error)} onRetry={() => issues.refetch()} />
                 ) : !issues.data?.length ? (
                   <Txt variant="caption" color={C.faint}>No issues yet.</Txt>
                 ) : (
@@ -151,7 +152,7 @@ export default function DeveloperScreen() {
 
                 <SectionHeader label="WEBHOOK LOG" title="Recent deliveries" />
                 {deliveries.isLoading ? <LoadingView label="Loading deliveries" /> : deliveries.isError ? (
-                  <ErrorView message={deliveries.error.message} onRetry={() => deliveries.refetch()} />
+                  <ErrorView message={getUserMessage(deliveries.error)} onRetry={() => deliveries.refetch()} />
                 ) : !deliveries.data?.length ? (
                   <Txt variant="caption" color={C.faint}>
                     No deliveries yet. Add a webhook in the GitHub App settings: URL /api/github/webhook, events Pull requests and Issues, and the same secret as GITHUB_WEBHOOK_SECRET.

@@ -1,4 +1,5 @@
 import { Feather } from "@expo/vector-icons";
+import { getUserMessage } from "@/lib/userError";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useState } from "react";
 import { Linking, Platform, ScrollView, View } from "react-native";
@@ -63,7 +64,7 @@ export default function ConnectedServicesScreen() {
       if (Platform.OS === "web" && typeof window !== "undefined") window.location.assign(result.url);
       else await Linking.openURL(result.url);
     } catch (mutationError) {
-      setError(mutationError instanceof Error ? mutationError.message : "Could not start the connection.");
+      setError(getUserMessage(mutationError, "Could not start the connection."));
     }
   };
 
@@ -96,7 +97,7 @@ export default function ConnectedServicesScreen() {
         {error ? <Txt variant="caption" color={C.red} style={{ marginTop: 12 }}>{error}</Txt> : null}
 
         {services.isLoading ? <LoadingView label="Checking services" /> : services.isError ? (
-          <ErrorView message={services.error.message} onRetry={() => services.refetch()} />
+          <ErrorView message={getUserMessage(services.error)} onRetry={() => services.refetch()} />
         ) : (
           <View style={{ gap: 10, marginTop: 16 }}>
             {(services.data?.services ?? []).map((service) => (
@@ -190,7 +191,7 @@ export default function ConnectedServicesScreen() {
                   setError(null);
                   if (!channelId) return setError("Pick a Commons channel.");
                   if (!/^\d{5,32}$/.test(discordChannelId.trim())) return setError("Use the numeric Discord channel ID.");
-                  upsertBridge.mutate({ channelId, discordChannelId: discordChannelId.trim(), enabled: true }, { onSuccess: () => setDiscordChannelId(""), onError: (mutationError) => setError(mutationError.message) });
+                  upsertBridge.mutate({ channelId, discordChannelId: discordChannelId.trim(), enabled: true }, { onSuccess: () => setDiscordChannelId(""), onError: (mutationError) => setError(getUserMessage(mutationError)) });
                 }}
               />
               {(bridges.data ?? []).map((row) => (

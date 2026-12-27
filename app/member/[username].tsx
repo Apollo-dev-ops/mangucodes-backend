@@ -1,4 +1,5 @@
 import { useResponsive } from "@/hooks/use-responsive";
+import { getUserMessage } from "@/lib/userError";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { Feather } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -38,7 +39,7 @@ export default function MemberScreen() {
     return (
       <Screen responsive={responsive}>
         <BackBar />
-        <ErrorView message={query.error?.message ?? "This member could not be found."} onRetry={() => query.refetch()} />
+        <ErrorView message={getUserMessage(query.error, "This member could not be found.")} onRetry={() => query.refetch()} />
       </Screen>
     );
   }

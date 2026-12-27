@@ -1,4 +1,5 @@
 import { Feather } from "@expo/vector-icons";
+import { getUserMessage } from "@/lib/userError";
 import * as WebBrowser from "expo-web-browser";
 import React, { useState } from "react";
 import { Platform, Pressable, ScrollView, View } from "react-native";
@@ -72,7 +73,7 @@ export default function KahootScreen() {
       setNotice("Quiz added. Pick a start time to schedule a session.");
       refreshQuizzes();
     } catch (mutationError) {
-      setError(mutationError instanceof Error ? mutationError.message : "Could not add the quiz.");
+      setError(getUserMessage(mutationError, "Could not add the quiz."));
     }
   };
 
@@ -91,7 +92,7 @@ export default function KahootScreen() {
       refreshQuizzes();
       void utils.kahoot.sessions.invalidate();
     } catch (mutationError) {
-      setError(mutationError instanceof Error ? mutationError.message : "Could not schedule the session.");
+      setError(getUserMessage(mutationError, "Could not schedule the session."));
     }
   };
 
@@ -112,7 +113,7 @@ export default function KahootScreen() {
             <Skeleton height={90} />
           </View>
         ) : sessions.isError ? (
-          <ErrorView message={sessions.error.message} onRetry={() => sessions.refetch()} />
+          <ErrorView message={getUserMessage(sessions.error)} onRetry={() => sessions.refetch()} />
         ) : !sessions.data?.length ? (
           <EmptyState icon="zap" title="No sessions scheduled" body="A host can add a quiz and set a start time." action={user ? "Add a quiz" : undefined} onAction={user ? () => setShowForm(true) : undefined} />
         ) : (
@@ -147,7 +148,7 @@ export default function KahootScreen() {
                       onPress={() =>
                         session.registered
                           ? unregister.mutate({ sessionId: session.id })
-                          : register.mutate({ sessionId: session.id }, { onError: (mutationError) => setError(mutationError.message) })
+                          : register.mutate({ sessionId: session.id }, { onError: (mutationError) => setError(getUserMessage(mutationError)) })
                       }
                     />
                   ) : (

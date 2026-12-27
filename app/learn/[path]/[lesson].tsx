@@ -1,4 +1,5 @@
 import { useResponsive } from "@/hooks/use-responsive";
+import { getUserMessage } from "@/lib/userError";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
@@ -57,7 +58,7 @@ export default function LessonScreen() {
     return (
       <Screen responsive={responsive}>
         <BackBar />
-        <ErrorView message={query.error?.message ?? "This lesson could not be found."} onRetry={() => query.refetch()} />
+        <ErrorView message={getUserMessage(query.error, "This lesson could not be found.")} onRetry={() => query.refetch()} />
       </Screen>
     );
   }
@@ -118,7 +119,7 @@ export default function LessonScreen() {
                 <Button title="Remove" variant="outline" small onPress={() => setVideo.mutate({ lessonId: lesson.id, videoUrl: "" })} loading={setVideo.isPending} />
               ) : null}
             </View>
-            {setVideo.isError ? <Txt variant="caption" color={C.red}>{setVideo.error.message}</Txt> : null}
+            {setVideo.isError ? <Txt variant="caption" color={C.red}>{getUserMessage(setVideo.error)}</Txt> : null}
           </Card>
         ) : null}
 

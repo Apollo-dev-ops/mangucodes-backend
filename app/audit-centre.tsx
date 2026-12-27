@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { getUserMessage } from "@/lib/userError";
 import { ScrollView, TextInput, View } from "react-native";
 
 import { BackBar, Card, EmptyState, ErrorView, LoadingView, Screen, Txt } from "@/components/kit";
@@ -31,7 +32,7 @@ export default function AuditCentreScreen() {
           <TextInput value={scopeType} onChangeText={setScopeType} placeholder="scope type" accessibilityLabel="Scope type" style={{ flex: 1, borderWidth: 1, borderColor: C.border, borderRadius: 8, padding: 8, color: C.foreground }} />
           <TextInput value={limit} onChangeText={setLimit} placeholder="limit" keyboardType="numeric" accessibilityLabel="Limit" style={{ width: 80, borderWidth: 1, borderColor: C.border, borderRadius: 8, padding: 8, color: C.foreground }} />
         </View>
-        {audit.isLoading ? <LoadingView label="Loading" /> : audit.isError ? <ErrorView message={audit.error?.message} onRetry={() => audit.refetch()} /> : (
+        {audit.isLoading ? <LoadingView label="Loading" /> : audit.isError ? <ErrorView message={getUserMessage(audit.error)} onRetry={() => audit.refetch()} /> : (
           <View style={{ gap: 6, marginTop: 12 }}>
             {(audit.data ?? []).length === 0 ? <EmptyState icon="list" title="No audit events." /> : null}
             {(audit.data ?? []).map((e: any) => (

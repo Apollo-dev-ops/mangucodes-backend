@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { getUserMessage } from "@/lib/userError";
 import { Pressable, ScrollView, TextInput, View } from "react-native";
 
 import { BackBar, Badge, Card, EmptyState, ErrorView, LoadingView, Screen, Txt } from "@/components/kit";
@@ -31,7 +32,7 @@ export default function PlatformStaffScreen() {
       <Txt variant="display" style={{ marginTop: 4 }}>Staff &amp; Access.</Txt>
       <Txt variant="body" color={C.muted} style={{ marginTop: 6 }}>Platform role assignments.</Txt>
 
-      {staff.isLoading ? <LoadingView label="Loading staff" /> : staff.isError ? <ErrorView message={staff.error?.message} onRetry={() => staff.refetch()} /> : (
+      {staff.isLoading ? <LoadingView label="Loading staff" /> : staff.isError ? <ErrorView message={getUserMessage(staff.error)} onRetry={() => staff.refetch()} /> : (
         <View style={{ gap: 8, marginTop: 16 }}>
           {(staff.data ?? []).length === 0 ? <EmptyState icon="users" title="No platform assignments yet." /> : null}
           {(staff.data ?? []).map((a: any) => (
@@ -66,7 +67,7 @@ export default function PlatformStaffScreen() {
         <Pressable onPress={() => { if (selectedUserId) assign.mutate({ principalId: selectedUserId, roleKey, scopeType: "platform", reason: "Assigned via Staff & Access" }); }} accessibilityRole="button" accessibilityLabel="Assign role">
           <Card style={{ padding: 12 }}><Txt variant="bodyBold">Assign selected role to user id {selectedUserId ?? "—"}</Txt></Card>
         </Pressable>
-        {assign.isError ? <Txt variant="caption" color={C.error}>{assign.error?.message}</Txt> : null}
+        {assign.isError ? <Txt variant="caption" color={C.error}>{getUserMessage(assign.error)}</Txt> : null}
       </View>
     </ScrollView>
   );

@@ -1,4 +1,5 @@
 import React from "react";
+import { getUserMessage } from "@/lib/userError";
 import { View } from "react-native";
 
 import { Card, ErrorView, LoadingView, Txt } from "@/components/kit";
@@ -20,7 +21,7 @@ export default function PlatformModelsScreen() {
         subtitle="Models come from the server registry. The browser cannot pick an unregistered model."
       >
         {models.isLoading || providers.isLoading ? <LoadingView label="Reading the registry" /> : null}
-        {models.isError ? <ErrorView message={models.error.message} onRetry={() => models.refetch()} /> : null}
+        {models.isError ? <ErrorView message={getUserMessage(models.error)} onRetry={() => models.refetch()} /> : null}
 
         {providers.data ? (
           <Card>

@@ -1,4 +1,5 @@
 import { useResponsive } from "@/hooks/use-responsive";
+import { getUserMessage } from "@/lib/userError";
 import { useNow } from "@/hooks/use-now";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { Feather } from "@expo/vector-icons";
@@ -30,7 +31,7 @@ export default function EventScreen() {
     },
     onError: (error) => {
       utils.events.detail.invalidate({ slug });
-      alert(error.message);
+      alert(getUserMessage(error));
     },
   });
   const cancel = trpc.events.cancel.useMutation({
@@ -52,7 +53,7 @@ export default function EventScreen() {
     return (
       <Screen responsive={responsive}>
         <BackBar />
-        <ErrorView message={query.error?.message ?? "This event could not be found."} onRetry={() => query.refetch()} />
+        <ErrorView message={getUserMessage(query.error, "This event could not be found.")} onRetry={() => query.refetch()} />
       </Screen>
     );
   }

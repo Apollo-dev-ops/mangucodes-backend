@@ -1,4 +1,5 @@
 import { Feather } from "@expo/vector-icons";
+import { getUserMessage } from "@/lib/userError";
 import { useRouter } from "expo-router";
 import React, { useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
@@ -35,7 +36,7 @@ export default function StudyScreen() {
       await utils.study.decks.invalidate();
       router.push(`/study/${result.id}`);
     } catch (mutationError) {
-      setError(mutationError instanceof Error ? mutationError.message : "Could not create the deck.");
+      setError(getUserMessage(mutationError, "Could not create the deck."));
     }
   };
 
@@ -89,7 +90,7 @@ export default function StudyScreen() {
             <Skeleton height={78} />
           </View>
         ) : decks.isError ? (
-          <ErrorView message={decks.error.message} onRetry={() => decks.refetch()} />
+          <ErrorView message={getUserMessage(decks.error)} onRetry={() => decks.refetch()} />
         ) : !decks.data?.length ? (
           <EmptyState icon="layers" title="No decks yet" body="Create the first deck and add a few cards." action="New deck" onAction={() => setShowForm(true)} />
         ) : (

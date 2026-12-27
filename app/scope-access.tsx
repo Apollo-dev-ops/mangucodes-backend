@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { getUserMessage } from "@/lib/userError";
 import { Pressable, ScrollView, TextInput, View } from "react-native";
 
 import { BackBar, Badge, Card, EmptyState, ErrorView, LoadingView, Screen, Txt } from "@/components/kit";
@@ -54,10 +55,10 @@ export default function ScopeAccessScreen() {
         <Pressable onPress={() => { if (Number.isFinite(uid) && roleKey && valid) assign.mutate({ principalId: uid, roleKey, scopeType: scopeType as any, scopeId: sid, reason: "Assigned via scope access" }); }} accessibilityRole="button" accessibilityLabel="Assign">
           <Card style={{ padding: 12, marginTop: 8 }}><Txt variant="bodyBold">Assign selected role</Txt></Card>
         </Pressable>
-        {assign.isError ? <Txt variant="caption" color={C.error}>{assign.error?.message}</Txt> : null}
+        {assign.isError ? <Txt variant="caption" color={C.error}>{getUserMessage(assign.error)}</Txt> : null}
 
         <Txt variant="label" color={C.cobalt} style={{ marginTop: 16 }}>Current assignments</Txt>
-        {valid && (assignments.isLoading ? <LoadingView label="Loading" /> : assignments.isError ? <ErrorView message={assignments.error?.message} onRetry={() => assignments.refetch()} /> : (
+        {valid && (assignments.isLoading ? <LoadingView label="Loading" /> : assignments.isError ? <ErrorView message={getUserMessage(assignments.error)} onRetry={() => assignments.refetch()} /> : (
           <View style={{ gap: 6, marginTop: 8 }}>
             {(assignments.data ?? []).length === 0 ? <EmptyState icon="users" title="No assignments." /> : null}
             {(assignments.data ?? []).map((a: any) => (

@@ -1,4 +1,5 @@
 import { useDesignColors } from "@/hooks/use-design-colors";
+import { getUserMessage } from "@/lib/userError";
 import { useResponsive } from "@/hooks/use-responsive";
 import React, { useState } from "react";
 import { ScrollView, View } from "react-native";
@@ -111,7 +112,7 @@ export default function CouncilReviewScreen() {
           onPress={() => review.mutate({ question: question.trim(), context: context.trim() || undefined })}
         />
         {review.isPending ? <Txt variant="caption" color={C.muted}>Seats are answering. This can take up to a minute.</Txt> : null}
-        {review.isError ? <Txt variant="caption" color={C.error}>{review.error?.message}</Txt> : null}
+        {review.isError ? <Txt variant="caption" color={C.error}>{getUserMessage(review.error)}</Txt> : null}
       </Card>
 
       {review.isPending ? <LoadingView label="Asking the seats" /> : null}

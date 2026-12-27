@@ -1,4 +1,5 @@
 import React from "react";
+import { getUserMessage } from "@/lib/userError";
 import { View } from "react-native";
 
 import { Card, ErrorView, LoadingView, Txt } from "@/components/kit";
@@ -18,7 +19,7 @@ export default function PlatformUsageScreen() {
         subtitle="Token counts come from the provider response of each request and are stored per user per day."
       >
         {query.isLoading ? <LoadingView label="Reading usage" /> : null}
-        {query.isError ? <ErrorView message={query.error.message} onRetry={() => query.refetch()} /> : null}
+        {query.isError ? <ErrorView message={getUserMessage(query.error)} onRetry={() => query.refetch()} /> : null}
 
         {query.data ? (
           <>

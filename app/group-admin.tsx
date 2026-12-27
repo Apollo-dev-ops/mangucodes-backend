@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { getUserMessage } from "@/lib/userError";
 import { Pressable, ScrollView, TextInput, View } from "react-native";
 
 import { BackBar, Badge, Card, EmptyState, ErrorView, LoadingView, Screen, Txt } from "@/components/kit";
@@ -28,7 +29,7 @@ export default function GroupAdminScreen() {
         <Txt variant="label" color={C.cobalt}>GROUP ADMIN</Txt>
         <Txt variant="display" style={{ marginTop: 4 }}>Group conversation roles.</Txt>
         <TextInput value={conversationId} onChangeText={setConversationId} placeholder="Conversation id" keyboardType="numeric" accessibilityLabel="Conversation id" style={{ borderWidth: 1, borderColor: C.border, borderRadius: 8, padding: 8, marginTop: 12, color: C.foreground }} />
-        {valid && (members.isLoading ? <LoadingView label="Loading members" /> : members.isError ? <ErrorView message={members.error?.message} onRetry={() => members.refetch()} /> : (
+        {valid && (members.isLoading ? <LoadingView label="Loading members" /> : members.isError ? <ErrorView message={getUserMessage(members.error)} onRetry={() => members.refetch()} /> : (
           <View style={{ gap: 8, marginTop: 12 }}>
             {(members.data ?? []).map((m: any) => (
               <Card key={m.id} style={{ padding: 12, gap: 6 }}>

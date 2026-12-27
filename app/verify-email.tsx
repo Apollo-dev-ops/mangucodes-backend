@@ -1,4 +1,5 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { getUserMessage } from "@/lib/userError";
 import React, { useEffect, useState } from "react";
 import { ScrollView, View } from "react-native";
 
@@ -31,7 +32,7 @@ export default function VerifyEmail() {
       } catch (e) {
         if (cancelled) return;
         setStatus("error");
-        setMessage(e instanceof Error ? e.message : "Verification failed.");
+        setMessage(getUserMessage(e, "Verification failed."));
       }
     })();
     return () => { cancelled = true; };

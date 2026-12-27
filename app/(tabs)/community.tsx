@@ -1,4 +1,5 @@
 import { Feather } from "@expo/vector-icons";
+import { getUserMessage } from "@/lib/userError";
 import { useRouter, type Href } from "expo-router";
 import React, { useState } from "react";
 import { Pressable, RefreshControl, ScrollView, View } from "react-native";
@@ -252,7 +253,7 @@ export default function CommunityScreen() {
           <Skeleton height={140} />
         </View>
       ) : feed.isError ? (
-        <ErrorView message={feed.error.message} onRetry={() => feed.refetch()} />
+        <ErrorView message={getUserMessage(feed.error)} onRetry={() => feed.refetch()} />
       ) : feed.data?.length ? (
         <Card padded={false}>
           {feed.data.map((post, index) => (

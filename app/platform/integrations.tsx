@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { getUserMessage } from "@/lib/userError";
 import { View } from "react-native";
 
 import { Button, Card, ErrorView, LoadingView, Segmented, Txt } from "@/components/kit";
@@ -41,7 +42,7 @@ export default function PlatformIntegrationsScreen() {
         />
 
         {query.isLoading ? <LoadingView label="Reading events" /> : null}
-        {query.isError ? <ErrorView message={query.error.message} onRetry={() => query.refetch()} /> : null}
+        {query.isError ? <ErrorView message={getUserMessage(query.error)} onRetry={() => query.refetch()} /> : null}
 
         {(query.data ?? []).length === 0 && !query.isLoading ? (
           <Card><Txt variant="body" color={C.muted}>No event matches this filter.</Txt></Card>

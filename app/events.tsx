@@ -1,4 +1,5 @@
 import { useResponsive } from "@/hooks/use-responsive";
+import { getUserMessage } from "@/lib/userError";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -42,7 +43,7 @@ export default function EventsScreen() {
         {query.isLoading ? (
           <LoadingView />
         ) : query.isError ? (
-          <ErrorView message={query.error.message} onRetry={() => query.refetch()} />
+          <ErrorView message={getUserMessage(query.error)} onRetry={() => query.refetch()} />
         ) : (
           <>
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 22, marginBottom: 10 }}>

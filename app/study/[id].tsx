@@ -1,4 +1,5 @@
 import { Feather } from "@expo/vector-icons";
+import { getUserMessage } from "@/lib/userError";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
@@ -57,7 +58,7 @@ export default function DeckScreen() {
     return (
       <Screen responsive={responsive}>
         <BackBar />
-        <ErrorView message={query.error?.message ?? "This deck is missing or private."} onRetry={() => query.refetch()} />
+        <ErrorView message={getUserMessage(query.error, "This deck is missing or private.")} onRetry={() => query.refetch()} />
       </Screen>
     );
   }
@@ -148,7 +149,7 @@ export default function DeckScreen() {
                 onPress={() => {
                   setError(null);
                   if (front.trim().length < 1 || back.trim().length < 1) return setError("Both sides need text.");
-                  addCard.mutate({ deckId, front: front.trim(), back: back.trim() }, { onError: (mutationError) => setError(mutationError.message) });
+                  addCard.mutate({ deckId, front: front.trim(), back: back.trim() }, { onError: (mutationError) => setError(getUserMessage(mutationError)) });
                 }}
               />
               <View style={{ flexDirection: "row", gap: 8 }}>
@@ -157,7 +158,7 @@ export default function DeckScreen() {
                   variant="outline"
                   small
                   loading={updateDeck.isPending}
-                  onPress={() => updateDeck.mutate({ id: deckId, published: deck.status !== "published" }, { onError: (mutationError) => setError(mutationError.message) })}
+                  onPress={() => updateDeck.mutate({ id: deckId, published: deck.status !== "published" }, { onError: (mutationError) => setError(getUserMessage(mutationError)) })}
                   style={{ flex: 1 }}
                 />
                 <Button
@@ -165,7 +166,7 @@ export default function DeckScreen() {
                   variant="outline"
                   small
                   loading={updateDeck.isPending}
-                  onPress={() => updateDeck.mutate({ id: deckId, visibility: deck.visibility === "public" ? "private" : "public" }, { onError: (mutationError) => setError(mutationError.message) })}
+                  onPress={() => updateDeck.mutate({ id: deckId, visibility: deck.visibility === "public" ? "private" : "public" }, { onError: (mutationError) => setError(getUserMessage(mutationError)) })}
                   style={{ flex: 1 }}
                 />
               </View>

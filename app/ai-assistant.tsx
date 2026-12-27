@@ -1,4 +1,5 @@
 import { Feather } from "@expo/vector-icons";
+import { getUserMessage } from "@/lib/userError";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as DocumentPicker from "expo-document-picker";
 import { useRouter } from "expo-router";
@@ -525,7 +526,7 @@ export default function MikoScreen() {
         );
       } catch (error) {
         if (!controller.signal.aborted) {
-          setStreamError(error instanceof Error ? error.message : "Miko could not send the message.");
+          setStreamError(getUserMessage(error, "Miko could not send the message."));
         }
       } finally {
         if (deltaTimer.current) {
@@ -658,7 +659,7 @@ export default function MikoScreen() {
           ]);
           if (activeId) void utils.attachments.list.invalidate();
         } catch (error) {
-          setFileError(error instanceof Error ? error.message : `The file ${asset.name} could not be uploaded.`);
+          setFileError(getUserMessage(error, `The file ${asset.name} could not be uploaded.`));
         } finally {
           setUploading((count) => Math.max(0, count - 1));
           setUploadingFiles((current) => current.filter((name) => name !== asset.name));
@@ -1577,7 +1578,7 @@ export default function MikoScreen() {
             />
           </View>
           {addMemory.error ? (
-            <Txt variant="caption" color={C.error}>{addMemory.error.message}</Txt>
+            <Txt variant="caption" color={C.error}>{getUserMessage(addMemory.error)}</Txt>
           ) : null}
 
           <ScrollView style={{ maxHeight: 240 }} contentContainerStyle={{ gap: 8 }}>

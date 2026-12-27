@@ -1,4 +1,5 @@
 import { Feather } from "@expo/vector-icons";
+import { getUserMessage } from "@/lib/userError";
 import { useRouter, type Href } from "expo-router";
 import React from "react";
 import { RefreshControl, ScrollView, View } from "react-native";
@@ -123,7 +124,7 @@ export default function MeScreen() {
     return (
       <Screen responsive={responsive}>
         <BrandHeader />
-        <ErrorView message={profile.error.message} onRetry={() => profile.refetch()} />
+        <ErrorView message={getUserMessage(profile.error)} onRetry={() => profile.refetch()} />
       </Screen>
     );
   }

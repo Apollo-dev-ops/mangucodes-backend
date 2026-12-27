@@ -1,4 +1,5 @@
 import { Feather } from "@expo/vector-icons";
+import { getUserMessage } from "@/lib/userError";
 import { useRouter } from "expo-router";
 import React, { useState } from "react";
 import { Pressable, RefreshControl, ScrollView, View } from "react-native";
@@ -142,7 +143,7 @@ export default function PracticeScreen() {
             <Skeleton height={56} />
           </View>
         ) : problems.isError ? (
-          <ErrorView message={problems.error.message} onRetry={() => problems.refetch()} />
+          <ErrorView message={getUserMessage(problems.error)} onRetry={() => problems.refetch()} />
         ) : problems.data?.problems.length ? (
           <Card padded={false}>
             {!isMobile ? (

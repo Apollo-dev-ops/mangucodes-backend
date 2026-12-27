@@ -1,4 +1,5 @@
 import { Feather } from "@expo/vector-icons";
+import { getUserMessage } from "@/lib/userError";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React from "react";
 import { Pressable, ScrollView, View } from "react-native";
@@ -32,7 +33,7 @@ export default function CommunityHomeScreen() {
       {communities.isLoading ? (
         <LoadingView label="Loading community" />
       ) : communities.isError ? (
-        <ErrorView message={communities.error?.message} onRetry={() => communities.refetch()} />
+        <ErrorView message={getUserMessage(communities.error)} onRetry={() => communities.refetch()} />
       ) : !community ? (
         <EmptyState icon="users" title="Community not found." body="It may have been removed." />
       ) : (

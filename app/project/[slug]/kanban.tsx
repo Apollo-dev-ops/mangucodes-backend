@@ -1,4 +1,5 @@
 import { Feather } from "@expo/vector-icons";
+import { getUserMessage } from "@/lib/userError";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
@@ -60,7 +61,7 @@ export default function KanbanScreen() {
     return (
       <Screen responsive={responsive}>
         <BackBar />
-        <ErrorView message={projectQuery.error?.message ?? "Project not found."} onRetry={() => projectQuery.refetch()} />
+        <ErrorView message={getUserMessage(projectQuery.error, "Project not found.")} onRetry={() => projectQuery.refetch()} />
       </Screen>
     );
   }
@@ -86,7 +87,7 @@ export default function KanbanScreen() {
           Cards move with the arrows. A merged pull request moves its card to Done. A closed issue does the same.
         </Txt>
 
-        {board.isError ? <ErrorView message={board.error.message} onRetry={() => board.refetch()} /> : null}
+        {board.isError ? <ErrorView message={getUserMessage(board.error)} onRetry={() => board.refetch()} /> : null}
 
         {isOwner ? (
           <Card style={{ marginTop: 14, gap: 9 }}>
@@ -107,7 +108,7 @@ export default function KanbanScreen() {
                 if (title.trim().length < 2) return setError("Write a short card title.");
                 createCard.mutate({ projectId: project.id, title: title.trim(), column }, {
                   onSuccess: () => setTitle(""),
-                  onError: (mutationError) => setError(mutationError.message),
+                  onError: (mutationError) => setError(getUserMessage(mutationError)),
                 });
               }}
             />

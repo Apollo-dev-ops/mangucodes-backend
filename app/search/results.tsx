@@ -1,4 +1,5 @@
 import { useLocalSearchParams, useRouter, type Href } from "expo-router";
+import { getUserMessage } from "@/lib/userError";
 import React, { useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, View } from "react-native";
 
@@ -205,7 +206,7 @@ export default function SearchResultsScreen() {
         {offline ? (
           <ErrorView title="You are offline" message="Check your internet connection, then try again." onRetry={() => query.refetch()} />
         ) : (
-          <ErrorView message={query.error.message || "Search could not complete. Check your connection and try again."} onRetry={() => query.refetch()} />
+          <ErrorView message={getUserMessage(query.error, "Search could not complete. Check your connection and try again.")} onRetry={() => query.refetch()} />
         )}
       </View>
     );

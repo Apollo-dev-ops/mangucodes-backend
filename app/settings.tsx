@@ -1,4 +1,5 @@
 import { Feather } from "@expo/vector-icons";
+import { getUserMessage } from "@/lib/userError";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { startTransition, useEffect, useState } from "react";
 import { Alert, Linking, Platform, Pressable, ScrollView, View } from "react-native";
@@ -109,7 +110,7 @@ export default function SettingsScreen() {
       await utils.profile.me.invalidate();
       setSaved(true);
     } catch (mutationError) {
-      setError(mutationError instanceof Error ? mutationError.message : "Could not save changes.");
+      setError(getUserMessage(mutationError, "Could not save changes."));
     }
   };
 
@@ -130,7 +131,7 @@ export default function SettingsScreen() {
       if (Platform.OS === "web" && typeof window !== "undefined") window.location.assign(result.url);
       else await Linking.openURL(result.url);
     } catch (flowError) {
-      setGithubError(flowError instanceof Error ? flowError.message : "Could not open GitHub. Try again shortly.");
+      setGithubError(getUserMessage(flowError, "Could not open GitHub. Try again shortly."));
     }
   };
 
@@ -145,7 +146,7 @@ export default function SettingsScreen() {
         ? "GitHub was disconnected and the stored authorization was revoked."
         : "GitHub was disconnected from ManguCodes, but automatic token revocation could not be confirmed. Remove ManguCodes from GitHub Settings → Applications if you no longer want to authorize it.");
     } catch (unlinkError) {
-      setGithubError(unlinkError instanceof Error ? unlinkError.message : "Could not disconnect GitHub.");
+      setGithubError(getUserMessage(unlinkError, "Could not disconnect GitHub."));
     }
   };
 
@@ -320,7 +321,7 @@ export default function SettingsScreen() {
                 <Txt variant="caption" color={C.muted} style={{ marginTop: 14 }}>Checking GitHub connection…</Txt>
               ) : githubQuery.isError ? (
                 <Txt variant="caption" color={C.red} style={{ marginTop: 14 }}>
-                  {githubQuery.error.message || "GitHub status is unavailable."}
+                  {getUserMessage(githubQuery.error, "GitHub status is unavailable.")}
                 </Txt>
               ) : githubQuery.data?.connected ? (
                 <>

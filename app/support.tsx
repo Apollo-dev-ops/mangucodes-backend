@@ -1,4 +1,5 @@
 import { useResponsive } from "@/hooks/use-responsive";
+import { getUserMessage } from "@/lib/userError";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -55,7 +56,7 @@ export default function SupportScreen() {
       utils.support.tickets.invalidate();
       utils.notifications.list.invalidate();
     } catch (mutationError) {
-      setError(mutationError instanceof Error ? mutationError.message : "Could not create the ticket.");
+      setError(getUserMessage(mutationError, "Could not create the ticket."));
     }
   };
 
@@ -124,7 +125,7 @@ export default function SupportScreen() {
             {tickets.isLoading ? (
               <View style={{ marginTop: 12 }}><LoadingView label="Loading tickets" /></View>
             ) : tickets.isError ? (
-              <ErrorView message={tickets.error.message} onRetry={() => tickets.refetch()} />
+              <ErrorView message={getUserMessage(tickets.error)} onRetry={() => tickets.refetch()} />
             ) : tickets.data?.length ? (
               <View style={{ gap: 8, marginTop: 12 }}>
                 {tickets.data.map((ticket) => (
@@ -163,7 +164,7 @@ export default function SupportScreen() {
         {resources.isLoading ? (
           <LoadingView />
         ) : resources.isError ? (
-          <ErrorView message={resources.error.message} onRetry={() => resources.refetch()} />
+          <ErrorView message={getUserMessage(resources.error)} onRetry={() => resources.refetch()} />
         ) : (
           Object.entries(grouped).map(([group, items]) => (
             <View key={group} style={{ marginTop: 16 }}>

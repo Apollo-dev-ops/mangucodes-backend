@@ -1,4 +1,5 @@
 import { useDesignColors } from "@/hooks/use-design-colors";
+import { getUserMessage } from "@/lib/userError";
 import { useResponsive } from "@/hooks/use-responsive";
 import React, { useState } from "react";
 import { ScrollView, TextInput, View } from "react-native";
@@ -67,7 +68,7 @@ export default function ModerationScreen() {
                       <Button key={action} title={action} small variant="outline" disabled={!reason.trim()} onPress={() => { if (reason.trim()) resolve.mutate({ reportId: r.id, action, scope: "message", reason: reason.trim() }); }} loading={resolve.isPending} />
                     ))}
                   </View>
-                  {resolve.isError ? <Txt variant="caption" color={C.error}>{resolve.error?.message}</Txt> : null}
+                  {resolve.isError ? <Txt variant="caption" color={C.error}>{getUserMessage(resolve.error)}</Txt> : null}
                 </View>
               ) : null}
             </Card>

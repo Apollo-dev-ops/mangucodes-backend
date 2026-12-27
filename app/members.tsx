@@ -1,4 +1,5 @@
 import { Feather } from "@expo/vector-icons";
+import { getUserMessage } from "@/lib/userError";
 import { useRouter } from "expo-router";
 import React, { useState } from "react";
 import { Pressable, ScrollView, TextInput, View } from "react-native";
@@ -44,7 +45,7 @@ export default function MembersScreen() {
       {profiles.isLoading ? (
         <LoadingView label="Loading members" />
       ) : profiles.isError ? (
-        <ErrorView message={profiles.error?.message} onRetry={() => profiles.refetch()} />
+        <ErrorView message={getUserMessage(profiles.error)} onRetry={() => profiles.refetch()} />
       ) : filtered.length === 0 ? (
         <View style={{ marginTop: 16 }}><EmptyState icon="users" title="No members found." body={q.trim() ? "Try a different search." : "No members have joined yet."} /></View>
       ) : (

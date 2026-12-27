@@ -1,4 +1,5 @@
 import React from "react";
+import { getUserMessage } from "@/lib/userError";
 import { View } from "react-native";
 
 import { Card, ErrorView, LoadingView, Txt } from "@/components/kit";
@@ -18,7 +19,7 @@ export default function PlatformOverviewScreen() {
         subtitle="One view of Miko, Judge and the shared AI services. Every number below comes from the database."
       >
         {query.isLoading ? <LoadingView label="Reading platform state" /> : null}
-        {query.isError ? <ErrorView message={query.error.message} onRetry={() => query.refetch()} /> : null}
+        {query.isError ? <ErrorView message={getUserMessage(query.error)} onRetry={() => query.refetch()} /> : null}
         {query.data ? (
           <>
             <StatGrid

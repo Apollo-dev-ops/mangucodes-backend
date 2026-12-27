@@ -1,4 +1,5 @@
 import { useDesignColors } from "@/hooks/use-design-colors";
+import { getUserMessage } from "@/lib/userError";
 import { useResponsive } from "@/hooks/use-responsive";
 import React, { useState } from "react";
 import { Pressable, ScrollView, TextInput, View } from "react-native";
@@ -25,7 +26,7 @@ export default function SavedScreen() {
 
   if (!user) return <Screen responsive={responsive}><BackBar /><View style={{ padding: 24, alignItems: "center" }}><Txt variant="heading">Sign in to view saved items</Txt></View></Screen>;
   if (items.isLoading) return <Screen responsive={responsive}><BackBar /><LoadingView label="Loading saved items" /></Screen>;
-  if (items.isError) return <Screen responsive={responsive}><BackBar /><ErrorView message={items.error?.message} onRetry={() => items.refetch()} /></Screen>;
+  if (items.isError) return <Screen responsive={responsive}><BackBar /><ErrorView message={getUserMessage(items.error)} onRetry={() => items.refetch()} /></Screen>;
 
   const body = (
     <ScrollView contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: 36 }}>

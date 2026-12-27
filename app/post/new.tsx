@@ -1,4 +1,5 @@
 import { useResponsive } from "@/hooks/use-responsive";
+import { getUserMessage } from "@/lib/userError";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { Feather } from "@expo/vector-icons";
 import * as DocumentPicker from "expo-document-picker";
@@ -81,13 +82,13 @@ export default function NewPostScreen() {
             dataBase64: file.base64,
           });
         } catch (uploadError) {
-          setError(`Post published, but the file was not attached: ${uploadError instanceof Error ? uploadError.message : "upload failed"}`);
+          setError(`Post published, but the file was not attached: ${getUserMessage(uploadError, "upload failed")}`);
         }
       }
       utils.community.feed.invalidate();
       router.replace(`/post/${result.id}`);
     } catch (mutationError) {
-      setError(mutationError instanceof Error ? mutationError.message : "Could not publish your post.");
+      setError(getUserMessage(mutationError, "Could not publish your post."));
     }
   };
 

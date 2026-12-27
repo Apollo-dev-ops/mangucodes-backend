@@ -1,4 +1,5 @@
 import { Feather } from "@expo/vector-icons";
+import { getUserMessage } from "@/lib/userError";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { startTransition, useEffect, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
@@ -98,7 +99,7 @@ export default function CourseBuilderScreen() {
         router.setParams({ slug: result.slug });
       }
     } catch (mutationError) {
-      setError(mutationError instanceof Error ? mutationError.message : "Could not save the course.");
+      setError(getUserMessage(mutationError, "Could not save the course."));
     }
   };
 
@@ -147,7 +148,7 @@ export default function CourseBuilderScreen() {
                         refresh();
                         if (slug) void utils.courses.detail.invalidate({ slug });
                       },
-                      onError: (mutationError) => setError(mutationError.message),
+                      onError: (mutationError) => setError(getUserMessage(mutationError)),
                     });
                   }}
                   style={{ flexDirection: "row", alignItems: "center", gap: 9, paddingVertical: 10, opacity: courseId ? 1 : 0.5 }}
@@ -177,7 +178,7 @@ export default function CourseBuilderScreen() {
                     refresh();
                     if (slug) void utils.courses.detail.invalidate({ slug });
                   },
-                  onError: (mutationError) => setError(mutationError.message),
+                  onError: (mutationError) => setError(getUserMessage(mutationError)),
                 },
               );
             }}
@@ -201,7 +202,7 @@ export default function CourseBuilderScreen() {
                     refresh();
                     if (slug) void utils.courses.detail.invalidate({ slug });
                   },
-                  onError: (mutationError) => setError(mutationError.message),
+                  onError: (mutationError) => setError(getUserMessage(mutationError)),
                 },
               );
             }}
@@ -223,7 +224,7 @@ export default function CourseBuilderScreen() {
                     refresh();
                     if (slug) void utils.courses.detail.invalidate({ slug });
                   },
-                  onError: (mutationError) => setError(mutationError.message),
+                  onError: (mutationError) => setError(getUserMessage(mutationError)),
                 },
               );
             }}

@@ -1,4 +1,5 @@
 import { Feather } from "@expo/vector-icons";
+import { getUserMessage } from "@/lib/userError";
 import { useRouter, type Href } from "expo-router";
 import React, { useMemo, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, View } from "react-native";
@@ -109,7 +110,7 @@ export default function LearnScreen() {
             <Skeleton height={118} />
           </View>
         ) : paths.isError ? (
-          <ErrorView message={paths.error.message} onRetry={() => paths.refetch()} />
+          <ErrorView message={getUserMessage(paths.error)} onRetry={() => paths.refetch()} />
         ) : visiblePaths.length === 0 ? (
           <Card style={{ padding: 24, alignItems: "center" }}>
             <Txt variant="body" color={C.muted}>No paths match this subject yet.</Txt>

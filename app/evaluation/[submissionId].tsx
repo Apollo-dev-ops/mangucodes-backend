@@ -1,4 +1,5 @@
 import { Feather } from "@expo/vector-icons";
+import { getUserMessage } from "@/lib/userError";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useState } from "react";
 import { ScrollView, TextInput, View } from "react-native";
@@ -46,7 +47,7 @@ export default function EvaluationReportScreen() {
       setError(null);
       void utils.judge.forSubmission.invalidate({ submissionId });
     },
-    onError: (mutationError) => setError(mutationError.message),
+    onError: (mutationError) => setError(getUserMessage(mutationError)),
   });
 
   if (!Number.isFinite(submissionId) || submissionId <= 0) {
@@ -74,7 +75,7 @@ export default function EvaluationReportScreen() {
         </View>
 
         {query.isLoading ? <LoadingView label="Reading your result" /> : null}
-        {query.isError ? <ErrorView message={query.error.message} onRetry={() => query.refetch()} /> : null}
+        {query.isError ? <ErrorView message={getUserMessage(query.error)} onRetry={() => query.refetch()} /> : null}
 
         {query.data ? (
           <>

@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { getUserMessage } from "@/lib/userError";
 import { Pressable, ScrollView, TextInput, View } from "react-native";
 
 import { BackBar, Badge, Card, EmptyState, ErrorView, LoadingView, Screen, Txt } from "@/components/kit";
@@ -62,7 +63,7 @@ export default function CommunityAdminScreen() {
       {communities.isLoading ? (
         <LoadingView label="Loading communities" />
       ) : communities.isError ? (
-        <ErrorView message={communities.error?.message} onRetry={() => communities.refetch()} />
+        <ErrorView message={getUserMessage(communities.error)} onRetry={() => communities.refetch()} />
       ) : (
         <View style={{ gap: 8, marginTop: 16 }}>
           {(communities.data ?? []).map((c: any) => (
@@ -153,8 +154,8 @@ export default function CommunityAdminScreen() {
                 );
               })}
               {filteredMembers.length === 0 ? <EmptyState icon="user" title="No members match." /> : null}
-              {updateRole.isError ? <Txt variant="caption" color={C.error}>{updateRole.error?.message}</Txt> : null}
-              {revokeMember.isError ? <Txt variant="caption" color={C.error}>{revokeMember.error?.message}</Txt> : null}
+              {updateRole.isError ? <Txt variant="caption" color={C.error}>{getUserMessage(updateRole.error)}</Txt> : null}
+              {revokeMember.isError ? <Txt variant="caption" color={C.error}>{getUserMessage(revokeMember.error)}</Txt> : null}
             </View>
           )}
 

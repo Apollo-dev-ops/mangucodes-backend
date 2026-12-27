@@ -1,4 +1,5 @@
 import { useDesignColors } from "@/hooks/use-design-colors";
+import { getUserMessage } from "@/lib/userError";
 import { useResponsive } from "@/hooks/use-responsive";
 import { Feather } from "@expo/vector-icons";
 import { useRouter, type Href } from "expo-router";
@@ -282,7 +283,7 @@ export default function LibraryScreen() {
               ) : booksQuery.isError ? (
                 <Card style={{ marginTop: 16 }}>
                   <Txt variant="heading" center style={{ marginTop: 8 }}>Could not load books.</Txt>
-                  <Txt variant="body" color={C.muted} center style={{ marginTop: 4 }}>{booksQuery.error.message}</Txt>
+                  <Txt variant="body" color={C.muted} center style={{ marginTop: 4 }}>{getUserMessage(booksQuery.error)}</Txt>
                 </Card>
               ) : discoverBooks.length === 0 ? (
                 <EmptyState icon="book-open" title="No books match." body="Remove a tag or try another word." />

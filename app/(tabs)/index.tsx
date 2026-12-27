@@ -1,4 +1,5 @@
 import { Feather } from "@expo/vector-icons";
+import { getUserMessage } from "@/lib/userError";
 import { useRouter, type Href } from "expo-router";
 import React from "react";
 import { Pressable, RefreshControl, ScrollView, View } from "react-native";
@@ -431,7 +432,7 @@ export default function HomeScreen() {
 
         {dashboard.isError ? (
           <View style={{ marginTop: 20 }}>
-            <ErrorView message={dashboard.error?.message} onRetry={() => dashboard.refetch()} />
+            <ErrorView message={getUserMessage(dashboard.error)} onRetry={() => dashboard.refetch()} />
           </View>
         ) : null}
 

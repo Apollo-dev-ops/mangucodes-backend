@@ -66,8 +66,10 @@ export function sanitizeCode(text: string): string {
 }
 
 export function sanitizeOutput(text: string): string {
+  // Drop tool-call markup so it never reaches the user.
+  let cleaned = text.replace(/TOOLCALL>[\s\S]*?<\/TOOLCALL>/gi, "").replace(/<TOOLCALL>[\s\S]*?<\/TOOLCALL>/gi, "");
   // Redact obvious secret-like tokens.
-  return text.replace(/(sk|nvapi|pk)-[A-Za-z0-9_-]{16,}/g, "[redacted]").slice(0, 8000);
+  return cleaned.replace(/(sk|nvapi|pk)-[A-Za-z0-9_-]{16,}/g, "[redacted]").slice(0, 8000);
 }
 
 export const AI_SYSTEM_PROMPT =

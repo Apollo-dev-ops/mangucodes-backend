@@ -10,8 +10,9 @@
  * file-based questions keep reasoning, so answer quality is not traded away.
  */
 
-import { runAssistant, type AssistantOutcome } from "../_core/aiClient";
+import { runAssistant, type AssistantOutcome, AI_FALLBACK_MESSAGE } from "../_core/aiClient";
 import { AiFailure } from "../_core/aiClient";
+import { executeTool } from "./tools";
 import { recordTokenUsage } from "../_core/aiGuard";
 import { recordSecurityIncident } from "../ai/incidents";
 import { MikoActivity, type MikoActivityEvent } from "./activity";
@@ -93,22 +94,101 @@ export async function runMikoChat(input: MikoChatInput): Promise<MikoChatResult>
   activity.start(generate);
   const providerStartedAt = Date.now();
 
-  let outcome: AssistantOutcome;
+  const toolCtx = { userId: turnInput.userId, userRole: turnInput.userRole, staffRole: turnInput.staffRole ?? undefined };
+  const extractToolCalls = (text: string): { name: string; args: Record<string, unknown> }[] => {
+    const calls: { name: string; args: Record<string, unknown> }[] = [];
+    const re = /TOOLCALL>\s*([a-zA-Z0-9_]+)\s*\(([^)]*)\)\s*<\/TOOLCALL>/gi;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(text)) !== null) {
+      const name = m[1];
+      const argsStr = m[2].trim();
+      const args: Record<string, unknown> = {};
+      if (argsStr) {
+        // Parse key=value or key="value" pairs.
+        const pairs = argsStr.match(/([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*("[^"]*"|'[^']*'|[^,]+)/g) ?? [];
+        if (pairs.length > 0) {
+          for (const p of pairs) {
+            const eqIdx = p.indexOf("=");
+            const key = p.slice(0, eqIdx).trim();
+            let val = p.slice(eqIdx + 1).trim();
+            if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+              val = val.slice(1, -1);
+            } else if (val === "true") {
+              // keep as boolean
+            } else if (val === "false") {
+              // keep as boolean
+            } else if (/^-?\d+(\.\d+)?$/.test(val)) {
+              // keep numeric string; handler parses as needed
+            }
+            args[key] = val === "true" ? true : val === "false" ? false : val;
+          }
+        } else {
+          // Single positional argument: try common param names.
+          const single = argsStr.replace(/^['"]|['"]$/g, "");
+          args.query = single;
+          args.path = single;
+          args.id = single;
+        }
+      }
+      calls.push({ name, args });
+    }
+    return calls;
+  };
+
+  let outcome!: AssistantOutcome;
+  let messages = context.messages;
   try {
-    outcome = await runAssistant({
-      label: "miko:chat",
-      messages: context.messages,
-      model: resolvedModelId,
-      maxTokens: maxTokens ?? (deep ? 4096 : 900),
-      // The private reasoning pass is the long wait on a simple question.
-      enableThinking: deep,
-      temperature: 0.3,
-      signal,
-      onDelta: (delta, cumulative) => {
-        if (timings.firstTokenMs === null) timings.firstTokenMs = Date.now() - startedAt;
-        onDelta?.(delta, cumulative);
-      },
-    });
+    let iterations = 0;
+    let lastContent = "";
+    while (iterations < 3) {
+      iterations += 1;
+      const isLastAttempt = iterations === 3;
+      outcome = await runAssistant({
+        label: "miko:chat",
+        messages,
+        model: resolvedModelId,
+        maxTokens: maxTokens ?? (deep ? 4096 : 900),
+        enableThinking: deep,
+        temperature: 0.3,
+        signal,
+        onDelta: isLastAttempt
+          ? (delta, cumulative) => {
+              if (timings.firstTokenMs === null) timings.firstTokenMs = Date.now() - startedAt;
+              onDelta?.(delta, cumulative);
+            }
+          : undefined,
+      });
+      const calls = extractToolCalls(outcome.content);
+      if (calls.length === 0) {
+        lastContent = outcome.content;
+        break;
+      }
+      // Execute tools and feed results back.
+      const results = await Promise.all(
+        calls.map(async (c) => {
+          const r = await executeTool(c.name, toolCtx, c.args);
+          return { name: c.name, result: r };
+        }),
+      );
+      const resultText = results
+        .map((r) => `<tool_result tool="${r.name}">${JSON.stringify(r.result).slice(0, 2000)}</tool_result>`)
+        .join("\n");
+      messages = [
+        ...messages,
+        { role: "assistant", content: outcome.content },
+        { role: "user", content: `<tool_results>\n${resultText}\n</tool_results>` },
+      ];
+      lastContent = outcome.content;
+    }
+    if (!outcome) throw new Error("no outcome");
+    // If the final answer still contains tool calls, strip them.
+    const cleaned = outcome.content.replace(/TOOLCALL>[\s\S]*?<\/TOOLCALL>/gi, "").replace(/<TOOLCALL>[\s\S]*?<\/TOOLCALL>/gi, "").trim();
+    if (cleaned && cleaned !== outcome.content) {
+      outcome = { ...outcome, content: cleaned };
+    }
+    if (!outcome.content.trim()) {
+      outcome = { ...outcome, content: AI_FALLBACK_MESSAGE, fallbackUsed: true };
+    }
     activity.finish(generate);
     const check = activity.add("Checking the answer", "generate");
     activity.finish(check);

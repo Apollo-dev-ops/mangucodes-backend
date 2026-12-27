@@ -18,14 +18,24 @@ export type MikoModel = {
 
 const MODEL_INFO: Record<string, { label: string; description: string }> = {
   "nemotron-3-nano-omni-30b-a3b-reasoning": {
-    label: "Nemotron 3 Nano Omni 30B",
+    label: "Miko 3 Nano Omni",
     description:
       "Everyday AI conversations, general coding assistance, explanations, routine debugging, and multimodal inputs.",
   },
   "nemotron-3.5-super-vl-120b-a12b": {
-    label: "Nemotron 3.5 Super VL 120B",
+    label: "Miko 3.5 VL super",
     description:
       "Advanced coding assistance, complex debugging, visual reasoning, document and image analysis, and demanding technical explanations.",
+  },
+  "nemotron-3.5-lightning-30b-a3b": {
+    label: "Miko 3.5 lightning",
+    description:
+      "Fast, everyday AI conversations, quick coding help, and routine questions.",
+  },
+  "nvidia/nemotron-3.5-lightning-30b-a3b": {
+    label: "Miko 3.5 lightning",
+    description:
+      "Fast, everyday AI conversations, quick coding help, and routine questions.",
   },
 };
 

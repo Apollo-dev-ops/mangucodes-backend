@@ -1,4 +1,5 @@
 import { invokeNvidiaChat, isNvidiaConfigured, type AssistantResult, type AssistantUsage } from "./nvidia";
+import { invokeGroqChat, isGroqConfigured } from "./groq";
 import { sanitizeOutput } from "./aiGuard";
 import { detectInjection, classifyPolicy, sanitizeForModel } from "../aiSecurity";
 import type { Message } from "./messageTypes";
@@ -61,7 +62,7 @@ export type AssistantRequest = {
  * so the UI never shows a blank reply. Private reasoning is dropped here.
  */
 export async function runAssistant(request: AssistantRequest): Promise<AssistantOutcome> {
-  if (!isNvidiaConfigured()) {
+  if (!isNvidiaConfigured() && !isGroqConfigured()) {
     throw new AiFailure("not_configured", "The AI assistant is not configured yet.");
   }
 
@@ -76,19 +77,37 @@ export async function runAssistant(request: AssistantRequest): Promise<Assistant
   }
 
   let result: AssistantResult;
+  let usedGroqFallback = false;
+  const invokeArgs = {
+    messages: request.messages,
+    maxTokens: request.maxTokens,
+    enableThinking: request.enableThinking,
+    temperature: request.temperature,
+    signal: request.signal,
+    onDelta: request.onDelta
+      ? (delta: string, cumulative: string) => request.onDelta?.(sanitizeOutput(delta), sanitizeOutput(cumulative))
+      : undefined,
+  };
   try {
-    result = await invokeNvidiaChat({
-      messages: request.messages,
-      model: request.model,
-      maxTokens: request.maxTokens,
-      enableThinking: request.enableThinking,
-      temperature: request.temperature,
-      signal: request.signal,
-      onDelta: request.onDelta
-        ? (delta, cumulative) => request.onDelta?.(sanitizeOutput(delta), sanitizeOutput(cumulative))
-        : undefined,
-    });
+    if (isNvidiaConfigured()) {
+      try {
+        result = await invokeNvidiaChat({ ...invokeArgs, model: request.model });
+      } catch (error) {
+        if (!isGroqConfigured()) {
+          throw new AiFailure("unavailable", "The AI service is unavailable right now.", {
+            retryable: true,
+            status: (error as Error & { status?: number }).status,
+          });
+        }
+        result = await invokeGroqChat({ ...invokeArgs, model: undefined });
+        usedGroqFallback = true;
+      }
+    } else {
+      result = await invokeGroqChat({ ...invokeArgs, model: undefined });
+      usedGroqFallback = true;
+    }
   } catch (error) {
+    if (error instanceof AiFailure) throw error;
     throw new AiFailure("unavailable", "The AI service is unavailable right now.", {
       retryable: true,
       status: (error as Error & { status?: number }).status,
@@ -134,7 +153,7 @@ export async function runAssistant(request: AssistantRequest): Promise<Assistant
     model: result.model,
     usage: result.usage,
     truncated: result.truncated,
-    fallbackUsed: false,
+    fallbackUsed: usedGroqFallback,
     attempts: result.attempts,
     latencyMs: result.latencyMs,
   };

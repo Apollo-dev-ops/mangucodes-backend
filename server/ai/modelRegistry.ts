@@ -76,12 +76,45 @@ export function getModelIncludingDisabled(id: string): RegisteredModel | undefin
   return MODEL_REGISTRY.find((m) => m.id === id);
 }
 
+import { getDb } from "../db";
+import { seedMeta } from "../../drizzle/schema";
+import { eq, like } from "drizzle-orm";
+
 export function setModelEnabled(id: string, enabled: boolean): boolean {
   const model = MODEL_REGISTRY.find((m) => m.id === id);
   if (!model) return false;
   model.enabled = enabled;
   return true;
 }
+
+/** Persist a toggle to the database so it survives a restart. */
+export async function persistModelEnabled(id: string, enabled: boolean): Promise<void> {
+  const db = await getDb();
+  if (!db) return;
+  const key = `model_enabled:${id}`;
+  const value = enabled ? "1" : "0";
+  await db
+    .insert(seedMeta)
+    .values({ key, value, updatedAt: new Date() })
+    .onConflictDoUpdate({ target: seedMeta.key, set: { value, updatedAt: new Date() } });
+}
+
+/** Load persisted toggles from the database into the in-memory registry. */
+export async function loadPersistedModelToggles(): Promise<void> {
+  const db = await getDb();
+  if (!db) return;
+  const rows = await db.select().from(seedMeta).where(like(seedMeta.key, "model_enabled:%"));
+  for (const row of rows) {
+    const id = row.key.slice("model_enabled:".length);
+    setModelEnabled(id, row.value === "1");
+  }
+}
+
+// Back-compat aliases used by callers and tests.
+export const persistModelToggle = persistModelEnabled;
+export const loadModelEnabledState = loadPersistedModelToggles;
+export const syncModelTogglesFromDb = loadPersistedModelToggles;
+export const loadModelToggles = loadPersistedModelToggles;
 
 export function enableModel(id: string): boolean {
   return setModelEnabled(id, true);

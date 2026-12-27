@@ -116,6 +116,13 @@ async function startServer() {
     console.log("[seed] skipped (SEED_ON_START is off for this environment)");
   }
 
+  try {
+    const { loadPersistedModelToggles } = await import("../ai/modelRegistry");
+    await loadPersistedModelToggles();
+  } catch (error) {
+    console.warn("[models] could not load persisted toggles", error instanceof Error ? error.message : error);
+  }
+
   await warnIfPrivateTablesArePublished();
 
   // Only API responses get these headers. The app preview and the Google

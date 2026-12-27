@@ -7,6 +7,11 @@ vi.mock("../server/_core/nvidia", () => ({
   invokeNvidiaChat: (...args: unknown[]) => chatMock(...args),
 }));
 
+vi.mock("../server/_core/groq", () => ({
+  isGroqConfigured: () => false,
+  invokeGroqChat: (...args: unknown[]) => chatMock(...args),
+}));
+
 import { AI_FALLBACK_MESSAGE, AiFailure, runAssistant } from "../server/_core/aiClient";
 
 const usage = { promptTokens: 40, completionTokens: 246, reasoningTokens: 224, totalTokens: 286 };
@@ -81,16 +86,52 @@ describe("runAssistant", () => {
     expect(error.message).not.toContain("upstream secret detail");
   });
 
+  it("falls back to Groq when NVIDIA fails and Groq is configured", async () => {
+    vi.resetModules();
+    const nvidiaMock = vi.fn().mockRejectedValue(new Error("nvidia down"));
+    const groqMock = vi.fn().mockResolvedValue({
+      content: "Groq answer",
+      reasoning: "",
+      model: "openai/gpt-oss-120b",
+      finishReason: "stop",
+      truncated: false,
+      usage,
+      attempts: 1,
+      latencyMs: 50,
+    });
+    vi.doMock("../server/_core/nvidia", () => ({
+      isNvidiaConfigured: () => true,
+      invokeNvidiaChat: nvidiaMock,
+    }));
+    vi.doMock("../server/_core/groq", () => ({
+      isGroqConfigured: () => true,
+      invokeGroqChat: groqMock,
+    }));
+    const mod = await import("../server/_core/aiClient");
+    const result = await mod.runAssistant({ label: "chat", messages: [{ role: "user", content: "hi" }] });
+    expect(nvidiaMock).toHaveBeenCalled();
+    expect(groqMock).toHaveBeenCalled();
+    expect(result.content).toBe("Groq answer");
+    expect(result.fallbackUsed).toBe(true);
+    vi.doUnmock("../server/_core/nvidia");
+    vi.doUnmock("../server/_core/groq");
+  });
+
   it("reports a missing key as not_configured", async () => {
     vi.resetModules();
     vi.doMock("../server/_core/nvidia", () => ({
       isNvidiaConfigured: () => false,
       invokeNvidiaChat: chatMock,
     }));
+    vi.doMock("../server/_core/groq", () => ({
+      isGroqConfigured: () => false,
+      invokeGroqChat: chatMock,
+    }));
     const mod = await import("../server/_core/aiClient");
     await expect(
       mod.runAssistant({ label: "chat", messages: [{ role: "user", content: "hi" }] }),
     ).rejects.toBeInstanceOf(mod.AiFailure);
     vi.doUnmock("../server/_core/nvidia");
+    vi.doUnmock("../server/_core/groq");
   });
 });

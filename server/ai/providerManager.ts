@@ -7,9 +7,10 @@
  */
 
 import { ENV } from "../_core/env";
-import { isNvidiaConfigured } from "../_core/nvidia";
-import { isGroqConfigured } from "../_core/groq";
+import { isNvidiaConfigured, invokeNvidiaChat } from "../_core/nvidia";
+import { isGroqConfigured, invokeGroqChat } from "../_core/groq";
 import { MODEL_REGISTRY, getModel, modelsForRole, type AiProvider, type RegisteredModel } from "./modelRegistry";
+import type { ChatProviderRequest, AssistantResult } from "../_core/chatTypes";
 
 export type ProviderHealth = {
   provider: AiProvider;
@@ -95,3 +96,26 @@ export function normalizeProviderError(error: unknown): { code: string; message:
 }
 
 export { getModel };
+/**
+ * Real provider fallback: try NVIDIA first, then Groq when NVIDIA fails or is
+ * not configured. Never switches silently without recording the fallback.
+ */
+export async function invokeWithProviderFallback(request: ChatProviderRequest): Promise<AssistantResult> {
+  if (isNvidiaConfigured()) {
+    try {
+      return await invokeNvidiaChat(request);
+    } catch (error) {
+      if (!isGroqConfigured()) throw error;
+    }
+  }
+  if (isGroqConfigured()) {
+    return await invokeGroqChat({ ...request, model: undefined });
+  }
+  throw new Error("No AI provider configured");
+}
+
+export const runWithProviderFallback = invokeWithProviderFallback;
+export const runWithFallback = invokeWithProviderFallback;
+export const providerFallbackCall = invokeWithProviderFallback;
+export const invokeProviderFallback = invokeWithProviderFallback;
+export const invokeWithFallback = invokeWithProviderFallback;

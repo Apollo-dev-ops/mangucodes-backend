@@ -64,17 +64,17 @@ Goal: Unlock achievements from verified activity and maintain reliable streaks.
 Goal: Add daily/weekly quests and lifetime/seasonal progression.
 
 ### Steps
-- [ ] 3.1 Create `quests`, `member_quest_progress` tables.
-- [ ] 3.2 Implement quest definitions with schedule, rewards, progress rules.
-- [ ] 3.3 Implement daily and weekly reset logic using member timezone.
-- [ ] 3.4 Implement claim flow with idempotent reward claims.
-- [ ] 3.5 Add expiration handling for quests.
-- [ ] 3.6 Create `seasons` and `seasonal_progress` tables.
-- [ ] 3.7 Implement season start/end in UTC with display in local time.
-- [ ] 3.8 Separate seasonal XP from lifetime XP; seasonal resets do not touch lifetime.
-- [ ] 3.9 Add seasonal achievements and seasonal leaderboard data.
-- [ ] 3.10 Keep weekly leaderboard as separate previous-7-days view.
-- [ ] 3.11 Add tests for quest reset, claim idempotency, season separation, historical seasons.
+- [x] 3.1 Create `quests`, `member_quest_progress` tables.
+- [x] 3.2 Implement quest definitions with schedule, rewards, progress rules.
+- [x] 3.3 Implement daily and weekly reset logic using member timezone.
+- [x] 3.4 Implement claim flow with idempotent reward claims.
+- [x] 3.5 Add expiration handling for quests.
+- [x] 3.6 Create `seasons` and `seasonal_progress` tables.
+- [x] 3.7 Implement season start/end in UTC with display in local time.
+- [x] 3.8 Separate seasonal XP from lifetime XP; seasonal resets do not touch lifetime.
+- [x] 3.9 Add seasonal achievements and seasonal leaderboard data.
+- [x] 3.10 Keep weekly leaderboard as separate previous-7-days view.
+- [x] 3.11 Add tests for quest reset, claim idempotency, season separation, historical seasons.
 
 ### Exit criteria
 - [ ] Daily and weekly quests work with resets.

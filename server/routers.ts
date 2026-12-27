@@ -73,6 +73,9 @@ import {
   users,
   workspaces,
   xpLedger,
+  memberAchievements,
+  memberStreaks,
+  streakDays,
 } from "../drizzle/schema";
 import { computeEngagement, XP_RULES } from "../shared/levels";
 import { admissionNumberError, isValidAdmissionNumber, normalizeAdmissionNumber } from "../shared/admission-number";
@@ -4311,6 +4314,7 @@ export const appRouter = router({
           amount: input.amount,
           category: "adjustment",
           idempotencyKey: key,
+          skipSideEffects: true,
           metadata: { reason: input.reason, actorUserId: ctx.user.id },
         });
         return { ...result, reason: input.reason };
@@ -4322,6 +4326,25 @@ export const appRouter = router({
         const db = await requireDb();
         return db.select().from(xpLedger).where(eq(xpLedger.userId, input.userId)).orderBy(desc(xpLedger.createdAt)).limit(input.limit);
       }),
+  }),
+
+  progression: router({
+    achievements: protectedProcedure.query(async ({ ctx }) => {
+      const db = await requireDb();
+      return db.select().from(memberAchievements).where(eq(memberAchievements.userId, ctx.user.id)).orderBy(desc(memberAchievements.unlockedAt));
+    }),
+
+    streak: protectedProcedure.query(async ({ ctx }) => {
+      const db = await requireDb();
+      const rows = await db.select().from(memberStreaks).where(eq(memberStreaks.userId, ctx.user.id)).limit(1);
+      return rows[0] ?? { userId: ctx.user.id, currentStreak: 0, longestStreak: 0, lastQualifiedDate: null, timezone: "UTC", updatedAt: new Date() };
+    }),
+
+    streakCalendar: protectedProcedure.query(async ({ ctx }) => {
+      const db = await requireDb();
+      const rows = await db.select({ day: streakDays.day }).from(streakDays).where(eq(streakDays.userId, ctx.user.id));
+      return rows.map((r) => r.day.toISOString().slice(0, 10));
+    }),
   }),
 
 });

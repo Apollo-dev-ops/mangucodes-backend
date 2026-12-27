@@ -1874,3 +1874,75 @@ export const xpRules = pgTable("xp_rules", {
   active: boolean("active").default(true).notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().notNull(),
 });
+
+/** Achievement definition. */
+export const achievementDefinitions = pgTable(
+  "achievement_definitions",
+  {
+    id: serial("id").primaryKey(),
+    key: varchar("key", { length: 64 }).notNull().unique(),
+    name: varchar("name", { length: 120 }).notNull(),
+    description: text("description").notNull(),
+    category: varchar("category", { length: 32 }).notNull(),
+    icon: varchar("icon", { length: 32 }).default("star").notNull(),
+    tier: text("tier", { enum: ["bronze", "silver", "gold", "platinum", "diamond"] }).notNull(),
+    criteria: jsonb("criteria").$type<Record<string, unknown>>().notNull(),
+    rewardXp: integer("rewardXp").default(0).notNull(),
+    visibility: text("visibility", { enum: ["public", "hidden"] }).default("public").notNull(),
+    active: boolean("active").default(true).notNull(),
+    version: integer("version").default(1).notNull(),
+    seasonRestricted: boolean("seasonRestricted").default(false).notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [index("achievement_defs_category_idx").on(table.category)],
+);
+
+export type AchievementDefinition = typeof achievementDefinitions.$inferSelect;
+
+/** Unlocked achievement tier for a member. */
+export const memberAchievements = pgTable(
+  "member_achievements",
+  {
+    id: serial("id").primaryKey(),
+    userId: integer("userId").notNull(),
+    achievementKey: varchar("achievementKey", { length: 64 }).notNull(),
+    tier: text("tier", { enum: ["bronze", "silver", "gold", "platinum", "diamond"] }).notNull(),
+    unlockedAt: timestamp("unlockedAt").defaultNow().notNull(),
+    bonusXp: integer("bonusXp").default(0).notNull(),
+    idempotencyKey: varchar("idempotencyKey", { length: 128 }).notNull().unique(),
+  },
+  (table) => [
+    uniqueIndex("member_achievement_user_key_tier_unique").on(table.userId, table.achievementKey, table.tier),
+    index("member_achievement_user_idx").on(table.userId),
+  ],
+);
+
+export type MemberAchievement = typeof memberAchievements.$inferSelect;
+
+/** Member streak state. */
+export const memberStreaks = pgTable(
+  "member_streaks",
+  {
+    userId: integer("userId").primaryKey(),
+    currentStreak: integer("currentStreak").default(0).notNull(),
+    longestStreak: integer("longestStreak").default(0).notNull(),
+    lastQualifiedDate: timestamp("lastQualifiedDate"),
+    timezone: varchar("timezone", { length: 64 }).default("UTC").notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().notNull(),
+  },
+);
+
+export type MemberStreak = typeof memberStreaks.$inferSelect;
+
+/** One row per qualifying streak day. */
+export const streakDays = pgTable(
+  "streak_days",
+  {
+    id: serial("id").primaryKey(),
+    userId: integer("userId").notNull(),
+    day: timestamp("day").notNull(),
+  },
+  (table) => [uniqueIndex("streak_days_user_day_unique").on(table.userId, table.day), index("streak_days_user_idx").on(table.userId)],
+);
+
+export type StreakDay = typeof streakDays.$inferSelect;

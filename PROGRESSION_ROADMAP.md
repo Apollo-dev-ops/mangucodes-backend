@@ -38,24 +38,24 @@ Goal: Make XP server-authoritative and idempotent. Keep existing XP values and l
 Goal: Unlock achievements from verified activity and maintain reliable streaks.
 
 ### Steps
-- [ ] 2.1 Create `achievement_definitions` and `member_achievements` tables.
-- [ ] 2.2 Implement achievement registry with id, name, description, category, icon, tier, criteria, reward, visibility, active flag, version, season restriction.
-- [ ] 2.3 Implement achievement evaluator that runs after XP award.
-- [ ] 2.4 Add five tiers: Bronze, Silver, Gold, Platinum, Diamond.
-- [ ] 2.5 Award achievement bonus XP through the central ledger with unique idempotency key per member/achievement/tier.
-- [ ] 2.6 Implement tier upgrades that award only incremental bonus.
-- [ ] 2.7 Add achievement families: problem-solving, learning, consistency, competitive, builder, community, platform, special/seasonal.
-- [ ] 2.8 Create `member_streaks` table with current and longest streak, timezone, history.
-- [ ] 2.9 Implement streak engine with UTC storage and member timezone handling.
-- [ ] 2.10 Add qualifying activity list and reject non-qualifying activity.
-- [ ] 2.11 Prevent duplicate daily qualification.
-- [ ] 2.12 Add streak calendar data endpoint.
-- [ ] 2.13 Add tests for achievement unlock, tier upgrade, streak timezone, duplicate day.
+- [x] 2.1 Create `achievement_definitions` and `member_achievements` tables.
+- [x] 2.2 Implement achievement registry with id, name, description, category, icon, tier, criteria, reward, visibility, active flag, version, season restriction.
+- [x] 2.3 Implement achievement evaluator that runs after XP award.
+- [x] 2.4 Add five tiers: Bronze, Silver, Gold, Platinum, Diamond.
+- [x] 2.5 Award achievement bonus XP through the central ledger with unique idempotency key per member/achievement/tier.
+- [x] 2.6 Implement tier upgrades that award only incremental bonus.
+- [x] 2.7 Add achievement families: problem-solving, learning, consistency, competitive, builder, community, platform, special/seasonal.
+- [x] 2.8 Create `member_streaks` table with current and longest streak, timezone, history.
+- [x] 2.9 Implement streak engine with UTC storage and member timezone handling.
+- [x] 2.10 Add qualifying activity list and reject non-qualifying activity.
+- [x] 2.11 Prevent duplicate daily qualification.
+- [x] 2.12 Add streak calendar data endpoint.
+- [x] 2.13 Add tests for achievement unlock, tier upgrade, streak timezone, duplicate day.
 
 ### Exit criteria
-- [ ] Achievements unlock automatically from verified activity.
-- [ ] Bonus XP awarded once.
-- [ ] Streaks work across timezone and DST changes.
+- [x] Achievements unlock automatically from verified activity.
+- [x] Bonus XP awarded once.
+- [x] Streaks work across timezone and DST changes.
 
 ---
 

@@ -13,6 +13,7 @@ export type AwardXpInput = {
   idempotencyKey: string;
   ruleVersion?: string;
   metadata?: Record<string, unknown>;
+  skipSideEffects?: boolean;
 };
 
 export type AwardXpResult = {
@@ -30,48 +31,64 @@ export async function awardXp(input: AwardXpInput): Promise<AwardXpResult> {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
 
+  let result: AwardXpResult;
+
   // Idempotency check first, so duplicate keys never need rule resolution.
   const existing = await db.select().from(xpLedger).where(eq(xpLedger.idempotencyKey, input.idempotencyKey)).limit(1);
   if (existing[0]) {
-    return { awarded: false, entryId: existing[0].id, xpGained: 0, alreadyAwarded: true };
-  }
+    result = { awarded: false, entryId: existing[0].id, xpGained: 0, alreadyAwarded: true };
+  } else {
+    // Resolve amount/category from xp_rules if not provided.
+    let amount = input.amount;
+    let category = input.category;
+    if (amount === undefined || category === undefined) {
+      const rules = await db.select().from(xpRules).where(eq(xpRules.activityType, input.activityType)).limit(1);
+      if (rules[0]) {
+        amount = amount ?? rules[0].amount;
+        category = category ?? rules[0].category;
+      }
+    }
+    if (amount === undefined) throw new Error(`No XP rule for ${input.activityType}`);
+    if (category === undefined) category = "activity";
 
-  // Resolve amount/category from xp_rules if not provided.
-  let amount = input.amount;
-  let category = input.category;
-  if (amount === undefined || category === undefined) {
-    const rules = await db.select().from(xpRules).where(eq(xpRules.activityType, input.activityType)).limit(1);
-    if (rules[0]) {
-      amount = amount ?? rules[0].amount;
-      category = category ?? rules[0].category;
+    try {
+      const inserted = await db
+        .insert(xpLedger)
+        .values({
+          userId: input.userId,
+          activityType: input.activityType,
+          activityRef: input.activityRef,
+          amount,
+          category,
+          idempotencyKey: input.idempotencyKey,
+          ruleVersion: input.ruleVersion ?? RULE_VERSION,
+          metadata: input.metadata ?? null,
+        })
+        .returning({ id: xpLedger.id });
+      result = { awarded: true, entryId: inserted[0]?.id ?? null, xpGained: amount, alreadyAwarded: false };
+    } catch (err: any) {
+      // Unique violation: another request won the race.
+      const dup = await db.select().from(xpLedger).where(eq(xpLedger.idempotencyKey, input.idempotencyKey)).limit(1);
+      if (dup[0]) {
+        result = { awarded: false, entryId: dup[0].id, xpGained: 0, alreadyAwarded: true };
+      } else {
+        throw err;
+      }
     }
   }
-  if (amount === undefined) throw new Error(`No XP rule for ${input.activityType}`);
-  if (category === undefined) category = "activity";
 
-  try {
-    const inserted = await db
-      .insert(xpLedger)
-      .values({
-        userId: input.userId,
-        activityType: input.activityType,
-        activityRef: input.activityRef,
-        amount,
-        category,
-        idempotencyKey: input.idempotencyKey,
-        ruleVersion: input.ruleVersion ?? RULE_VERSION,
-        metadata: input.metadata ?? null,
-      })
-      .returning({ id: xpLedger.id });
-    return { awarded: true, entryId: inserted[0]?.id ?? null, xpGained: amount, alreadyAwarded: false };
-  } catch (err: any) {
-    // Unique violation: another request won the race.
-    const dup = await db.select().from(xpLedger).where(eq(xpLedger.idempotencyKey, input.idempotencyKey)).limit(1);
-    if (dup[0]) {
-      return { awarded: false, entryId: dup[0].id, xpGained: 0, alreadyAwarded: true };
+  if (!input.skipSideEffects) {
+    try {
+      const { updateStreak } = await import("./streaks");
+      const { evaluateAchievements } = await import("./achievements");
+      await updateStreak(input.userId, input.activityType);
+      await evaluateAchievements(input.userId);
+    } catch (err) {
+      console.error("[rewards] side effects failed", err);
     }
-    throw err;
   }
+
+  return result;
 }
 
 export async function ledgerXpTotal(userId: number): Promise<number> {

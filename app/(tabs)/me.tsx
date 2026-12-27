@@ -40,6 +40,7 @@ const MENU_GROUPS: { label: string; items: { icon: keyof typeof Feather.glyphMap
     items: [
       { icon: "folder", title: "My projects", subtitle: "What you are building", route: "/projects" },
       { icon: "award", title: "Leaderboard", subtitle: "Weekly and all-time XP", route: "/leaderboard" },
+      { icon: "trending-up", title: "Progress", subtitle: "XP, level, quests and achievements", route: "/progress" as any },
       { icon: "bell", title: "Notifications", subtitle: "Replies, mentions and updates", route: "/notifications" },
       { icon: "message-square", title: "Messages", subtitle: "Direct and group conversations", route: "/messages" },
     ],

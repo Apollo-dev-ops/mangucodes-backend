@@ -4394,6 +4394,46 @@ export const appRouter = router({
       }),
   }),
 
+  leaderboards: router({
+    global: publicProcedure
+      .input(z.object({ limit: z.number().int().min(1).max(100).default(50), offset: z.number().int().min(0).default(0) }).optional())
+      .query(async ({ input }) => {
+        const { globalLeaderboard } = await import("./leaderboards");
+        return globalLeaderboard({ limit: input?.limit, offset: input?.offset });
+      }),
+    weekly: publicProcedure
+      .input(z.object({ limit: z.number().int().min(1).max(100).default(50), offset: z.number().int().min(0).default(0) }).optional())
+      .query(async ({ input }) => {
+        const { weeklyLeaderboard } = await import("./leaderboards");
+        return weeklyLeaderboard({ limit: input?.limit, offset: input?.offset });
+      }),
+  }),
+
+  rewards: router({
+    list: protectedProcedure.query(async ({ ctx }) => {
+      const { listUnlocks } = await import("./cosmetics");
+      return listUnlocks(ctx.user.id);
+    }),
+    unlock: protectedProcedure
+      .input(z.object({ rewardKey: z.string().min(1), rewardType: z.enum(["frame", "title", "showcase", "effect", "badge", "decoration"]).default("badge") }))
+      .mutation(async ({ ctx, input }) => {
+        const { unlockReward } = await import("./cosmetics");
+        return unlockReward(ctx.user.id, input.rewardKey, input.rewardType);
+      }),
+    equip: protectedProcedure
+      .input(z.object({ rewardKey: z.string().min(1) }))
+      .mutation(async ({ ctx, input }) => {
+        const { equipReward } = await import("./cosmetics");
+        return equipReward(ctx.user.id, input.rewardKey);
+      }),
+    unequip: protectedProcedure
+      .input(z.object({ rewardKey: z.string().min(1) }))
+      .mutation(async ({ ctx, input }) => {
+        const { unequipReward } = await import("./cosmetics");
+        return unequipReward(ctx.user.id, input.rewardKey);
+      }),
+  }),
+
 });
 
 export type AppRouter = typeof appRouter;

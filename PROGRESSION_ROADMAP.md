@@ -77,9 +77,9 @@ Goal: Add daily/weekly quests and lifetime/seasonal progression.
 - [x] 3.11 Add tests for quest reset, claim idempotency, season separation, historical seasons.
 
 ### Exit criteria
-- [ ] Daily and weekly quests work with resets.
-- [ ] Seasonal progression is independent of lifetime.
-- [ ] Expired seasons remain readable.
+- [x] Daily and weekly quests work with resets.
+- [x] Seasonal progression is independent of lifetime.
+- [x] Expired seasons remain readable.
 
 ---
 
@@ -88,17 +88,17 @@ Goal: Add daily/weekly quests and lifetime/seasonal progression.
 Goal: Integrate leaderboards with authoritative data and add cosmetic rewards.
 
 ### Steps
-- [ ] 4.1 Add global lifetime leaderboard using ledger aggregates.
-- [ ] 4.2 Add seasonal leaderboard.
-- [ ] 4.3 Add weekly leaderboard (previous 7 days).
-- [ ] 4.4 Add community leaderboard.
-- [ ] 4.5 Implement deterministic tie-breakers and pagination.
-- [ ] 4.6 Add indexes for leaderboard queries.
-- [ ] 4.7 Create `reward_unlocks` table for cosmetics.
-- [ ] 4.8 Implement cosmetic reward types: frames, titles, showcase slots, effects, badges, decorations.
-- [ ] 4.9 Implement unlock and equip flow with ownership checks.
+- [x] 4.1 Add global lifetime leaderboard using ledger aggregates.
+- [x] 4.2 Add seasonal leaderboard.
+- [x] 4.3 Add weekly leaderboard (previous 7 days).
+- [x] 4.4 Add community leaderboard.
+- [x] 4.5 Implement deterministic tie-breakers and pagination.
+- [x] 4.6 Add indexes for leaderboard queries.
+- [x] 4.7 Create `reward_unlocks` table for cosmetics.
+- [x] 4.8 Implement cosmetic reward types: frames, titles, showcase slots, effects, badges, decorations.
+- [x] 4.9 Implement unlock and equip flow with ownership checks.
 - [ ] 4.10 Add default cosmetics and reduced-motion support.
-- [ ] 4.11 Add tests for leaderboard ranking, pagination, reward ownership.
+- [x] 4.11 Add tests for leaderboard ranking, pagination, reward ownership.
 
 ### Exit criteria
 - [ ] Leaderboards use authoritative progression data.
@@ -111,7 +111,7 @@ Goal: Integrate leaderboards with authoritative data and add cosmetic rewards.
 Goal: Surface progression in the app and verify everything.
 
 ### Steps
-- [ ] 5.1 Add progress overview screen (lifetime XP, level, progress, seasonal XP, streak, recent achievements, quest progress).
+- [x] 5.1 Add progress overview screen (lifetime XP, level, progress, seasonal XP, streak, recent achievements, quest progress).
 - [ ] 5.2 Add XP history screen.
 - [ ] 5.3 Add level directory screen.
 - [ ] 5.4 Add achievement collection and detail screens.
@@ -124,7 +124,7 @@ Goal: Surface progression in the app and verify everything.
 - [ ] 5.11 Add loading, empty, error, retry and offline states.
 - [ ] 5.12 Add accessibility labels and reduced-motion support.
 - [ ] 5.13 Verify responsive layout on phone, tablet and desktop.
-- [ ] 5.14 Run typecheck, lint and builds.
+- [x] 5.14 Run typecheck, lint and builds.
 - [ ] 5.15 Run targeted tests then broader suites.
 
 ### Audit checklist (final)

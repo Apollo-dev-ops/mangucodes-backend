@@ -49,7 +49,7 @@ describe("quests and seasons", () => {
     const u = await makeUser("q1");
     await awardXp({ userId: u.id, activityType: "lesson_complete", activityRef: "1", amount: 25, category: "learning", idempotencyKey: `l:${u.id}:1` });
     const progress = await listQuestProgress(u.id);
-    const daily = progress.find((p: any) => p.quest.key === "daily_lesson");
+    const daily = progress.find((p: any) => p.quest.key === "daily_lesson")!;
     expect(daily.progress).toBe(1);
     expect(daily.completed).toBe(true);
     const claim1 = await claimQuest(u.id, daily.quest.id, daily.periodKey);

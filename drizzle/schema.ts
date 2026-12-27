@@ -1703,6 +1703,28 @@ export const seasonalProgress = pgTable(
 
 export type SeasonalProgress = typeof seasonalProgress.$inferSelect;
 
+/* ------------------------------------------------------------------ Progression: cosmetic rewards */
+
+export const rewardUnlocks = pgTable(
+  "reward_unlocks",
+  {
+    id: serial("id").primaryKey(),
+    userId: integer("userId").notNull(),
+    rewardKey: varchar("rewardKey", { length: 64 }).notNull(),
+    rewardType: text("rewardType", { enum: ["frame", "title", "showcase", "effect", "badge", "decoration"] }).notNull(),
+    unlockedAt: timestamp("unlockedAt").defaultNow().notNull(),
+    equipped: boolean("equipped").default(false).notNull(),
+    metadata: jsonb("metadata").$type<Record<string, unknown>>(),
+  },
+  (table) => [
+    uniqueIndex("reward_unlocks_user_key_unique").on(table.userId, table.rewardKey),
+    index("reward_unlocks_user_idx").on(table.userId),
+    index("reward_unlocks_type_idx").on(table.rewardType),
+  ],
+);
+
+export type RewardUnlock = typeof rewardUnlocks.$inferSelect;
+
 export const workspaces = pgTable(
   "workspaces",
   {

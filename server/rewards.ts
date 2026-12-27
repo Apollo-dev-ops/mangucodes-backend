@@ -1,0 +1,108 @@
+import { eq, sql } from "drizzle-orm";
+import { getDb } from "./db";
+import { xpLedger, xpRules } from "../drizzle/schema";
+
+export const RULE_VERSION = "v1";
+
+export type AwardXpInput = {
+  userId: number;
+  activityType: string;
+  activityRef: string;
+  amount?: number;
+  category?: string;
+  idempotencyKey: string;
+  ruleVersion?: string;
+  metadata?: Record<string, unknown>;
+};
+
+export type AwardXpResult = {
+  awarded: boolean;
+  entryId: number | null;
+  xpGained: number;
+  alreadyAwarded: boolean;
+};
+
+/**
+ * Award XP through the authoritative ledger. Idempotent by idempotencyKey.
+ * Returns awarded=false if the key already existed.
+ */
+export async function awardXp(input: AwardXpInput): Promise<AwardXpResult> {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  // Idempotency check first, so duplicate keys never need rule resolution.
+  const existing = await db.select().from(xpLedger).where(eq(xpLedger.idempotencyKey, input.idempotencyKey)).limit(1);
+  if (existing[0]) {
+    return { awarded: false, entryId: existing[0].id, xpGained: 0, alreadyAwarded: true };
+  }
+
+  // Resolve amount/category from xp_rules if not provided.
+  let amount = input.amount;
+  let category = input.category;
+  if (amount === undefined || category === undefined) {
+    const rules = await db.select().from(xpRules).where(eq(xpRules.activityType, input.activityType)).limit(1);
+    if (rules[0]) {
+      amount = amount ?? rules[0].amount;
+      category = category ?? rules[0].category;
+    }
+  }
+  if (amount === undefined) throw new Error(`No XP rule for ${input.activityType}`);
+  if (category === undefined) category = "activity";
+
+  try {
+    const inserted = await db
+      .insert(xpLedger)
+      .values({
+        userId: input.userId,
+        activityType: input.activityType,
+        activityRef: input.activityRef,
+        amount,
+        category,
+        idempotencyKey: input.idempotencyKey,
+        ruleVersion: input.ruleVersion ?? RULE_VERSION,
+        metadata: input.metadata ?? null,
+      })
+      .returning({ id: xpLedger.id });
+    return { awarded: true, entryId: inserted[0]?.id ?? null, xpGained: amount, alreadyAwarded: false };
+  } catch (err: any) {
+    // Unique violation: another request won the race.
+    const dup = await db.select().from(xpLedger).where(eq(xpLedger.idempotencyKey, input.idempotencyKey)).limit(1);
+    if (dup[0]) {
+      return { awarded: false, entryId: dup[0].id, xpGained: 0, alreadyAwarded: true };
+    }
+    throw err;
+  }
+}
+
+export async function ledgerXpTotal(userId: number): Promise<number> {
+  const db = await getDb();
+  if (!db) return 0;
+  const rows = await db
+    .select({ total: sql<number>`coalesce(sum(${xpLedger.amount}), 0)` })
+    .from(xpLedger)
+    .where(eq(xpLedger.userId, userId));
+  return Number(rows[0]?.total ?? 0);
+}
+
+export async function reverseAward(entryId: number, reason: string, actorUserId: number): Promise<void> {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const rows = await db.select().from(xpLedger).where(eq(xpLedger.id, entryId)).limit(1);
+  const original = rows[0];
+  if (!original) throw new Error("Entry not found");
+  if (original.reversedBy) throw new Error("Already reversed");
+  const inserted = await db
+    .insert(xpLedger)
+    .values({
+      userId: original.userId,
+      activityType: "adjustment",
+      activityRef: `reverse:${entryId}`,
+      amount: -original.amount,
+      category: "reversal",
+      idempotencyKey: `reverse:${entryId}`,
+      ruleVersion: original.ruleVersion,
+      metadata: { reason, actorUserId, originalEntryId: entryId },
+    })
+    .returning({ id: xpLedger.id });
+  await db.update(xpLedger).set({ reversedBy: inserted[0]?.id ?? null }).where(eq(xpLedger.id, entryId));
+}

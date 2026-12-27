@@ -1838,3 +1838,39 @@ export const aiProviderState = pgTable(
     updatedAt: timestamp("updatedAt").defaultNow().notNull(),
   },
 );
+
+/** Authoritative XP ledger. One row per award. */
+export const xpLedger = pgTable(
+  "xp_ledger",
+  {
+    id: serial("id").primaryKey(),
+    userId: integer("userId").notNull(),
+    activityType: varchar("activityType", { length: 64 }).notNull(),
+    activityRef: varchar("activityRef", { length: 128 }).notNull(),
+    amount: integer("amount").notNull(),
+    category: varchar("category", { length: 32 }).notNull(),
+    idempotencyKey: varchar("idempotencyKey", { length: 128 }).notNull().unique(),
+    ruleVersion: varchar("ruleVersion", { length: 32 }).notNull(),
+    metadata: jsonb("metadata").$type<Record<string, unknown>>(),
+    reversedBy: integer("reversedBy"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [
+    index("xp_ledger_user_idx").on(table.userId),
+    index("xp_ledger_activity_idx").on(table.activityType, table.activityRef),
+    index("xp_ledger_created_idx").on(table.createdAt),
+  ],
+);
+
+export type XpLedgerEntry = typeof xpLedger.$inferSelect;
+export type InsertXpLedgerEntry = typeof xpLedger.$inferInsert;
+
+/** Configurable native XP rules. */
+export const xpRules = pgTable("xp_rules", {
+  activityType: varchar("activityType", { length: 64 }).primaryKey(),
+  amount: integer("amount").notNull(),
+  category: varchar("category", { length: 32 }).notNull(),
+  ruleVersion: varchar("ruleVersion", { length: 32 }).notNull(),
+  active: boolean("active").default(true).notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().notNull(),
+});

@@ -77,6 +77,7 @@ import { computeEngagement, XP_RULES } from "../shared/levels";
 import { admissionNumberError, isValidAdmissionNumber, normalizeAdmissionNumber } from "../shared/admission-number";
 import { isValidForm, normalizeForm, type FormOption } from "../shared/registration";
 import { getDb } from "./db";
+import { awardXp } from "./rewards";
 // service: counts, leaderboards, the follow feed and admin queues read rows
 // that belong to other members. Every such query is wrapped below.
 import { withServiceAccess } from "./_core/userScope";
@@ -1010,8 +1011,16 @@ export const appRouter = router({
           .limit(1);
         if (existing.length) return { alreadyDone: true, xpGained: 0, xp: XP_RULES.lesson };
         await db.insert(lessonProgress).values({ userId: ctx.user.id, pathId: input.pathId, lessonId: input.lessonId });
+        const award = await awardXp({
+          userId: ctx.user.id,
+          activityType: "lesson_complete",
+          activityRef: String(input.lessonId),
+          amount: XP_RULES.lesson,
+          category: "learning",
+          idempotencyKey: `lesson:${ctx.user.id}:${input.lessonId}`,
+        });
         const engagement = await engagementFor(db, ctx.user.id);
-        return { alreadyDone: false, xpGained: XP_RULES.lesson, xp: engagement.xp, level: engagement.level, streak: engagement.streak };
+        return { alreadyDone: false, xpGained: award.xpGained, xp: engagement.xp, level: engagement.level, streak: engagement.streak };
       }),
 
     /** A mentor or admin attaches one video to a lesson. */

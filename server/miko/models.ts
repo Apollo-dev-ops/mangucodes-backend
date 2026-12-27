@@ -27,11 +27,6 @@ const MODEL_INFO: Record<string, { label: string; description: string }> = {
     description:
       "Advanced coding assistance, complex debugging, visual reasoning, document and image analysis, and demanding technical explanations.",
   },
-  "nemotron-3-ultra-550b-a55b": {
-    label: "Nemotron 3 Ultra 550B",
-    description:
-      "Complex reasoning, advanced programming problems, difficult debugging, deep technical analysis, and multi-step agent workflows.",
-  },
 };
 
 function companionEntries() {

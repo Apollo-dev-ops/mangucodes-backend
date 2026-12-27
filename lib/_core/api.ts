@@ -60,7 +60,7 @@ export async function apiCall<T>(endpoint: string, options: RequestInit = {}): P
   return data as T;
 }
 
-export async function registerAccount(input: { username: string; email: string; password: string }) {
+export async function registerAccount(input: { username: string; email: string; password: string; admissionNumber: string; form: string }) {
   return apiCall<{ verificationRequired: boolean; message: string }>("/api/auth/register", {
     method: "POST",
     body: JSON.stringify(input),

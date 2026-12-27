@@ -12,6 +12,8 @@ import { useDesignColors } from "@/hooks/use-design-colors";
 import { useResponsive } from "@/hooks/use-responsive";
 import { useThemeContext, type ThemePreference } from "@/lib/theme-provider";
 import { trpc } from "@/lib/trpc";
+import { FORM_OPTIONS } from "@/shared/registration";
+import { admissionNumberError, normalizeAdmissionNumber } from "@/shared/admission-number";
 
 const LEVELS = ["beginner", "developing", "intermediate", "advanced", "expert"] as const;
 type Level = (typeof LEVELS)[number];
@@ -32,6 +34,8 @@ export default function SettingsScreen() {
   const startGithubInstall = trpc.github.startInstall.useMutation();
   const unlinkGithub = trpc.github.unlink.useMutation();
   const [displayName, setDisplayName] = useState("");
+  const [admissionNumber, setAdmissionNumber] = useState("");
+  const [form, setForm] = useState<string>(FORM_OPTIONS[0]);
   const [bio, setBio] = useState("");
   const [interests, setInterests] = useState("");
   const [skillLevel, setSkillLevel] = useState<Level>("beginner");
@@ -56,6 +60,8 @@ export default function SettingsScreen() {
     if (!profile) return;
     startTransition(() => {
       setDisplayName(profile.displayName);
+      setAdmissionNumber(profile.admissionNumber ?? "");
+      setForm(profile.form ?? FORM_OPTIONS[0]);
       setBio(profile.bio ?? "");
       setInterests(profile.interests ?? "");
       setSkillLevel(profile.skillLevel);
@@ -94,9 +100,16 @@ export default function SettingsScreen() {
     setError(null);
     setSaved(false);
     if (displayName.trim().length < 2) return setError("Your display name is too short.");
+    const normalizedAdmission = normalizeAdmissionNumber(admissionNumber);
+    if (admissionNumber.trim()) {
+      const admissionError = admissionNumberError(normalizedAdmission);
+      if (admissionError) return setError(admissionError);
+    }
     try {
       await update.mutateAsync({
         displayName: displayName.trim(),
+        admissionNumber: admissionNumber.trim() ? normalizedAdmission : undefined,
+        form,
         bio: bio.trim(),
         interests: interests.trim(),
         skillLevel,
@@ -209,6 +222,8 @@ export default function SettingsScreen() {
               </View>
               <View style={{ gap: 14, marginTop: 16 }}>
                 <Field label="Display name" value={displayName} onChangeText={setDisplayName} />
+                <Field label="Admission number" value={admissionNumber} onChangeText={setAdmissionNumber} placeholder="e.g. 27+1138" autoCapitalize="none" autoCorrect={false} hint="Use the form YY+NNNN. Leave blank to keep the current value." />
+                <View style={{ gap: 6 }}><Txt variant="label" color={C.muted}>Form</Txt><View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>{FORM_OPTIONS.map((option) => <Chip key={option} label={option} active={form === option} onPress={() => setForm(option)} />)}</View></View>
                 <Field label="Bio" value={bio} onChangeText={setBio} placeholder="A line about what you build" multiline style={{ height: 90 }} hint={`${bio.length}/240 characters`} />
                 <Field label="Interests" value={interests} onChangeText={setInterests} placeholder="Python, robotics, design" hint="Comma-separated" />
               </View>

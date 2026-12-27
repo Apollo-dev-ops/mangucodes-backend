@@ -75,7 +75,7 @@ import {
 } from "../drizzle/schema";
 import { computeEngagement, XP_RULES } from "../shared/levels";
 import { admissionNumberError, isValidAdmissionNumber, normalizeAdmissionNumber } from "../shared/admission-number";
-import { isValidForm, normalizeForm } from "../shared/registration";
+import { isValidForm, normalizeForm, type FormOption } from "../shared/registration";
 import { getDb } from "./db";
 // service: counts, leaderboards, the follow feed and admin queues read rows
 // that belong to other members. Every such query is wrapped below.
@@ -680,8 +680,9 @@ export const appRouter = router({
         if (taken.some((profile) => profile.userId !== ctx.user.id)) {
           throw new TRPCError({ code: "CONFLICT", message: "That username is taken. Try another." });
         }
-        let admissionNumber: string | null = null;
-        if (input.admissionNumber) {
+        const existingProfile = await getProfileFor(db, ctx.user.id);
+        let admissionNumber: string | null = existingProfile?.admissionNumber ?? null;
+        if (input.admissionNumber !== undefined) {
           admissionNumber = normalizeAdmissionNumber(input.admissionNumber);
           const admissionError = admissionNumberError(admissionNumber);
           if (admissionError) throw new TRPCError({ code: "BAD_REQUEST", message: admissionError });
@@ -690,10 +691,11 @@ export const appRouter = router({
             throw new TRPCError({ code: "CONFLICT", message: "That admission number is taken. Try another." });
           }
         }
-        let form: string | null = null;
-        if (input.form) {
-          form = normalizeForm(input.form);
-          if (!isValidForm(form)) throw new TRPCError({ code: "BAD_REQUEST", message: "Choose a valid Form." });
+        let form: FormOption | null = (existingProfile?.form as FormOption | null) ?? null;
+        if (input.form !== undefined) {
+          const normalizedForm = normalizeForm(input.form);
+          if (!isValidForm(normalizedForm)) throw new TRPCError({ code: "BAD_REQUEST", message: "Choose a valid Form." });
+          form = normalizedForm;
         }
         const profileValues = {
           userId: ctx.user.id, displayName: input.displayName, username: input.username,
@@ -753,9 +755,9 @@ export const appRouter = router({
           set.admissionNumber = admissionNumber;
         }
         if (input.form !== undefined) {
-          const form = normalizeForm(input.form);
-          if (!isValidForm(form)) throw new TRPCError({ code: "BAD_REQUEST", message: "Choose a valid Form." });
-          set.form = form;
+          const normalizedForm = normalizeForm(input.form);
+          if (!isValidForm(normalizedForm)) throw new TRPCError({ code: "BAD_REQUEST", message: "Choose a valid Form." });
+          set.form = normalizedForm;
         }
         if (Object.keys(set).length === 0) return null;
         await db.update(profiles).set(set).where(eq(profiles.userId, ctx.user.id));

@@ -64,7 +64,21 @@ begin
   end loop;
 end $$;
 
+-- `role_assignments` has a policy for the direct database role only, so the
+-- runtime role sees nothing. The server is the only client that reads it.
+do $$
+begin
+  if not exists (
+    select 1 from pg_policies
+    where schemaname = 'public' and tablename = 'role_assignments' and policyname = 'app_access'
+  ) then
+    create policy app_access on public.role_assignments
+      for all to mangucodes_app using (true) with check (true);
+  end if;
+end $$;
+
 -- Rollback:
+-- drop policy if exists app_access on role_assignments;
 -- drop policy if exists owner_access on ai_daily_usage;
 -- drop policy if exists owner_access on ai_reservations;
 -- drop policy if exists owner_access on ai_storage_quotas;

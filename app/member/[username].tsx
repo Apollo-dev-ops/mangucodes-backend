@@ -80,6 +80,12 @@ export default function MemberScreen() {
             <Txt variant="monoSm" color={C.muted}>@{profile.username}</Txt>
             {staff ? <Chip label={staff.toUpperCase()} tone="cobalt" /> : null}
           </View>
+          {profile.admissionNumber ? (
+            <Txt variant="caption" color={C.muted} style={{ marginTop: 4 }}>Admission {profile.admissionNumber}</Txt>
+          ) : null}
+          {profile.form ? (
+            <Txt variant="caption" color={C.muted} style={{ marginTop: 2 }}>{profile.form}</Txt>
+          ) : null}
           {profile.bio ? (
             <Txt variant="body" color={C.inkSoft} center style={{ marginTop: 10, lineHeight: 22, maxWidth: 320 }}>{profile.bio}</Txt>
           ) : null}

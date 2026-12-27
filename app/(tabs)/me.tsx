@@ -153,6 +153,12 @@ export default function MeScreen() {
             {staff ? <Badge label={staff} tone="accent" /> : null}
             <Badge label={me.skillLevel} tone={skillTone} />
           </View>
+          {me.admissionNumber ? (
+            <Txt variant="caption" color={C.muted} style={{ marginTop: 2 }}>Admission {me.admissionNumber}</Txt>
+          ) : null}
+          {me.form ? (
+            <Txt variant="caption" color={C.muted} style={{ marginTop: 2 }}>{me.form}</Txt>
+          ) : null}
         </View>
         <IconButton icon="edit-2" accessibilityLabel="Edit profile" onPress={() => router.push("/settings")} />
       </View>

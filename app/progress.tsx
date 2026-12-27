@@ -166,6 +166,24 @@ export default function ProgressScreen() {
             ))}
           </View>
           {!(achievements.data ?? []).length ? <Txt variant="caption" color={C.muted}>No achievements yet.</Txt> : null}
+          <Button title="View all achievements" variant="outline" small style={{ marginTop: 12, alignSelf: "flex-start" }} onPress={() => router.push("/achievements" as any)} />
+        </Card>
+
+        <SectionHeader label="More" title="Progression screens" style={{ marginTop: 24 }} />
+        <Card style={{ padding: 0 }}>
+          {[
+            { title: "XP history", route: "/xp-history" },
+            { title: "Level directory", route: "/levels" },
+            { title: "Streak calendar", route: "/streak-calendar" },
+            { title: "Quests", route: "/quests" },
+            { title: "Seasonal history", route: "/seasons" },
+            { title: "Rewards", route: "/rewards" },
+            { title: "Leaderboards", route: "/leaderboards" },
+          ].map((item, index) => (
+            <View key={item.title} style={{ borderTopWidth: index > 0 ? 1 : 0, borderTopColor: C.line }}>
+              <Button title={item.title} variant="ghost" onPress={() => router.push(item.route as any)} style={{ justifyContent: "flex-start", paddingHorizontal: 13 }} />
+            </View>
+          ))}
         </Card>
       </ScrollView>
     </Screen>

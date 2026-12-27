@@ -4353,6 +4353,24 @@ export const appRouter = router({
       const rows = await db.select({ day: streakDays.day }).from(streakDays).where(eq(streakDays.userId, ctx.user.id));
       return rows.map((r) => r.day.toISOString().slice(0, 10));
     }),
+
+    xpHistory: protectedProcedure
+      .input(z.object({ limit: z.number().int().min(1).max(200).default(50) }).optional())
+      .query(async ({ ctx, input }) => {
+        const db = await requireDb();
+        const rows = await db
+          .select()
+          .from(xpLedger)
+          .where(eq(xpLedger.userId, ctx.user.id))
+          .orderBy(desc(xpLedger.createdAt))
+          .limit(input?.limit ?? 50);
+        return rows;
+      }),
+
+    achievementDefinitions: publicProcedure.query(async () => {
+      const { listAchievementDefinitions } = await import("./achievements");
+      return listAchievementDefinitions();
+    }),
   }),
 
   quests: router({
@@ -4410,6 +4428,10 @@ export const appRouter = router({
   }),
 
   rewards: router({
+    definitions: publicProcedure.query(async () => {
+      const { COSMETIC_DEFS, DEFAULT_COSMETIC_KEYS } = await import("./cosmetics");
+      return { defs: COSMETIC_DEFS, defaults: DEFAULT_COSMETIC_KEYS };
+    }),
     list: protectedProcedure.query(async ({ ctx }) => {
       const { listUnlocks } = await import("./cosmetics");
       return listUnlocks(ctx.user.id);

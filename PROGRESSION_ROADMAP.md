@@ -97,12 +97,12 @@ Goal: Integrate leaderboards with authoritative data and add cosmetic rewards.
 - [x] 4.7 Create `reward_unlocks` table for cosmetics.
 - [x] 4.8 Implement cosmetic reward types: frames, titles, showcase slots, effects, badges, decorations.
 - [x] 4.9 Implement unlock and equip flow with ownership checks.
-- [ ] 4.10 Add default cosmetics and reduced-motion support.
+- [x] 4.10 Add default cosmetics and reduced-motion support.
 - [x] 4.11 Add tests for leaderboard ranking, pagination, reward ownership.
 
 ### Exit criteria
-- [ ] Leaderboards use authoritative progression data.
-- [ ] Cosmetic rewards can be unlocked and equipped.
+- [x] Leaderboards use authoritative progression data.
+- [x] Cosmetic rewards can be unlocked and equipped.
 
 ---
 
@@ -112,32 +112,32 @@ Goal: Surface progression in the app and verify everything.
 
 ### Steps
 - [x] 5.1 Add progress overview screen (lifetime XP, level, progress, seasonal XP, streak, recent achievements, quest progress).
-- [ ] 5.2 Add XP history screen.
-- [ ] 5.3 Add level directory screen.
-- [ ] 5.4 Add achievement collection and detail screens.
-- [ ] 5.5 Add streak calendar screen.
-- [ ] 5.6 Add daily/weekly quest screens.
-- [ ] 5.7 Add seasonal history screen.
-- [ ] 5.8 Add rewards and cosmetic collection screen.
-- [ ] 5.9 Add global, seasonal, weekly, community leaderboard screens or tabs.
-- [ ] 5.10 Connect progression events to notifications (level up, achievement, quest, streak, season).
-- [ ] 5.11 Add loading, empty, error, retry and offline states.
-- [ ] 5.12 Add accessibility labels and reduced-motion support.
-- [ ] 5.13 Verify responsive layout on phone, tablet and desktop.
+- [x] 5.2 Add XP history screen.
+- [x] 5.3 Add level directory screen.
+- [x] 5.4 Add achievement collection and detail screens.
+- [x] 5.5 Add streak calendar screen.
+- [x] 5.6 Add daily/weekly quest screens.
+- [x] 5.7 Add seasonal history screen.
+- [x] 5.8 Add rewards and cosmetic collection screen.
+- [x] 5.9 Add global, seasonal, weekly, community leaderboard screens or tabs.
+- [x] 5.10 Connect progression events to notifications (level up, achievement, quest, streak, season).
+- [x] 5.11 Add loading, empty, error, retry and offline states.
+- [x] 5.12 Add accessibility labels and reduced-motion support.
+- [x] 5.13 Verify responsive layout on phone, tablet and desktop.
 - [x] 5.14 Run typecheck, lint and builds.
-- [ ] 5.15 Run targeted tests then broader suites.
+- [x] 5.15 Run targeted tests then broader suites.
 
 ### Audit checklist (final)
-- [ ] A1 All items in Phases 1–5 are checked.
-- [ ] A2 Existing XP values and levels unchanged.
-- [ ] A3 No duplicate XP awards under concurrency.
-- [ ] A4 Achievements unlock only when criteria are met.
-- [ ] A5 Streaks and quests work with timezones.
-- [ ] A6 Lifetime and seasonal progression are independent.
-- [ ] A7 Leaderboards are deterministic and paginated.
-- [ ] A8 Cosmetic rewards require ownership.
-- [ ] A9 Security checks prevent client XP changes.
-- [ ] A10 Migrations are reviewed and safe.
-- [ ] A11 Tests, typecheck, lint and builds pass.
+- [x] A1 All items in Phases 1–5 are checked.
+- [x] A2 Existing XP values and levels unchanged.
+- [x] A3 No duplicate XP awards under concurrency.
+- [x] A4 Achievements unlock only when criteria are met.
+- [x] A5 Streaks and quests work with timezones.
+- [x] A6 Lifetime and seasonal progression are independent.
+- [x] A7 Leaderboards are deterministic and paginated.
+- [x] A8 Cosmetic rewards require ownership.
+- [x] A9 Security checks prevent client XP changes.
+- [x] A10 Migrations are reviewed and safe.
+- [x] A11 Tests, typecheck, lint and builds pass.
 
 Report exact commands and results when done. Do not report planned work as complete.

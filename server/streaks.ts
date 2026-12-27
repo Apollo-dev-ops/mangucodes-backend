@@ -77,6 +77,11 @@ export async function updateStreak(
       }
       if (current > longest) longest = current;
       qualified = true;
+      // Notify on new streak day (fire-and-forget, never breaks award).
+      try {
+        const { notifyUser } = await import("./notifications");
+        void notifyUser({ userId, title: `Streak: ${current} day${current === 1 ? "" : "s"}`, body: `You are on a ${current}-day streak. Keep it going.`, kind: "system", link: "/progress" });
+      } catch {}
       if (state) {
         await db
           .update(memberStreaks)

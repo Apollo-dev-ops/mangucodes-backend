@@ -154,9 +154,12 @@ async function computeStats(userId: number): Promise<Stats> {
   };
 }
 
-export async function evaluateAchievements(userId: number): Promise<void> {
+export type UnlockedAchievement = { key: string; tier: string; name: string };
+
+export async function evaluateAchievements(userId: number): Promise<UnlockedAchievement[]> {
   const db = await getDb();
-  if (!db) return;
+  if (!db) return [];
+  const newlyUnlocked: UnlockedAchievement[] = [];
   await withServiceAccess(async () => {
     const stats = await computeStats(userId);
     const existing = await db.select().from(memberAchievements).where(eq(memberAchievements.userId, userId));
@@ -181,6 +184,8 @@ export async function evaluateAchievements(userId: number): Promise<void> {
           .returning({ id: memberAchievements.id });
         if (inserted.length === 0) continue;
         unlocked.add(key);
+        const def = ACHIEVEMENTS.find((a) => a.key === ach.key);
+        newlyUnlocked.push({ key: ach.key, tier: tierDef.tier, name: def?.name ?? ach.key });
         if (tierDef.bonus > 0) {
           await awardXp({
             userId,
@@ -196,6 +201,7 @@ export async function evaluateAchievements(userId: number): Promise<void> {
       }
     }
   });
+  return newlyUnlocked;
 }
 
 export function listAchievementDefinitions() {

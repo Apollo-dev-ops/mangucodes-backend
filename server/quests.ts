@@ -188,5 +188,9 @@ export async function claimQuest(
     .update(memberQuestProgress)
     .set({ claimed: true, claimedAt: now, claimIdempotencyKey: idempotencyKey, updatedAt: new Date() })
     .where(eq(memberQuestProgress.id, p.id));
+  try {
+    const { notifyUser } = await import("./notifications");
+    void notifyUser({ userId, title: `Quest complete: ${q.title}`, body: `You earned ${result.xpGained} XP.`, kind: "system", link: "/progress" });
+  } catch {}
   return { claimed: true, alreadyClaimed: false, xp: result.xpGained };
 }

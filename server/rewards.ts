@@ -2,6 +2,7 @@ import { eq, sql } from "drizzle-orm";
 import { getDb } from "./db";
 import { xpLedger, xpRules } from "../drizzle/schema";
 import { getActiveSeason, addSeasonalXp } from "./seasons";
+import { levelFor } from "../shared/levels";
 
 export const RULE_VERSION = "v1";
 
@@ -37,9 +38,11 @@ export async function awardXp(input: AwardXpInput): Promise<AwardXpResult> {
 
   // Idempotency check first, so duplicate keys never need rule resolution.
   const existing = await db.select().from(xpLedger).where(eq(xpLedger.idempotencyKey, input.idempotencyKey)).limit(1);
+  let beforeTotal = 0;
   if (existing[0]) {
     result = { awarded: false, entryId: existing[0].id, xpGained: 0, alreadyAwarded: true };
   } else {
+    beforeTotal = await ledgerXpTotal(input.userId);
     // Resolve amount/category from xp_rules if not provided.
     let amount = input.amount;
     const season = await getActiveSeason(new Date());
@@ -84,12 +87,28 @@ export async function awardXp(input: AwardXpInput): Promise<AwardXpResult> {
     }
   }
 
+  if (result.awarded) {
+    try {
+      const afterTotal = beforeTotal + (result.xpGained ?? 0);
+      if (levelFor(beforeTotal).n < levelFor(afterTotal).n) {
+        const { notifyUser } = await import("./notifications");
+        void notifyUser({ userId: input.userId, title: `Level up: ${levelFor(afterTotal).name}`, body: `You reached level ${levelFor(afterTotal).n}.`, kind: "system", link: "/progress" });
+      }
+    } catch {}
+  }
+
   if (!input.skipSideEffects) {
     try {
       const { updateStreak } = await import("./streaks");
       const { evaluateAchievements } = await import("./achievements");
       await updateStreak(input.userId, input.activityType, new Date(), input.timezone);
-      await evaluateAchievements(input.userId);
+      const unlocked = await evaluateAchievements(input.userId);
+      if (unlocked && unlocked.length) {
+        const { notifyUser } = await import("./notifications");
+        for (const a of unlocked) {
+          void notifyUser({ userId: input.userId, title: `Achievement unlocked: ${a.name}`, body: `Tier ${a.tier} unlocked.`, kind: "achievement", link: "/progress" });
+        }
+      }
       const { incrementQuestProgress } = await import("./quests");
       await incrementQuestProgress(input.userId, input.activityType, new Date(), input.timezone);
     } catch (err) {

@@ -14,6 +14,8 @@ import { AccessibilityInfo, Platform } from "react-native";
 import "@/lib/_core/nativewind-pressable";
 import { ThemeProvider, useThemeContext } from "@/lib/theme-provider";
 import { AuthProvider } from "@/hooks/use-auth";
+import { ErrorBoundary } from "@/components/error-boundary";
+import { OfflineBanner } from "@/components/offline-banner";
 import { useColors } from "@/hooks/use-colors";
 import { SafeAreaFrameContext, SafeAreaInsetsContext, SafeAreaProvider, initialWindowMetrics } from "react-native-safe-area-context";
 import type { EdgeInsets, Metrics, Rect } from "react-native-safe-area-context";
@@ -44,10 +46,13 @@ function AppShell() {
       <trpc.Provider client={trpcClient} queryClient={queryClient}>
         <QueryClientProvider client={queryClient}>
           <AuthProvider>
+            <ErrorBoundary>
+            <OfflineBanner />
             <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background }, animation: reduceMotion ? "none" : "slide_from_right" }}>
               <Stack.Screen name="(tabs)" />
             </Stack>
             <StatusBar style={colorScheme === "dark" ? "light" : "dark"} />
+            </ErrorBoundary>
           </AuthProvider>
         </QueryClientProvider>
       </trpc.Provider>

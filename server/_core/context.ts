@@ -9,6 +9,7 @@ export type TrpcContext = {
   res: CreateExpressContextOptions["res"];
   user: User | null;
   bot: BotContext | null;
+  requestId?: string | null;
 };
 
 export async function createContext(opts: CreateExpressContextOptions): Promise<TrpcContext> {
@@ -33,5 +34,6 @@ export async function createContext(opts: CreateExpressContextOptions): Promise<
     res: opts.res,
     user,
     bot,
+    requestId: ((opts.req as { requestId?: string }).requestId) ?? null,
   };
 }

@@ -3,9 +3,28 @@ import { initTRPC, TRPCError } from "@trpc/server";
 import superjson from "superjson";
 import type { TrpcContext } from "./context";
 import { withUserDb } from "./userScope";
+import { recordErrorEvent } from "./errorEvents";
+import { sanitizeTrpcMessage, categoryForTrpcCode } from "./safeErrors";
 
 const t = initTRPC.context<TrpcContext>().create({
   transformer: superjson,
+  errorFormatter({ shape, error }) {
+    // Never leak stack traces or internal details to the client. The message
+    // has already been sanitized in the middleware below; this is a final guard.
+    const safeMessage =
+      error instanceof TRPCError
+        ? sanitizeTrpcMessage(error.code, error.message)
+        : "Something went wrong while processing your request. Please try again.";
+    return {
+      ...shape,
+      message: safeMessage,
+      data: {
+        ...shape.data,
+        code: error.code,
+        httpStatus: shape.data?.httpStatus,
+      },
+    };
+  },
 });
 
 /**
@@ -19,7 +38,44 @@ const withUserDatabase = t.middleware(async ({ ctx, next }) => {
   return withUserDb(ctx.user.id, () => next());
 });
 
-const baseProcedure = t.procedure.use(withUserDatabase);
+/**
+ * Centralized, user-safe error boundary for every procedure. Unexpected
+ * exceptions are logged with their full cause and replaced with a generic
+ * message; expected TRPCError messages are sanitized so no technical detail
+ * reaches the client.
+ */
+const safeErrorBoundary = t.middleware(async ({ ctx, next, path }) => {
+  try {
+    return await next();
+  } catch (err) {
+    if (err instanceof TRPCError) {
+      const sanitized = sanitizeTrpcMessage(err.code, err.message);
+      if (sanitized !== err.message) {
+        throw new TRPCError({ code: err.code, message: sanitized, cause: err });
+      }
+      throw err;
+    }
+    const message = err instanceof Error ? err.message : String(err);
+    const stack = err instanceof Error ? err.stack ?? null : null;
+    void recordErrorEvent({
+      level: "error",
+      message,
+      stack,
+      route: path ? `/api/trpc/${path}` : "/api/trpc",
+      requestId: ctx?.requestId ?? null,
+      userId: ctx?.user?.id ?? null,
+      metadata: { code: "INTERNAL_SERVER_ERROR", category: categoryForTrpcCode("INTERNAL_SERVER_ERROR") },
+    });
+    console.error("[trpc]", path, "INTERNAL_SERVER_ERROR", message);
+    throw new TRPCError({
+      code: "INTERNAL_SERVER_ERROR",
+      message: "Something went wrong while processing your request. Please try again.",
+      cause: err,
+    });
+  }
+});
+
+const baseProcedure = t.procedure.use(withUserDatabase).use(safeErrorBoundary);
 
 export const router = t.router;
 export const publicProcedure = baseProcedure;

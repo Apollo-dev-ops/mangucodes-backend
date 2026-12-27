@@ -208,7 +208,11 @@ async function startServer() {
       requestId: (req as { requestId?: string }).requestId ?? null,
       metadata: { source: "express" },
     });
-    next(err);
+    if (!res.headersSent) {
+      res.status(500).json({ error: "Something went wrong while processing your request. Please try again." });
+    } else if (!res.writableEnded) {
+      res.end();
+    }
   });
 
   app.use("/api/trpc", createExpressMiddleware({
@@ -364,6 +368,31 @@ async function warnIfPrivateTablesArePublished() {
     // there is nothing to check.
   }
 }
+
+process.on("unhandledRejection", (reason) => {
+  console.error("[api] unhandled rejection", reason instanceof Error ? reason.message : reason);
+  void recordErrorEvent({
+    level: "error",
+    message: reason instanceof Error ? reason.message : String(reason),
+    stack: reason instanceof Error ? reason.stack ?? null : null,
+    route: null,
+    requestId: null,
+    userId: null,
+    metadata: { source: "unhandledRejection" },
+  });
+});
+process.on("uncaughtException", (error) => {
+  console.error("[api] uncaught exception", error instanceof Error ? error.message : error);
+  void recordErrorEvent({
+    level: "error",
+    message: error instanceof Error ? error.message : String(error),
+    stack: error instanceof Error ? error.stack ?? null : null,
+    route: null,
+    requestId: null,
+    userId: null,
+    metadata: { source: "uncaughtException" },
+  });
+});
 
 startServer().catch(() => {
   console.error("[api] server failed to start");

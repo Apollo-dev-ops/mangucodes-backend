@@ -1189,6 +1189,16 @@ export function EmptyState({
   );
 }
 
+function safeDisplayMessage(message?: string): string {
+  if (!message) return "Check your connection, then try again.";
+  const lower = message.toLowerCase();
+  const technical = ["sql", "drizzle", "postgres", "node_modules", "stack", "undefined", "null", "exception", "traceback", "typeerror", "/server/", "process.env"];
+  if (technical.some((m) => lower.includes(m)) || message.length > 240) {
+    return "Check your connection, then try again.";
+  }
+  return message;
+}
+
 export function ErrorView({ message, onRetry, title = "That didn't work" }: { message?: string; onRetry?: () => void; title?: string }) {
   const colors = useColors();
   return (
@@ -1200,7 +1210,7 @@ export function ErrorView({ message, onRetry, title = "That didn't work" }: { me
         {title}
       </Txt>
       <Txt variant="body" color={colors.muted} center style={{ marginTop: 6, maxWidth: 340 }}>
-        {message ?? "Check your connection, then try again."}
+        {safeDisplayMessage(message)}
       </Txt>
       {onRetry ? <Button title="Try again" onPress={onRetry} variant="outline" small icon="refresh-cw" style={{ marginTop: 16 }} /> : null}
     </View>

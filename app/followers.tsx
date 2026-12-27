@@ -98,13 +98,13 @@ export default function FollowersScreen() {
                 </Pressable>
                 {tab === "requests" ? (
                   <View style={{ flexDirection: "row", gap: 6, marginLeft: "auto" }}>
-                    <Button title="Accept" variant="lime" small loading={respond.isPending} onPress={() => respond.mutate({ username: row.username, accept: true })} />
+                    <Button title="Accept" variant="lime" small loading={respond.isPending && respond.variables?.username === row.username} onPress={() => respond.mutate({ username: row.username, accept: true })} />
                     <Button title="Decline" variant="outline" small onPress={() => respond.mutate({ username: row.username, accept: false })} />
                   </View>
                 ) : tab === "following" || row.isFollowing ? (
-                  <Button style={{ marginLeft: "auto" }} title="Unfollow" variant="outline" small loading={unfollow.isPending} onPress={() => unfollow.mutate({ username: row.username })} />
+                  <Button style={{ marginLeft: "auto" }} title="Unfollow" variant="outline" small loading={unfollow.isPending && unfollow.variables?.username === row.username} onPress={() => unfollow.mutate({ username: row.username })} />
                 ) : (
-                  <Button style={{ marginLeft: "auto" }} title="Follow" variant="lime" small loading={follow.isPending} onPress={() => follow.mutate({ username: row.username })} />
+                  <Button style={{ marginLeft: "auto" }} title="Follow" variant="lime" small loading={follow.isPending && follow.variables?.username === row.username} onPress={() => follow.mutate({ username: row.username })} />
                 )}
               </View>
             </Card>

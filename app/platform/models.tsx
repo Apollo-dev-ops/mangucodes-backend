@@ -2,7 +2,7 @@ import React from "react";
 import { getUserMessage } from "@/lib/userError";
 import { View } from "react-native";
 
-import { Card, ErrorView, LoadingView, Txt } from "@/components/kit";
+import { Button, Card, ErrorView, LoadingView, Txt } from "@/components/kit";
 import { AdminGate, Notice, PlatformPage, Row, StatusPill } from "@/components/platform/bits";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { timeAgo } from "@/lib/format";
@@ -10,8 +10,10 @@ import { trpc } from "@/lib/trpc";
 
 export default function PlatformModelsScreen() {
   const C = useDesignColors();
+  const utils = trpc.useUtils();
   const models = trpc.platform.models.useQuery();
   const providers = trpc.platform.providers.useQuery();
+  const toggle = trpc.platform.modelToggle.useMutation({ onSuccess: () => void utils.platform.models.invalidate() });
 
   return (
     <AdminGate>
@@ -66,6 +68,13 @@ export default function PlatformModelsScreen() {
                     <Txt variant="caption" color={C.muted}>
                       Max {model.maxTokens.toLocaleString()} output tokens · context {model.contextWindow.toLocaleString()} · {model.requestsPerMinute}/min · timeout {model.timeoutMs / 1000}s
                     </Txt>
+                    <Button
+                      title={model.enabled ? "Disable" : "Enable"}
+                      variant={model.enabled ? "outline" : "lime"}
+                      small
+                      loading={toggle.isPending && toggle.variables?.id === model.id}
+                      onPress={() => toggle.mutate({ id: model.id, enabled: !model.enabled })}
+                    />
                   </View>
                 ))}
               </View>

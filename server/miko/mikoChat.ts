@@ -16,6 +16,8 @@ import { recordTokenUsage } from "../_core/aiGuard";
 import { recordSecurityIncident } from "../ai/incidents";
 import { MikoActivity, type MikoActivityEvent } from "./activity";
 import { buildMikoContext, type MikoTurnInput } from "./mikoContext";
+import { defaultMikoModel, resolveMikoModel } from "./models";
+import { routeModelWithFallback } from "../ai/providerManager";
 
 export type MikoChatInput = MikoTurnInput & {
   onDelta?: (delta: string, cumulative: string) => void;
@@ -67,6 +69,16 @@ export function needsDeepReasoning(message: string, hasFiles = false): boolean {
 
 export async function runMikoChat(input: MikoChatInput): Promise<MikoChatResult> {
   const { onDelta, signal, maxTokens, model, onActivity, ...turnInput } = input;
+  // Resolve the requested model and fall back to another registered companion
+  // model when it is missing or unavailable. Never switch silently: record it.
+  let resolvedModelId = model;
+  if (!resolvedModelId) resolvedModelId = defaultMikoModel()?.id;
+  const resolved = resolvedModelId ? resolveMikoModel(resolvedModelId) : null;
+  if (resolved && !resolved.available) {
+    const fallback = routeModelWithFallback("companion", resolved.id);
+    if (fallback) resolvedModelId = fallback.id;
+  }
+  const providerFallbackUsed = Boolean(resolvedModelId && resolvedModelId !== model);
   const startedAt = Date.now();
   const activity = new MikoActivity(onActivity);
   const timings: MikoTimings = { contextMs: 0, firstTokenMs: null, providerMs: 0, totalMs: 0 };
@@ -86,7 +98,7 @@ export async function runMikoChat(input: MikoChatInput): Promise<MikoChatResult>
     outcome = await runAssistant({
       label: "miko:chat",
       messages: context.messages,
-      model,
+      model: resolvedModelId,
       maxTokens: maxTokens ?? (deep ? 4096 : 900),
       // The private reasoning pass is the long wait on a simple question.
       enableThinking: deep,
@@ -120,7 +132,7 @@ export async function runMikoChat(input: MikoChatInput): Promise<MikoChatResult>
     activity.settle("failed");
     return {
       content: friendly,
-      model: "",
+      model: resolvedModelId ?? "",
       fallback: true,
       truncated: false,
       activity: activity.snapshot(),
@@ -149,7 +161,7 @@ export async function runMikoChat(input: MikoChatInput): Promise<MikoChatResult>
   return {
     content: outcome.content,
     model: outcome.model,
-    fallback: outcome.fallbackUsed,
+    fallback: outcome.fallbackUsed || providerFallbackUsed,
     truncated: outcome.truncated,
     activity: activity.snapshot(),
     activityEvents: activity.list(),

@@ -43,6 +43,7 @@ import {
 } from "../miko/conversations";
 import { runMikoChat } from "../miko/mikoChat";
 import { resolveMikoModel } from "../miko/models";
+import { routeModelWithFallback } from "../ai/providerManager";
 
 export const mikoStreamSchema = z.object({
   conversationId: z.number().int().positive().optional(),
@@ -181,7 +182,13 @@ async function streamAnswer(
     return;
   }
 
-  const model = resolveMikoModel(input.model);
+  let model = resolveMikoModel(input.model);
+  // Provider/model fallback: if the requested model is missing or unavailable,
+  // try another registered companion model before failing the request.
+  if (!model || !model.available) {
+    const fallback = routeModelWithFallback("companion", input.model);
+    if (fallback) model = resolveMikoModel(fallback.id);
+  }
   if (!model) {
     sendError(res, 400, "That model is not available.");
     return;

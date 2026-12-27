@@ -1254,6 +1254,16 @@ export const appRouter = router({
           })
           .where(eq(practiceSubmissions.id, inserted.id));
 
+        if (status === "reviewed") {
+          await awardXp({
+            userId: ctx.user.id,
+            activityType: "problem_accepted",
+            activityRef: String(problem.id),
+            amount: XP_RULES.problem,
+            category: "practice",
+            idempotencyKey: `problem_submission:${inserted.id}`,
+          });
+        }
         const engagement = await engagementFor(db, ctx.user.id);
         return {
           submissionId: inserted.id,
@@ -1568,7 +1578,7 @@ export const appRouter = router({
         let slug = slugify(input.title);
         const existing = await db.select().from(projects).where(eq(projects.slug, slug)).limit(1);
         if (existing.length) slug = `${slug}-${Date.now().toString().slice(-4)}`;
-        await db.insert(projects).values({
+        const [insertedProject] = await db.insert(projects).values({
           userId: ctx.user.id,
           title: input.title,
           slug,
@@ -1580,6 +1590,14 @@ export const appRouter = router({
           status: input.status,
           openToCollab: input.openToCollab,
           communityId: input.communityId ?? null,
+        }).returning({ id: projects.id });
+        await awardXp({
+          userId: ctx.user.id,
+          activityType: "project_created",
+          activityRef: String(insertedProject?.id ?? slug),
+          amount: XP_RULES.project,
+          category: "building",
+          idempotencyKey: `project:${ctx.user.id}:${insertedProject?.id ?? slug}`,
         });
         return { slug };
       }),
@@ -1825,6 +1843,14 @@ export const appRouter = router({
             tags: input.tags ?? null,
           })
           .returning();
+        await awardXp({
+          userId: ctx.user.id,
+          activityType: "post_created",
+          activityRef: String(inserted.id),
+          amount: XP_RULES.post,
+          category: "community",
+          idempotencyKey: `post:${ctx.user.id}:${inserted.id}`,
+        });
         return { id: inserted.id };
       }),
 
@@ -1864,6 +1890,14 @@ export const appRouter = router({
           .insert(comments)
           .values({ postId: input.postId, userId: ctx.user.id, body: input.body, parentId: input.parentId ?? null })
           .returning();
+        await awardXp({
+          userId: ctx.user.id,
+          activityType: "answer_submitted",
+          activityRef: String(inserted.id),
+          amount: XP_RULES.answer,
+          category: "community",
+          idempotencyKey: `comment:${ctx.user.id}:${inserted.id}`,
+        });
         if (post.userId !== ctx.user.id) {
           await notifyUser({
             userId: post.userId,
@@ -1887,6 +1921,14 @@ export const appRouter = router({
       const alreadyAccepted = postRows[0].acceptedCommentId === input.commentId;
       await db.update(posts).set({ acceptedCommentId: alreadyAccepted ? null : input.commentId }).where(eq(posts.id, input.postId));
       if (!alreadyAccepted && commentRows[0].userId !== ctx.user.id) {
+        await awardXp({
+          userId: commentRows[0].userId,
+          activityType: "accepted_answer",
+          activityRef: String(input.commentId),
+          amount: XP_RULES.acceptedAnswer,
+          category: "community",
+          idempotencyKey: `accepted_answer:${input.commentId}`,
+        });
         await notifyUser({
           userId: commentRows[0].userId,
           title: "Your answer was accepted",

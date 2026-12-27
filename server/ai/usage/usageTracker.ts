@@ -7,12 +7,13 @@
 
 import { sql } from "drizzle-orm";
 import { getDb } from "../../db";
+import { DAILY_TOKEN_ALLOWANCE } from "./allowanceConfig";
 
 type DailyUsage = { day: string; tokens: number; requests: number; reserved: number };
 
 const memory = new Map<number, DailyUsage>();
 
-function dayKey(): string {
+export function dayKey(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
@@ -114,27 +115,32 @@ export async function recordUsage(userId: number, tokens: number, requests = 1):
 }
 
 export async function reserveTokens(userId: number, amount: number): Promise<boolean> {
+  const amt = Math.max(0, amount);
   const day = dayKey();
   const db = await getDb();
   if (!db) {
     const u = await getOrCreateRow(userId, day);
-    u.reserved += Math.max(0, amount);
+    if (u.tokens + u.reserved + amt > DAILY_TOKEN_ALLOWANCE) return false;
+    u.reserved += amt;
     memory.set(userId, u);
     return true;
   }
+  const current = await getOrCreateRow(userId, day);
+  if (current.tokens + current.reserved + amt > DAILY_TOKEN_ALLOWANCE) return false;
   const done = await inSavepoint(async (tx) => {
     await tx.execute(sql`
       insert into ai_daily_usage ("userId", day, reserved)
-      values (${userId}, ${day}, ${Math.max(0, amount)})
+      values (${userId}, ${day}, ${amt})
       on conflict ("userId", day) do update
-        set reserved = ai_daily_usage.reserved + ${Math.max(0, amount)},
+        set reserved = ai_daily_usage.reserved + ${amt},
             "updatedAt" = now()
     `);
     return true;
   });
   if (!done) {
     const u = await getOrCreateRow(userId, day);
-    u.reserved += Math.max(0, amount);
+    if (u.tokens + u.reserved + amt > DAILY_TOKEN_ALLOWANCE) return false;
+    u.reserved += amt;
     memory.set(userId, u);
   }
   return true;

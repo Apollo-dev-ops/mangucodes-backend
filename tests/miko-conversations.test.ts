@@ -142,8 +142,9 @@ describe("miko router access", () => {
 });
 
 describe("allowance", () => {
-  it("rises with rank level", () => {
-    expect(allowanceForLevel(1).dailyTokens).toBeLessThan(allowanceForLevel(6).dailyTokens);
+  it("is the same for every member", () => {
+    expect(allowanceForLevel(1).dailyTokens).toBe(allowanceForLevel(6).dailyTokens);
+    expect(allowanceForLevel(1).dailyTokens).toBe(200000);
   });
 });
 

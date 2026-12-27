@@ -36,9 +36,9 @@ describe("stream request contract", () => {
 });
 
 describe("model resolution", () => {
-  it("lists the companion model with its real availability", () => {
+  it("lists the companion models with their real availability", () => {
     const models = listMikoModels();
-    expect(models.length).toBe(1);
+    expect(models.length).toBe(3);
     expect(models[0].provider).toBe("nvidia");
     expect(typeof models[0].available).toBe("boolean");
     expect(models[0].default).toBe(true);

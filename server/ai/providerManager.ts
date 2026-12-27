@@ -61,6 +61,30 @@ export function routeModel(role: "companion" | "judge"): RegisteredModel | undef
   return candidates[0];
 }
 
+export function getFallbackProvider(provider: AiProvider): AiProvider | null {
+  if (provider === "nvidia") return "groq";
+  if (provider === "groq") return "nvidia";
+  return null;
+}
+
+export function routeModelWithFallback(
+  role: "companion" | "judge",
+  preferredId?: string,
+): RegisteredModel | undefined {
+  if (preferredId) {
+    const preferred = getModel(preferredId);
+    if (preferred && (preferred.role === role || preferred.role === "shared")) return preferred;
+  }
+  const primary = routeModel(role);
+  if (primary) return primary;
+  // Fall back to any enabled model for the role, then any shared model.
+  return MODEL_REGISTRY.find((m) => m.enabled && (m.role === role || m.role === "shared"));
+}
+
+export function isProviderAvailable(provider: AiProvider): boolean {
+  return isProviderConfigured(provider);
+}
+
 export function normalizeProviderError(error: unknown): { code: string; message: string; retryable: boolean } {
   const status = (error as { status?: number })?.status;
   const message = error instanceof Error ? error.message : String(error);

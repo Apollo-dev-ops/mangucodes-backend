@@ -1,10 +1,5 @@
 /**
  * The models Miko can really use.
- *
- * Miko answers through `runAssistant`, which calls the NVIDIA Nemotron client.
- * Groq is registered for the council, not for Miko chat, so it is not listed
- * here. When only one model is configured the screen shows that one model and
- * its real availability instead of a list of models that cannot answer.
  */
 
 import { isNvidiaConfigured } from "../_core/nvidia";
@@ -21,6 +16,24 @@ export type MikoModel = {
   maxTokens: number;
 };
 
+const MODEL_INFO: Record<string, { label: string; description: string }> = {
+  "nemotron-3-nano-omni-30b-a3b-reasoning": {
+    label: "Nemotron 3 Nano Omni 30B",
+    description:
+      "Everyday AI conversations, general coding assistance, explanations, routine debugging, and multimodal inputs.",
+  },
+  "nemotron-3.5-super-vl-120b-a12b": {
+    label: "Nemotron 3.5 Super VL 120B",
+    description:
+      "Advanced coding assistance, complex debugging, visual reasoning, document and image analysis, and demanding technical explanations.",
+  },
+  "nemotron-3-ultra-550b-a55b": {
+    label: "Nemotron 3 Ultra 550B",
+    description:
+      "Complex reasoning, advanced programming problems, difficult debugging, deep technical analysis, and multi-step agent workflows.",
+  },
+};
+
 function companionEntries() {
   const seen = new Set<string>();
   return MODEL_REGISTRY.filter((model) => {
@@ -33,26 +46,28 @@ function companionEntries() {
 
 export function listMikoModels(): MikoModel[] {
   const configured = isNvidiaConfigured();
-  return companionEntries().map((model, index) => ({
-    id: model.id,
-    provider: "nvidia" as const,
-    label: model.id,
-    description: "Nemotron chat model, served by NVIDIA NIM.",
-    available: configured,
-    default: index === 0,
-    contextWindow: model.limits.contextWindow,
-    maxTokens: model.limits.maxTokens,
-  }));
+  return companionEntries().map((model, index) => {
+    const info = MODEL_INFO[model.id] ?? {
+      label: model.id,
+      description: "Nemotron chat model, served by NVIDIA NIM.",
+    };
+    return {
+      id: model.id,
+      provider: "nvidia" as const,
+      label: info.label,
+      description: info.description,
+      available: configured,
+      default: index === 0,
+      contextWindow: model.limits.contextWindow,
+      maxTokens: model.limits.maxTokens,
+    };
+  });
 }
 
 export function defaultMikoModel(): MikoModel | null {
   return listMikoModels()[0] ?? null;
 }
 
-/**
- * A requested id is accepted only when it is a listed model. Anything else is
- * refused, so the frontend can never name a model the server does not run.
- */
 export function resolveMikoModel(requested?: string): MikoModel | null {
   const models = listMikoModels();
   if (models.length === 0) return null;

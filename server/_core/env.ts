@@ -9,7 +9,7 @@ export const ENV = {
   isProduction: process.env.NODE_ENV === "production",
   nvidiaApiKey: process.env.NVIDIA_API_KEY ?? process.env.NVIDIA_NIM_API_KEY ?? "",
   nvidiaApiUrl: process.env.NVIDIA_API_URL ?? process.env.NVIDIA_BASE_URL ?? "https://integrate.api.nvidia.com/v1",
-  nvidiaModel: process.env.NVIDIA_MODEL ?? "nvidia/nemotron-3.5-lightning-30b-a3b",
+  nvidiaModel: process.env.NVIDIA_MODEL ?? "nemotron-3-nano-omni-30b-a3b-reasoning",
   /** Vision model used to read attached images. Verified in the NVIDIA model list. */
   nvidiaVisionModel: process.env.NVIDIA_VISION_MODEL ?? "nvidia/nemotron-3.5-super-vl-120b-a12b",
   /** Comma-separated fallback vision models tried when the primary returns an error. */
@@ -22,7 +22,7 @@ export const ENV = {
   groqTimeoutMs: Number(process.env.GROQ_TIMEOUT_MS ?? 45_000),
   freebuffAiUrl: process.env.FREEBUFF_AI_URL ?? "",
   freebuffAiKey: process.env.FREEBUFF_AI_KEY ?? "",
-  aiDailyTokenLimit: Number(process.env.AI_DAILY_TOKEN_LIMIT ?? 120_000),
+  aiDailyTokenLimit: Number(process.env.AI_DAILY_TOKEN_LIMIT ?? 200_000),
   livekitUrl: process.env.LIVEKIT_URL ?? "",
   livekitApiKey: process.env.LIVEKIT_API_KEY ?? "",
   livekitApiSecret: process.env.LIVEKIT_API_SECRET ?? "",

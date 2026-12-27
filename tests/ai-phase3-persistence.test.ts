@@ -63,16 +63,18 @@ describe("usage tracker persistence", () => {
 describe("reservation persistence", () => {
   it("creates and retrieves reservation", async () => {
     const r = await reservation.createReservation(9, 40);
-    expect(r.amount).toBe(40);
-    const found = await reservation.getReservation(r.id);
+    expect(r).not.toBeNull();
+    expect(r!.amount).toBe(40);
+    const found = await reservation.getReservation(r!.id);
     expect(found).toBeDefined();
     expect(found?.userId).toBe(9);
   });
 
   it("commits reservation", async () => {
     const r = await reservation.createReservation(9, 40);
-    await reservation.commitReservation(r, 25);
-    const found = await reservation.getReservation(r.id);
+    expect(r).not.toBeNull();
+    await reservation.commitReservation(r!, 25);
+    const found = await reservation.getReservation(r!.id);
     expect(found).toBeUndefined();
     const u = await usageTracker.getDailyUsage(9);
     expect(u.tokens).toBe(25);
@@ -81,8 +83,9 @@ describe("reservation persistence", () => {
 
   it("cancels reservation", async () => {
     const r = await reservation.createReservation(9, 40);
-    await reservation.cancelReservation(r);
-    const found = await reservation.getReservation(r.id);
+    expect(r).not.toBeNull();
+    await reservation.cancelReservation(r!);
+    const found = await reservation.getReservation(r!.id);
     expect(found).toBeUndefined();
     const u = await usageTracker.getDailyUsage(9);
     expect(u.reserved).toBe(0);
@@ -143,7 +146,7 @@ describe("rank usage", () => {
   it("summarizes", async () => {
     const { summarizeRankUsageForUser } = await import("../server/ai/usage/rankUsage");
     const s = await summarizeRankUsageForUser(1, 2);
-    expect(s.dailyTokenAllowance).toBe(40000);
+    expect(s.dailyTokenAllowance).toBe(200000);
   });
 });
 

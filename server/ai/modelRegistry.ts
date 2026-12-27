@@ -32,7 +32,21 @@ const DEFAULT_LIMITS: ModelLimits = {
 
 export const MODEL_REGISTRY: RegisteredModel[] = [
   {
-    id: process.env.NVIDIA_COMPANION_MODEL ?? process.env.NVIDIA_MODEL ?? "nvidia/nemotron-3.5-lightning-30b-a3b",
+    id: "nemotron-3-nano-omni-30b-a3b-reasoning",
+    provider: "nvidia",
+    role: "companion",
+    limits: { ...DEFAULT_LIMITS, maxTokens: Number(process.env.NVIDIA_MAX_TOKENS ?? 4096) },
+    enabled: true,
+  },
+  {
+    id: "nemotron-3.5-super-vl-120b-a12b",
+    provider: "nvidia",
+    role: "companion",
+    limits: { ...DEFAULT_LIMITS, maxTokens: Number(process.env.NVIDIA_MAX_TOKENS ?? 4096) },
+    enabled: true,
+  },
+  {
+    id: "nemotron-3-ultra-550b-a55b",
     provider: "nvidia",
     role: "companion",
     limits: { ...DEFAULT_LIMITS, maxTokens: Number(process.env.NVIDIA_MAX_TOKENS ?? 4096) },
@@ -56,6 +70,38 @@ export const MODEL_REGISTRY: RegisteredModel[] = [
 
 export function getModel(id: string): RegisteredModel | undefined {
   return MODEL_REGISTRY.find((m) => m.id === id && m.enabled);
+}
+
+export function getModelIncludingDisabled(id: string): RegisteredModel | undefined {
+  return MODEL_REGISTRY.find((m) => m.id === id);
+}
+
+export function setModelEnabled(id: string, enabled: boolean): boolean {
+  const model = MODEL_REGISTRY.find((m) => m.id === id);
+  if (!model) return false;
+  model.enabled = enabled;
+  return true;
+}
+
+export function enableModel(id: string): boolean {
+  return setModelEnabled(id, true);
+}
+
+export function disableModel(id: string): boolean {
+  return setModelEnabled(id, false);
+}
+
+export function fallbackModel(
+  role: RegisteredModel["role"],
+  excludeId?: string,
+): RegisteredModel | undefined {
+  return MODEL_REGISTRY.find(
+    (m) => m.enabled && (m.role === role || m.role === "shared") && m.id !== excludeId,
+  );
+}
+
+export function availableModels(role: RegisteredModel["role"]): RegisteredModel[] {
+  return modelsForRole(role);
 }
 
 export function modelsForRole(role: RegisteredModel["role"]): RegisteredModel[] {

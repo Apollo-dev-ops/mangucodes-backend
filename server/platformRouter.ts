@@ -28,7 +28,7 @@ import {
   sandboxExecutions,
   toolAuditLog,
 } from "../drizzle/schema";
-import { MODEL_REGISTRY } from "./ai/modelRegistry";
+import { MODEL_REGISTRY, setModelEnabled } from "./ai/modelRegistry";
 import { isNvidiaConfigured } from "./_core/nvidia";
 import { isGroqConfigured } from "./_core/groq";
 import { isToolAllowed } from "./aiSecurity";
@@ -103,6 +103,14 @@ export const platformRouter = router({
       versions,
     };
   }),
+
+  modelToggle: adminProcedure
+    .input(z.object({ id: z.string(), enabled: z.boolean() }))
+    .mutation(({ input }) => {
+      const ok = setModelEnabled(input.id, input.enabled);
+      if (!ok) throw new TRPCError({ code: "NOT_FOUND", message: "Model not found." });
+      return { ok: true, id: input.id, enabled: input.enabled };
+    }),
 
   usage: adminProcedure.query(async () => {
     const d = await db();

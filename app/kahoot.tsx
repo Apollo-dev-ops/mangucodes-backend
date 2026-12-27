@@ -8,6 +8,7 @@ import { BackBar, Button, Card, Chip, EmptyState, ErrorView, Field, Screen, Sect
 import { useAuth } from "@/hooks/use-auth";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { useResponsive } from "@/hooks/use-responsive";
+import { useToast } from "@/components/toast-provider";
 import { trpc } from "@/lib/trpc";
 
 function openLink(url: string) {
@@ -33,8 +34,9 @@ export default function KahootScreen() {
   const mine = trpc.kahoot.mySessions.useQuery(undefined, { enabled: Boolean(user) });
   const createQuiz = trpc.kahoot.createQuiz.useMutation();
   const schedule = trpc.kahoot.schedule.useMutation();
-  const register = trpc.kahoot.register.useMutation({ onSuccess: () => void utils.kahoot.sessions.invalidate() });
-  const unregister = trpc.kahoot.unregister.useMutation({ onSuccess: () => void utils.kahoot.sessions.invalidate() });
+  const toast = useToast();
+  const register = trpc.kahoot.register.useMutation({ onSuccess: () => { void utils.kahoot.sessions.invalidate(); toast.show("Registered for session", "success"); } });
+  const unregister = trpc.kahoot.unregister.useMutation({ onSuccess: () => { void utils.kahoot.sessions.invalidate(); toast.show("Left the session", "success"); } });
 
   const [showForm, setShowForm] = useState(false);
   const [title, setTitle] = useState("");
@@ -72,8 +74,8 @@ export default function KahootScreen() {
       setUrl("");
       setNotice("Quiz added. Pick a start time to schedule a session.");
       refreshQuizzes();
-    } catch (mutationError) {
-      setError(getUserMessage(mutationError, "Could not add the quiz."));
+    } catch {
+      // Mutation errors are surfaced by the global toast.
     }
   };
 
@@ -91,8 +93,8 @@ export default function KahootScreen() {
       setJoinCode("");
       refreshQuizzes();
       void utils.kahoot.sessions.invalidate();
-    } catch (mutationError) {
-      setError(getUserMessage(mutationError, "Could not schedule the session."));
+    } catch {
+      // Mutation errors are surfaced by the global toast.
     }
   };
 

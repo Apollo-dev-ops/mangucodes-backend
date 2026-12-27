@@ -1,5 +1,5 @@
 import { Feather } from "@expo/vector-icons";
-import { Tabs } from "expo-router";
+import { Tabs, useRouter } from "expo-router";
 import { ActivityIndicator, Platform, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -9,6 +9,7 @@ import { F } from "@/constants/design";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { useResponsive } from "@/hooks/use-responsive";
 import { useAuth } from "@/hooks/use-auth";
+import { useEffect } from "react";
 
 const TABS: { name: string; title: string; icon: keyof typeof Feather.glyphMap }[] = [
   { name: "index", title: "Home", icon: "home" },
@@ -22,11 +23,15 @@ export default function TabLayout() {
   const insets = useSafeAreaInsets();
   const C = useDesignColors();
   const { isDesktop } = useResponsive();
-  const { loading, error, refresh } = useAuth();
+  const { user, loading, error, refresh } = useAuth();
+  const router = useRouter();
+  useEffect(() => {
+    if (!loading && !user) router.replace("/welcome");
+  }, [loading, user, router]);
   const bottomPadding = Platform.OS === "web" ? 8 : Math.max(insets.bottom, 8);
   const tabBarHeight = 60 + bottomPadding;
 
-  if (loading) {
+  if (loading || !user) {
     return (
       <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: C.paper }}>
         <ActivityIndicator color={C.cobalt} />

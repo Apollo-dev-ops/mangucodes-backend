@@ -73,7 +73,6 @@ export default function Welcome() {
         {message ? <Txt variant="caption" color={C.green}>{message}</Txt> : null}{error ? <Txt variant="caption" color={C.red}>{error}</Txt> : null}{verificationNeeded ? <Button title="Resend verification email" onPress={submit} loading={busy} variant="outline" small /> : null}<Button title={mode === "login" ? "Sign in" : "Create account"} icon="arrow-right" onPress={submit} loading={busy} variant="lime" />
       </View>
     </View>
-    <Button title="Browse as a guest" variant="outline" onPress={() => router.replace("/(tabs)")} style={{ marginTop: 12 }} /><Txt variant="caption" color={C.faint} center style={{ marginTop: 8 }}>Email/password accounts. Guests can explore learning paths, problems and the community.</Txt>
     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, marginTop: 24 }}><BrandMark size={18} /><Txt variant="monoSm" color={C.faint}>Code is a team sport.</Txt></View>
   </ScrollView></Screen>;
 }

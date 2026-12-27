@@ -47,7 +47,7 @@ export default function EvaluationReportScreen() {
       setError(null);
       void utils.judge.forSubmission.invalidate({ submissionId });
     },
-    onError: (mutationError) => setError(getUserMessage(mutationError)),
+
   });
 
   if (!Number.isFinite(submissionId) || submissionId <= 0) {

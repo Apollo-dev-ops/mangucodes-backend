@@ -109,15 +109,6 @@ export default function HomeScreen() {
         <Button title="All paths" variant="outline" onPress={() => router.push("/(tabs)/learn")} />
       </View>
     </Card>
-  ) : !authed ? (
-    <Card style={{ padding: 20 }}>
-      <Txt variant="label" color={C.cobalt}>Guest mode</Txt>
-      <Txt variant="h3" style={{ marginTop: 6 }}>Keep your progress with you.</Txt>
-      <Txt variant="body" color={C.inkSoft} style={{ marginTop: 6 }}>
-        Sign in to save your streak, submit code for judge feedback and join the Commons.
-      </Txt>
-      <Button title="Sign in to continue" iconRight="arrow-right" onPress={() => router.push("/welcome")} style={{ marginTop: 14, alignSelf: "flex-start" }} />
-    </Card>
   ) : null;
 
   const questCard = authed && data?.engagement ? (

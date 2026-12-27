@@ -130,8 +130,8 @@ export default function ProjectFormScreen() {
         utils.projects.list.invalidate();
         router.replace(`/project/${result.slug}`);
       }
-    } catch (mutationError) {
-      setError(getUserMessage(mutationError, "Could not save the project."));
+    } catch {
+      // Mutation errors are surfaced by the global toast.
     }
   };
 

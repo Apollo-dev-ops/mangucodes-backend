@@ -109,8 +109,8 @@ export default function SettingsScreen() {
       });
       await utils.profile.me.invalidate();
       setSaved(true);
-    } catch (mutationError) {
-      setError(getUserMessage(mutationError, "Could not save changes."));
+    } catch {
+      // Mutation errors are surfaced by the global toast.
     }
   };
 
@@ -130,8 +130,8 @@ export default function SettingsScreen() {
         : await startGithubInstall.mutateAsync({ platform, scope: kind });
       if (Platform.OS === "web" && typeof window !== "undefined") window.location.assign(result.url);
       else await Linking.openURL(result.url);
-    } catch (flowError) {
-      setGithubError(getUserMessage(flowError, "Could not open GitHub. Try again shortly."));
+    } catch {
+      // Mutation errors are surfaced by the global toast.
     }
   };
 
@@ -145,8 +145,8 @@ export default function SettingsScreen() {
       setGithubNotice(result.providerRevoked
         ? "GitHub was disconnected and the stored authorization was revoked."
         : "GitHub was disconnected from ManguCodes, but automatic token revocation could not be confirmed. Remove ManguCodes from GitHub Settings → Applications if you no longer want to authorize it.");
-    } catch (unlinkError) {
-      setGithubError(getUserMessage(unlinkError, "Could not disconnect GitHub."));
+    } catch {
+      // Mutation errors are surfaced by the global toast.
     }
   };
 

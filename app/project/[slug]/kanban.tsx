@@ -108,7 +108,7 @@ export default function KanbanScreen() {
                 if (title.trim().length < 2) return setError("Write a short card title.");
                 createCard.mutate({ projectId: project.id, title: title.trim(), column }, {
                   onSuccess: () => setTitle(""),
-                  onError: (mutationError) => setError(getUserMessage(mutationError)),
+                  
                 });
               }}
             />

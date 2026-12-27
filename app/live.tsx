@@ -179,8 +179,8 @@ export default function LiveScreen() {
       setRoomName(res.room ?? name);
       const updated = await recordLiveRoom(res.room ?? name);
       setRecentRooms(updated);
-    } catch (e: any) {
-      setError(getUserMessage(e, "Could not join the room."));
+    } catch {
+      // Mutation errors are surfaced by the global toast.
     }
   };
 

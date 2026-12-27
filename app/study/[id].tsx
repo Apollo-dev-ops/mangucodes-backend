@@ -149,7 +149,7 @@ export default function DeckScreen() {
                 onPress={() => {
                   setError(null);
                   if (front.trim().length < 1 || back.trim().length < 1) return setError("Both sides need text.");
-                  addCard.mutate({ deckId, front: front.trim(), back: back.trim() }, { onError: (mutationError) => setError(getUserMessage(mutationError)) });
+                  addCard.mutate({ deckId, front: front.trim(), back: back.trim() }, {  });
                 }}
               />
               <View style={{ flexDirection: "row", gap: 8 }}>
@@ -158,7 +158,7 @@ export default function DeckScreen() {
                   variant="outline"
                   small
                   loading={updateDeck.isPending}
-                  onPress={() => updateDeck.mutate({ id: deckId, published: deck.status !== "published" }, { onError: (mutationError) => setError(getUserMessage(mutationError)) })}
+                  onPress={() => updateDeck.mutate({ id: deckId, published: deck.status !== "published" }, {  })}
                   style={{ flex: 1 }}
                 />
                 <Button
@@ -166,7 +166,7 @@ export default function DeckScreen() {
                   variant="outline"
                   small
                   loading={updateDeck.isPending}
-                  onPress={() => updateDeck.mutate({ id: deckId, visibility: deck.visibility === "public" ? "private" : "public" }, { onError: (mutationError) => setError(getUserMessage(mutationError)) })}
+                  onPress={() => updateDeck.mutate({ id: deckId, visibility: deck.visibility === "public" ? "private" : "public" }, {  })}
                   style={{ flex: 1 }}
                 />
               </View>

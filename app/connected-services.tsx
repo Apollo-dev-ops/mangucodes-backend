@@ -63,8 +63,8 @@ export default function ConnectedServicesScreen() {
         : await startDiscord.mutateAsync();
       if (Platform.OS === "web" && typeof window !== "undefined") window.location.assign(result.url);
       else await Linking.openURL(result.url);
-    } catch (mutationError) {
-      setError(getUserMessage(mutationError, "Could not start the connection."));
+    } catch {
+      // Mutation errors are surfaced by the global toast.
     }
   };
 
@@ -191,7 +191,7 @@ export default function ConnectedServicesScreen() {
                   setError(null);
                   if (!channelId) return setError("Pick a Commons channel.");
                   if (!/^\d{5,32}$/.test(discordChannelId.trim())) return setError("Use the numeric Discord channel ID.");
-                  upsertBridge.mutate({ channelId, discordChannelId: discordChannelId.trim(), enabled: true }, { onSuccess: () => setDiscordChannelId(""), onError: (mutationError) => setError(getUserMessage(mutationError)) });
+                  upsertBridge.mutate({ channelId, discordChannelId: discordChannelId.trim(), enabled: true }, { onSuccess: () => setDiscordChannelId(""),  });
                 }}
               />
               {(bridges.data ?? []).map((row) => (

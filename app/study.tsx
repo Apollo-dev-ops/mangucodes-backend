@@ -35,8 +35,8 @@ export default function StudyScreen() {
       setShowForm(false);
       await utils.study.decks.invalidate();
       router.push(`/study/${result.id}`);
-    } catch (mutationError) {
-      setError(getUserMessage(mutationError, "Could not create the deck."));
+    } catch {
+      // Mutation errors are surfaced by the global toast.
     }
   };
 

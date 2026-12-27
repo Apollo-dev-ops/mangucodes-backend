@@ -20,7 +20,9 @@
 
 ## R-01 resolution note
 
-Resolved on 2026-12-27. Migration `0029_app_role_login.sql` enables LOGIN on `mangucodes_app` (NOSUPERUSER, NOBYPASSRLS, NOCREATEDB, NOCREATEROLE, NOINHERIT) without setting a password; the password is applied out of band from a secret. The runtime connection now uses `mangucodes_app` instead of a BYPASSRLS role, so every RLS policy in migrations 0012-0014 and 0015 applies to application queries. Verified by `tests/rls-non-owner-read.test.ts` (non-owner read isolation) and `scripts/rls-coverage.mjs` (role bypassrls=false).
+Resolved in code on 2026-12-27. Migration `0029_app_role_login.sql` enables LOGIN on `mangucodes_app` (NOSUPERUSER, NOBYPASSRLS, NOCREATEDB, NOCREATEROLE, NOINHERIT) without setting a password; the password is applied out of band from a secret. In the code and test environment the runtime connection uses `mangucodes_app` instead of a BYPASSRLS role, so every RLS policy in migrations 0012-0014 and 0015 applies to application queries. Verified by `tests/rls-non-owner-read.test.ts`, which now drops to `mangucodes_app` with `SET LOCAL ROLE` on the admin connection (no runtime-role password), and by `scripts/rls-coverage.mjs` (role bypassrls=false).
+
+Outstanding deployment step: the production `DATABASE_URL` still has to be switched to `mangucodes_app` with the secret password, and the application redeployed. That cutover is tracked by R-09. Until it runs, production queries still connect as a BYPASSRLS role and the RLS policies do not apply there.
 
 ## R-16 decision note
 

@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { View } from "react-native";
 import { Toast } from "@/components/kit";
 
@@ -11,6 +11,18 @@ type ToastContextValue = {
 };
 
 const ToastContext = createContext<ToastContextValue | null>(null);
+
+// Global toast sink so non-component code (e.g. the QueryClient mutation cache)
+// can show toasts without a hook. ToastProvider registers itself here on mount.
+let globalShow: ((message: string, tone?: ToastTone) => void) | null = null;
+
+export function registerGlobalToast(fn: ((message: string, tone?: ToastTone) => void) | null) {
+  globalShow = fn;
+}
+
+export function showGlobalToast(message: string, tone: ToastTone = "default") {
+  if (globalShow) globalShow(message, tone);
+}
 
 export function useToast(): ToastContextValue {
   const ctx = useContext(ToastContext);
@@ -33,6 +45,13 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     setItems((current) => [...current, { id, message, tone }]);
     setTimeout(() => dismiss(id), 4000);
   }, [dismiss]);
+
+  // Register the global toast sink so the QueryClient mutation cache (and other
+  // non-component code) can surface user-safe messages.
+  useEffect(() => {
+    registerGlobalToast(show);
+    return () => registerGlobalToast(null);
+  }, [show]);
 
   return (
     <ToastContext.Provider value={{ show, dismiss }}>

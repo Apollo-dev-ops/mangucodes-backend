@@ -31,11 +31,9 @@ export default function ScopeAccessScreen() {
   const assignments = trpc.rbac.assignments.list.useQuery({ scopeType, scopeId: valid ? sid : undefined }, { enabled: valid, retry: false });
   const assign = trpc.rbac.assignments.assign.useMutation({
     onSuccess: () => { assignments.refetch(); toast.show("Role assigned", "success"); },
-    onError: (e) => toast.show(getUserMessage(e), "danger"),
   });
   const revoke = trpc.rbac.assignments.revoke.useMutation({
     onSuccess: () => { assignments.refetch(); toast.show("Role revoked", "success"); },
-    onError: (e) => toast.show(getUserMessage(e), "danger"),
   });
 
   if (!user) return <Screen responsive={responsive}><BackBar /><View style={{ padding: 24 }}><Txt variant="heading">Sign in required</Txt></View></Screen>;

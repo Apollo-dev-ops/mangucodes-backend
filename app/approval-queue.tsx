@@ -6,6 +6,7 @@ import { BackBar, Card, EmptyState, ErrorView, LoadingView, Screen, Txt } from "
 import { useAuth } from "@/hooks/use-auth";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { useResponsive } from "@/hooks/use-responsive";
+import { useToast } from "@/components/toast-provider";
 import { trpc } from "@/lib/trpc";
 
 export default function ApprovalQueueScreen() {
@@ -15,8 +16,9 @@ export default function ApprovalQueueScreen() {
   const gutter = responsive.horizontalGutter;
 
   const pending = trpc.rbac.governance.pendingApprovals.useQuery(undefined, { retry: false });
-  const approve = trpc.rbac.assignments.approve.useMutation({ onSuccess: () => pending.refetch() });
-  const reject = trpc.rbac.assignments.reject.useMutation({ onSuccess: () => pending.refetch() });
+  const toast = useToast();
+  const approve = trpc.rbac.assignments.approve.useMutation({ onSuccess: () => { pending.refetch(); toast.show("Approved", "success"); } });
+  const reject = trpc.rbac.assignments.reject.useMutation({ onSuccess: () => { pending.refetch(); toast.show("Rejected", "success"); } });
 
   if (!user) {
     return <Screen responsive={responsive}><BackBar /><View style={{ padding: 24 }}><Txt variant="heading">Access denied</Txt></View></Screen>;

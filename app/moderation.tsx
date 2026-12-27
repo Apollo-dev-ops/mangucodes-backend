@@ -1,6 +1,7 @@
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { getUserMessage } from "@/lib/userError";
 import { useResponsive } from "@/hooks/use-responsive";
+import { useToast } from "@/components/toast-provider";
 import React, { useState } from "react";
 import { ScrollView, TextInput, View } from "react-native";
 import { BackBar, Button, Card, LoadingView, Screen, Txt } from "@/components/kit";
@@ -18,7 +19,8 @@ export default function ModerationScreen() {
 
   const reports = trpc.commons.moderation.list.useQuery(undefined, { enabled: Boolean(user), retry: false });
   const audit = trpc.commons.moderation.audit.useQuery(undefined, { enabled: Boolean(user) && showAudit, retry: false });
-  const resolve = trpc.commons.moderation.resolve.useMutation({ onSuccess: () => reports.refetch() });
+  const toast = useToast();
+  const resolve = trpc.commons.moderation.resolve.useMutation({ onSuccess: () => { reports.refetch(); toast.show("Resolved", "success"); } });
 
   if (!user) return <Screen responsive={responsive}><BackBar /><View style={{ padding: 24, alignItems: "center" }}><Txt variant="heading">Sign in required</Txt></View></Screen>;
   if (reports.isError) return <Screen responsive={responsive}><BackBar /><View style={{ padding: 24, alignItems: "center" }}><Txt variant="heading">Admin access required</Txt><Txt variant="body" color={C.muted} style={{ marginTop: 6, textAlign: "center" }}>Only an administrator can view moderation reports.</Txt></View></Screen>;

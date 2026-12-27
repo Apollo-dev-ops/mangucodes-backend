@@ -6,6 +6,7 @@ import { BackBar, Card, Screen, Txt } from "@/components/kit";
 import { useAuth } from "@/hooks/use-auth";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { useResponsive } from "@/hooks/use-responsive";
+import { useToast } from "@/components/toast-provider";
 import { trpc } from "@/lib/trpc";
 
 export default function RoleBuilderScreen() {
@@ -20,7 +21,8 @@ export default function RoleBuilderScreen() {
 
   const cid = parseInt(communityId, 10);
   const perms = trpc.rbac.permissions.list.useQuery();
-  const create = trpc.rbac.roles.create.useMutation();
+  const toast = useToast();
+  const create = trpc.rbac.roles.create.useMutation({ onSuccess: () => toast.show("Role created", "success") });
 
   const togglePerm = (key: string) => {
     setSelectedPerms((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));

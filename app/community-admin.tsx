@@ -7,6 +7,7 @@ import { CommonsRail } from "@/components/commons-rail";
 import { useAuth } from "@/hooks/use-auth";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { useResponsive } from "@/hooks/use-responsive";
+import { useToast } from "@/components/toast-provider";
 import { trpc } from "@/lib/trpc";
 
 const ROLES = ["owner", "admin", "moderator", "mentor", "contributor", "member", "guest"] as const;
@@ -37,10 +38,11 @@ export default function CommunityAdminScreen() {
   const profiles = trpc.commons.profiles.list.useQuery();
   const history = trpc.rbac.community.history.useQuery({ communityId: selectedId as number, limit: 50 }, { enabled: Boolean(selectedId && showHistory), retry: false });
 
-  const updateRole = trpc.rbac.community.assignRole.useMutation({ onSuccess: () => members.refetch() });
-  const approveMember = trpc.commons.communities.approveMember.useMutation({ onSuccess: () => members.refetch() });
-  const rejectMember = trpc.commons.communities.rejectMember.useMutation({ onSuccess: () => members.refetch() });
-  const revokeMember = trpc.rbac.community.revoke.useMutation({ onSuccess: () => members.refetch() });
+  const toast = useToast();
+  const updateRole = trpc.rbac.community.assignRole.useMutation({ onSuccess: () => { members.refetch(); toast.show("Role updated", "success"); } });
+  const approveMember = trpc.commons.communities.approveMember.useMutation({ onSuccess: () => { members.refetch(); toast.show("Member approved", "success"); } });
+  const rejectMember = trpc.commons.communities.rejectMember.useMutation({ onSuccess: () => { members.refetch(); toast.show("Member rejected", "success"); } });
+  const revokeMember = trpc.rbac.community.revoke.useMutation({ onSuccess: () => { members.refetch(); toast.show("Member revoked", "success"); } });
 
   if (!user) return <Screen responsive={responsive}><BackBar /><View style={{ padding: 24 }}><Txt variant="heading">Sign in required</Txt></View></Screen>;
 

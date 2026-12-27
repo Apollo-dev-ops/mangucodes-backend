@@ -8,6 +8,7 @@ import { Pressable, ScrollView, View } from "react-native";
 
 import { BackBar, Button, Card, ErrorView, LoadingView, Screen, Txt } from "@/components/kit";
 import { useAuth } from "@/hooks/use-auth";
+import { useToast } from "@/components/toast-provider";
 import { trpc } from "@/lib/trpc";
 
 export default function RemindersScreen() {
@@ -16,8 +17,9 @@ export default function RemindersScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const utils = trpc.useUtils();
+  const toast = useToast();
   const query = trpc.reminders.upcoming.useQuery(undefined, { enabled: Boolean(user) });
-  const cancel = trpc.reminders.cancel.useMutation({ onSuccess: () => utils.reminders.upcoming.invalidate() });
+  const cancel = trpc.reminders.cancel.useMutation({ onSuccess: () => { utils.reminders.upcoming.invalidate(); toast.show("Reminder cancelled", "success"); } });
 
   if (!user) {
     return <Screen responsive={responsive}><BackBar /><View style={{ padding: 24, alignItems: "center" }}><Txt variant="heading">Sign in to see reminders</Txt><Button title="Sign in" onPress={() => router.push("/welcome")} style={{ marginTop: 16 }} /></View></Screen>;

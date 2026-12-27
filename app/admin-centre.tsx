@@ -20,11 +20,11 @@ const AI_PLATFORM: Section = {
 const OPERATIONAL: Section = {
   label: "Operational management",
   items: [
-    { icon: "list", title: "Learning access", subtitle: "Learning paths and platform learning roles", route: "/learning-manage" as any },
-    { icon: "list", title: "Contest access", subtitle: "Contests and their role scopes", route: "/contests-manage" as any },
-    { icon: "list", title: "Event access", subtitle: "Events and their role scopes", route: "/events-manage" as any },
-    { icon: "list", title: "Support access", subtitle: "Support tickets and scopes", route: "/support-manage" as any },
-    { icon: "list", title: "Workspaces", subtitle: "Create and manage workspaces", route: "/workspaces-manage" as any },
+    { icon: "list", title: "Learning access", subtitle: "Learning paths and platform learning roles", route: "/learning-manage" },
+    { icon: "list", title: "Contest access", subtitle: "Contests and their role scopes", route: "/contests-manage" },
+    { icon: "list", title: "Event access", subtitle: "Events and their role scopes", route: "/events-manage" },
+    { icon: "list", title: "Support access", subtitle: "Support tickets and scopes", route: "/support-manage" },
+    { icon: "list", title: "Workspaces", subtitle: "Create and manage workspaces", route: "/workspaces-manage" },
   ],
 };
 

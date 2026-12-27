@@ -6,6 +6,7 @@ import { BackBar, Badge, Card, EmptyState, ErrorView, LoadingView, Screen, Txt }
 import { useAuth } from "@/hooks/use-auth";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { useResponsive } from "@/hooks/use-responsive";
+import { useToast } from "@/components/toast-provider";
 import { trpc } from "@/lib/trpc";
 
 export default function PlatformStaffScreen() {
@@ -19,8 +20,9 @@ export default function PlatformStaffScreen() {
 
   const staff = trpc.rbac.platform.staff.useQuery(undefined, { retry: false });
   const roles = trpc.rbac.roles.list.useQuery({ scopeType: "platform" });
-  const assign = trpc.rbac.assignments.assign.useMutation({ onSuccess: () => staff.refetch() });
-  const revoke = trpc.rbac.assignments.revoke.useMutation({ onSuccess: () => staff.refetch() });
+  const toast = useToast();
+  const assign = trpc.rbac.assignments.assign.useMutation({ onSuccess: () => { staff.refetch(); toast.show("Assigned", "success"); } });
+  const revoke = trpc.rbac.assignments.revoke.useMutation({ onSuccess: () => { staff.refetch(); toast.show("Revoked", "success"); } });
 
   if (!user) {
     return <Screen responsive={responsive}><BackBar /><View style={{ padding: 24 }}><Txt variant="heading">Access denied</Txt><Txt variant="body" color={C.muted} style={{ marginTop: 6 }}>Platform administrators only.</Txt></View></Screen>;

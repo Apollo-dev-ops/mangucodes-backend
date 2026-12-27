@@ -19,7 +19,6 @@ export default function WorkspacesManageScreen() {
   const [slug, setSlug] = useState("");
   const create = trpc.workspaces.create.useMutation({
     onSuccess: () => { setName(""); setSlug(""); query.refetch(); toast.show("Workspace created", "success"); },
-    onError: (e) => toast.show(getUserMessage(e), "danger"),
   });
 
   return (

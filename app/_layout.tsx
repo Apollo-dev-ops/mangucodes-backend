@@ -2,7 +2,7 @@ import "@/global.css";
 import { DMSans_400Regular, DMSans_500Medium, DMSans_600SemiBold, DMSans_700Bold } from "@expo-google-fonts/dm-sans";
 import { SpaceGrotesk_400Regular, SpaceGrotesk_500Medium, SpaceGrotesk_600SemiBold, SpaceGrotesk_700Bold } from "@expo-google-fonts/space-grotesk";
 import { JetBrainsMono_400Regular, JetBrainsMono_500Medium, JetBrainsMono_700Bold } from "@expo-google-fonts/jetbrains-mono";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useFonts } from "expo-font";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
@@ -16,7 +16,8 @@ import { ThemeProvider, useThemeContext } from "@/lib/theme-provider";
 import { AuthProvider } from "@/hooks/use-auth";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { OfflineBanner } from "@/components/offline-banner";
-import { ToastProvider } from "@/components/toast-provider";
+import { ToastProvider, showGlobalToast } from "@/components/toast-provider";
+import { getUserMessage } from "@/lib/userError";
 import { useColors } from "@/hooks/use-colors";
 import { SafeAreaFrameContext, SafeAreaInsetsContext, SafeAreaProvider, initialWindowMetrics } from "react-native-safe-area-context";
 import type { EdgeInsets, Metrics, Rect } from "react-native-safe-area-context";
@@ -34,7 +35,17 @@ function AppShell() {
   const colors = useColors();
   const { colorScheme } = useThemeContext();
   const [reduceMotion, setReduceMotion] = useState(false);
-  const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: false, retry: 1, staleTime: 60_000, gcTime: 300_000 } } }));
+  const [queryClient] = useState(() => new QueryClient({
+    mutationCache: new MutationCache({
+      onError: (error) => {
+        // Surface a user-safe toast for every mutation failure so screens that do
+        // not handle errors inline still inform the user. Screens with inline
+        // error text keep showing it as well.
+        showGlobalToast(getUserMessage(error), "danger");
+      },
+    }),
+    defaultOptions: { queries: { refetchOnWindowFocus: false, retry: 1, staleTime: 60_000, gcTime: 300_000 } },
+  }));
   const [trpcClient] = useState(() => createTRPCClient());
   useEffect(() => {
     let active = true;

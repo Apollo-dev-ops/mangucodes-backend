@@ -9,6 +9,7 @@ import { Pressable, ScrollView, View } from "react-native";
 import { BackBar, Button, Card, ErrorView, LoadingView, Screen, Txt } from "@/components/kit";
 
 import { useAuth } from "@/hooks/use-auth";
+import { useToast } from "@/components/toast-provider";
 import { timeAgo } from "@/lib/format";
 import { trpc } from "@/lib/trpc";
 
@@ -27,11 +28,13 @@ export default function NotificationsScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const utils = trpc.useUtils();
+  const toast = useToast();
   const query = trpc.notifications.list.useQuery(undefined, { enabled: Boolean(user) });
   const markRead = trpc.notifications.markRead.useMutation({
     onSuccess: () => {
       utils.notifications.list.invalidate();
       utils.home.dashboard.invalidate();
+      toast.show("Marked as read", "success");
     },
   });
 

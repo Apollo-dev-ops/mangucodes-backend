@@ -6,6 +6,7 @@ import { BackBar, Badge, Card, EmptyState, ErrorView, LoadingView, Screen, Txt }
 import { useAuth } from "@/hooks/use-auth";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { useResponsive } from "@/hooks/use-responsive";
+import { useToast } from "@/components/toast-provider";
 import { trpc } from "@/lib/trpc";
 
 export default function GroupAdminScreen() {
@@ -18,7 +19,8 @@ export default function GroupAdminScreen() {
   const cid = parseInt(conversationId, 10);
   const valid = Number.isFinite(cid);
   const members = trpc.rbac.group.members.useQuery({ conversationId: cid }, { enabled: valid, retry: false });
-  const assign = trpc.rbac.group.assignRole.useMutation({ onSuccess: () => members.refetch() });
+  const toast = useToast();
+  const assign = trpc.rbac.group.assignRole.useMutation({ onSuccess: () => { members.refetch(); toast.show("Role assigned", "success"); } });
 
   if (!user) return <Screen responsive={responsive}><BackBar /><View style={{ padding: 24 }}><Txt variant="heading">Sign in required</Txt></View></Screen>;
 

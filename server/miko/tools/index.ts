@@ -150,8 +150,49 @@ export async function executeTool(
 }
 
 /**
- * Check if a tool requires confirmation before execution.
+ * Describe a Zod schema as a compact argument shape string, so the model
+ * sees the real parameter names and types instead of guessing.
  */
+function describeZod(schema: any, depth = 0): string {
+  if (!schema) return "unknown";
+  const type = schema.type ?? schema._def?.type ?? schema.def?.type;
+  if (type === "optional" || type === "nullable") {
+    const inner = schema.def?.innerType ?? schema._def?.innerType;
+    return `${describeZod(inner, depth)} (optional)`;
+  }
+  if (type === "string") return "string";
+  if (type === "number") return "number";
+  if (type === "boolean") return "boolean";
+  if (type === "enum") {
+    const entries = schema.def?.entries ?? schema._def?.entries ?? {};
+    const values = Object.keys(entries);
+    return values.length > 0 ? "enum(" + values.join("|") + ")" : "enum";
+  }
+  if (type === "array") {
+    const element = schema.def?.element ?? schema._def?.element;
+    return `array<${describeZod(element, depth + 1)}>`;
+  }
+  if (type === "object") {
+    const shape =
+      typeof schema.shape === "function" ? schema.shape() : schema.shape ?? schema._def?.shape?.();
+    const fields = Object.entries(shape ?? {}).map(
+      ([key, value]) => `${key}: ${describeZod(value, depth + 1)}`,
+    );
+    return fields.length > 0 ? `{ ${fields.join(", ")} }` : "{}";
+  }
+  return type ?? "unknown";
+}
+
+/**
+ * A compact catalogue of every registered Miko tool, with its real argument
+ * shape. Injected into the system prompt so the model cannot invent tools.
+ */
+export function toolCatalog(): string {
+  return getAllTools()
+    .map((tool) => `- ${tool.id}(${describeZod(tool.inputSchema)}) — ${tool.description}`)
+    .join("\n");
+}
+
 export function toolRequiresConfirmation(toolId: string): boolean {
   const tool = registry.get(toolId);
   return tool?.requiresConfirmation ?? false;

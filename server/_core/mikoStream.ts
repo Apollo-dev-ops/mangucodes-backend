@@ -339,6 +339,12 @@ async function streamAnswer(
       userMessageId = messages[lastUserIndex].id;
     }
 
+    // Regenerate replaces the previous answer: drop any assistant messages that
+    // followed the reused user message, so the new one does not sit beside it.
+    if (input.mode === "regenerate" && userMessageId) {
+      await deleteMessagesAfter(conversationKey, userMessageId);
+    }
+
     const result = await runMikoChat({
       userId: user.id,
       userRole: user.role ?? "user",

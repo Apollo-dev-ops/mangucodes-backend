@@ -26,6 +26,7 @@ import {
   createConversation,
   deleteAllConversations,
   deleteConversation,
+  deleteMessagesAfter,
   getConversation,
   listConversations,
   recentHistory,
@@ -138,6 +139,8 @@ export const mikoRouter = router({
 
       const lastUser = messages[lastUserIndex];
       const history = messages.slice(0, lastUserIndex).map((m) => ({ role: m.role, content: m.content }));
+      // Replace the previous answer instead of adding a second one beside it.
+      await deleteMessagesAfter(input.conversationId, lastUser.id);
       const globalCheck = await checkGlobalLimits();
       if (!globalCheck.ok) throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: globalCheck.reason ?? "global limit" });
 

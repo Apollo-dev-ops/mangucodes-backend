@@ -14,6 +14,7 @@ import { searchKnowledge } from "./knowledge";
 import { retrieveKnowledgeDocuments } from "./knowledge/documents";
 import { memoryLinesForContext } from "./memory";
 import { buildSystemPrompt } from "./mikoPrompts";
+import { toolCatalog } from "./tools";
 import { MikoActivity, type MikoActivityEvent } from "./activity";
 import { storageGetSignedUrl } from "../storage";
 import {
@@ -218,6 +219,10 @@ export async function buildMikoContext(input: MikoTurnInput): Promise<MikoContex
     extraParts.push(fileSection(readFiles));
   }
   extraParts.push(`Available features for this user: ${userContext.availableFeatureIds.slice(0, 30).join(", ")}`);
+  extraParts.push(
+    "Available Miko tools. Use only these exact names and argument shapes. Never invent a tool name:\n" +
+      toolCatalog(),
+  );
 
   const systemPrompt = buildSystemPrompt(extraParts.join("\n\n"));
 

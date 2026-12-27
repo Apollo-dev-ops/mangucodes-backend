@@ -23,6 +23,7 @@ import { recordErrorEvent } from "./errorEvents";
 import { seedDatabase } from "../seed";
 import { getDb, closeDb } from "../db";
 import { shouldSeed, trustProxySetting, warnsAboutUntrustedEdge } from "./startupConfig";
+import { loadPersistedModelToggles } from "../ai/modelRegistry";
 import { createShutdownHandler } from "./shutdown";
 import { createReadinessHandler, databaseReadinessCheck, livenessHandler } from "./health";
 import { startBackgroundWorkers } from "./backgroundWorkers";
@@ -113,6 +114,12 @@ async function startServer() {
     }
   } else {
     console.log("[seed] skipped (SEED_ON_START is off for this environment)");
+  }
+
+  try {
+    await loadPersistedModelToggles();
+  } catch (error) {
+    console.error("[modelRegistry] failed to load persisted toggles", error instanceof Error ? error.message : error);
   }
 
   await warnIfPrivateTablesArePublished();

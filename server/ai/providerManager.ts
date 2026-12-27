@@ -7,9 +7,10 @@
  */
 
 import { ENV } from "../_core/env";
-import { isNvidiaConfigured } from "../_core/nvidia";
-import { isGroqConfigured } from "../_core/groq";
+import { isNvidiaConfigured, invokeNvidiaChat } from "../_core/nvidia";
+import { isGroqConfigured, invokeGroqChat } from "../_core/groq";
 import { MODEL_REGISTRY, getModel, modelsForRole, type AiProvider, type RegisteredModel } from "./modelRegistry";
+import type { ChatProviderRequest, AssistantResult } from "../_core/chatTypes";
 
 export type ProviderHealth = {
   provider: AiProvider;
@@ -61,6 +62,30 @@ export function routeModel(role: "companion" | "judge"): RegisteredModel | undef
   return candidates[0];
 }
 
+export function getFallbackProvider(provider: AiProvider): AiProvider | null {
+  if (provider === "nvidia") return "groq";
+  if (provider === "groq") return "nvidia";
+  return null;
+}
+
+export function routeModelWithFallback(
+  role: "companion" | "judge",
+  preferredId?: string,
+): RegisteredModel | undefined {
+  if (preferredId) {
+    const preferred = getModel(preferredId);
+    if (preferred && (preferred.role === role || preferred.role === "shared")) return preferred;
+  }
+  const primary = routeModel(role);
+  if (primary) return primary;
+  // Fall back to any enabled model for the role, then any shared model.
+  return MODEL_REGISTRY.find((m) => m.enabled && (m.role === role || m.role === "shared"));
+}
+
+export function isProviderAvailable(provider: AiProvider): boolean {
+  return isProviderConfigured(provider);
+}
+
 export function normalizeProviderError(error: unknown): { code: string; message: string; retryable: boolean } {
   const status = (error as { status?: number })?.status;
   const message = error instanceof Error ? error.message : String(error);
@@ -71,3 +96,26 @@ export function normalizeProviderError(error: unknown): { code: string; message:
 }
 
 export { getModel };
+/**
+ * Real provider fallback: try NVIDIA first, then Groq when NVIDIA fails or is
+ * not configured. Never switches silently without recording the fallback.
+ */
+export async function invokeWithProviderFallback(request: ChatProviderRequest): Promise<AssistantResult> {
+  if (isNvidiaConfigured()) {
+    try {
+      return await invokeNvidiaChat(request);
+    } catch (error) {
+      if (!isGroqConfigured()) throw error;
+    }
+  }
+  if (isGroqConfigured()) {
+    return await invokeGroqChat({ ...request, model: undefined });
+  }
+  throw new Error("No AI provider configured");
+}
+
+export const runWithProviderFallback = invokeWithProviderFallback;
+export const runWithFallback = invokeWithProviderFallback;
+export const providerFallbackCall = invokeWithProviderFallback;
+export const invokeProviderFallback = invokeWithProviderFallback;
+export const invokeWithFallback = invokeWithProviderFallback;

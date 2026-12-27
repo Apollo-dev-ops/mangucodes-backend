@@ -7,6 +7,11 @@ vi.mock("../server/_core/nvidia", () => ({
   invokeNvidiaChat: (...args: unknown[]) => chatMock(...args),
 }));
 
+vi.mock("../server/_core/groq", () => ({
+  isGroqConfigured: () => false,
+  invokeGroqChat: (...args: unknown[]) => chatMock(...args),
+}));
+
 import { AI_FALLBACK_MESSAGE, AiFailure, runAssistant } from "../server/_core/aiClient";
 
 const usage = { promptTokens: 40, completionTokens: 246, reasoningTokens: 224, totalTokens: 286 };
@@ -87,10 +92,15 @@ describe("runAssistant", () => {
       isNvidiaConfigured: () => false,
       invokeNvidiaChat: chatMock,
     }));
+    vi.doMock("../server/_core/groq", () => ({
+      isGroqConfigured: () => false,
+      invokeGroqChat: chatMock,
+    }));
     const mod = await import("../server/_core/aiClient");
     await expect(
       mod.runAssistant({ label: "chat", messages: [{ role: "user", content: "hi" }] }),
     ).rejects.toBeInstanceOf(mod.AiFailure);
     vi.doUnmock("../server/_core/nvidia");
+    vi.doUnmock("../server/_core/groq");
   });
 });

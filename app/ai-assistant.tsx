@@ -194,6 +194,7 @@ export default function MikoScreen() {
   const controllerRef = useRef<AbortController | null>(null);
   const conversationRef = useRef<number | null>(null);
   const pendingTextRef = useRef<string | null>(null);
+  const idempotencyKeyRef = useRef<string | null>(null);
   const deltaTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const deltaValue = useRef("");
 
@@ -433,6 +434,9 @@ export default function MikoScreen() {
       ]);
       const text = request.mode === "chat" ? request.message ?? "" : null;
       pendingTextRef.current = text;
+      if (!idempotencyKeyRef.current) {
+        idempotencyKeyRef.current = Math.random().toString(36).slice(2) + Date.now().toString(36);
+      }
       setPendingUser(text);
       if (request.mode === "chat") {
         setInput("");
@@ -448,6 +452,7 @@ export default function MikoScreen() {
             attachmentIds: request.attachmentIds,
             currentRoute: "/ai-assistant",
             model: activeModel?.id,
+            idempotencyKey: idempotencyKeyRef.current ?? undefined,
           },
           {
             onStart: (event) => {
@@ -505,6 +510,7 @@ export default function MikoScreen() {
                 setStreamEvents([]);
               }
               setPendingUserId(event.userMessageId ?? null);
+              idempotencyKeyRef.current = null;
               void utils.miko.conversations.get.invalidate({ id: event.conversationId });
               void utils.miko.conversations.list.invalidate();
               void utils.miko.usage.invalidate();

@@ -925,7 +925,7 @@ export const mikoMessages = pgTable(
         idempotencyKey: varchar("idempotencyKey", { length: 128 }),
         createdAt: timestamp("createdAt").defaultNow().notNull()
       },
-      (table) => [index("miko_messages_conversation_idx").on(table.conversationId, table.id), index("miko_messages_idempotency_idx").on(table.conversationId, table.idempotencyKey)]
+      (table) => [index("miko_messages_conversation_idx").on(table.conversationId, table.id), uniqueIndex("miko_messages_idempotency_unique").on(table.conversationId, table.idempotencyKey)]
     );
 export const mikoMemories = pgTable(
       "miko_memories",

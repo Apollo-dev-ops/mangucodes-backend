@@ -22,6 +22,7 @@ export type MikoStreamRequest = {
   attachmentIds?: number[];
   currentRoute?: string;
   model?: string;
+  idempotencyKey?: string;
 };
 
 export type MikoStoredMessage = {

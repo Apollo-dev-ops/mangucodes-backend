@@ -1229,6 +1229,33 @@ export const roleAuditLog = pgTable(
 
 export type RoleAuditEntry = typeof roleAuditLog.$inferSelect;
 
+/**
+ * A workspace groups users and resources for collaborative work. It is the
+ * anchor entity for the "workspace" RBAC scope, so access rights can be
+ * assigned per workspace instead of globally.
+ */
+export const workspaces = pgTable(
+  "workspaces",
+  {
+    id: serial("id").primaryKey(),
+    name: varchar("name", { length: 120 }).notNull(),
+    slug: varchar("slug", { length: 80 }).notNull(),
+    description: text("description"),
+    ownerId: integer("ownerId").notNull(),
+    createdBy: integer("createdBy").notNull(),
+    status: text("status", { enum: ["active", "archived"] }).default("active").notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("workspaces_slug_unique").on(table.slug),
+    index("workspaces_owner_idx").on(table.ownerId),
+  ],
+);
+
+export type Workspace = typeof workspaces.$inferSelect;
+export type InsertWorkspace = typeof workspaces.$inferInsert;
+
 export type BotToken = typeof botTokens.$inferSelect;
 export type BotScope = typeof botScopes.$inferSelect;
 export type BotAuditEntry = typeof botAuditLog.$inferSelect;

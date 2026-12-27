@@ -4,6 +4,7 @@ import { Pressable, ScrollView, TextInput, View } from "react-native";
 
 import { BackBar, Badge, Card, EmptyState, ErrorView, LoadingView, Screen, Txt } from "@/components/kit";
 import { useAuth } from "@/hooks/use-auth";
+import { useLocalSearchParams } from "expo-router";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { useResponsive } from "@/hooks/use-responsive";
 import { trpc } from "@/lib/trpc";
@@ -15,8 +16,9 @@ export default function ScopeAccessScreen() {
   const responsive = useResponsive();
   const { user } = useAuth();
   const gutter = responsive.horizontalGutter;
-  const [scopeType, setScopeType] = useState("community");
-  const [scopeId, setScopeId] = useState("");
+  const params = useLocalSearchParams<{ scopeType?: string; scopeId?: string }>();
+  const [scopeType, setScopeType] = useState(params.scopeType ?? "community");
+  const [scopeId, setScopeId] = useState(params.scopeId ?? "");
   const [userIdInput, setUserIdInput] = useState("");
   const [roleKey, setRoleKey] = useState("");
 

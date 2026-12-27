@@ -71,6 +71,7 @@ import {
   resourceAssets,
   supportTickets,
   users,
+  workspaces,
 } from "../drizzle/schema";
 import { computeEngagement, XP_RULES } from "../shared/levels";
 import { admissionNumberError, isValidAdmissionNumber, normalizeAdmissionNumber } from "../shared/admission-number";
@@ -4218,6 +4219,24 @@ export const appRouter = router({
       const db = await requireDb();
       return db.select().from(evalRuns).orderBy(desc(evalRuns.createdAt)).limit(50);
     }),
+  }),
+
+  workspaces: router({
+    list: protectedProcedure.query(async ({ ctx }) => {
+      const db = await requireDb();
+      return db.select().from(workspaces).orderBy(desc(workspaces.createdAt));
+    }),
+
+    create: protectedProcedure
+      .input(z.object({ name: z.string().min(1).max(120), slug: z.string().min(1).max(80), description: z.string().optional() }))
+      .mutation(async ({ ctx, input }) => {
+        const db = await requireDb();
+        const [row] = await db
+          .insert(workspaces)
+          .values({ name: input.name, slug: input.slug, description: input.description ?? null, ownerId: ctx.user.id, createdBy: ctx.user.id })
+          .returning();
+        return row;
+      }),
   }),
 });
 

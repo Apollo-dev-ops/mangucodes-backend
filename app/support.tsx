@@ -9,6 +9,7 @@ import { Linking, Pressable, ScrollView, View } from "react-native";
 import { BackBar, Button, Card, Chip, ErrorView, Field, LoadingView, Screen, Txt } from "@/components/kit";
 
 import { useAuth } from "@/hooks/use-auth";
+import { useToast } from "@/components/toast-provider";
 import { timeAgo } from "@/lib/format";
 import { trpc } from "@/lib/trpc";
 
@@ -34,6 +35,7 @@ export default function SupportScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const utils = trpc.useUtils();
+  const toast = useToast();
   const resources = trpc.support.resources.useQuery();
   const tickets = trpc.support.tickets.useQuery(undefined, { enabled: Boolean(user) });
   const [showForm, setShowForm] = useState(false);
@@ -55,8 +57,9 @@ export default function SupportScreen() {
       setShowForm(false);
       utils.support.tickets.invalidate();
       utils.notifications.list.invalidate();
-    } catch (mutationError) {
-      setError(getUserMessage(mutationError, "Could not create the ticket."));
+      toast.show("Ticket created", "success");
+    } catch {
+      // Mutation failure is surfaced by the global error toast.
     }
   };
 

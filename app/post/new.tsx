@@ -87,8 +87,8 @@ export default function NewPostScreen() {
       }
       utils.community.feed.invalidate();
       router.replace(`/post/${result.id}`);
-    } catch (mutationError) {
-      setError(getUserMessage(mutationError, "Could not publish your post."));
+    } catch {
+      // Mutation failure is surfaced by the global error toast.
     }
   };
 

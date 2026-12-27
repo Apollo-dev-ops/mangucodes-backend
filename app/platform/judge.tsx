@@ -5,11 +5,13 @@ import { View } from "react-native";
 import { Button, Card, ErrorView, LoadingView, Txt } from "@/components/kit";
 import { AdminGate, Notice, PlatformPage, Row, StatGrid, StatusPill } from "@/components/platform/bits";
 import { useDesignColors } from "@/hooks/use-design-colors";
+import { useToast } from "@/components/toast-provider";
 import { timeAgo } from "@/lib/format";
 import { trpc } from "@/lib/trpc";
 
 export default function PlatformJudgeScreen() {
   const C = useDesignColors();
+  const toast = useToast();
   const summary = trpc.platform.judge.summary.useQuery();
   const appeals = trpc.platform.judge.appeals.useQuery();
   const utils = trpc.useUtils();
@@ -17,6 +19,7 @@ export default function PlatformJudgeScreen() {
     onSuccess: () => {
       void utils.platform.judge.appeals.invalidate();
       void utils.platform.judge.summary.invalidate();
+      toast.show("Appeal updated", "success");
     },
   });
 

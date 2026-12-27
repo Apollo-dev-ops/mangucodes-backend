@@ -36,7 +36,7 @@ export default function WorkspacesManageScreen() {
           <TextInput value={name} onChangeText={setName} placeholder="Name" accessibilityLabel="Workspace name" style={{ borderWidth: 1, borderColor: C.border, borderRadius: 8, padding: 8, color: C.foreground }} />
           <TextInput value={slug} onChangeText={setSlug} placeholder="slug" accessibilityLabel="Workspace slug" style={{ borderWidth: 1, borderColor: C.border, borderRadius: 8, padding: 8, color: C.foreground }} />
           <Button title="Create" onPress={() => { if (name.trim() && slug.trim()) create.mutate({ name: name.trim(), slug: slug.trim() }); }} loading={create.isPending} />
-          {create.isError ? <Txt variant="caption" color={C.error}>{getUserMessage(create.error)}</Txt> : null}
+
         </Card>
 
         {query.isLoading ? (

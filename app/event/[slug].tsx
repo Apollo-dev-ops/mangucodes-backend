@@ -11,6 +11,7 @@ import { BackBar, Button, Card, Chip, ErrorView, LoadingView, Screen, Txt } from
 import { Markdown } from "@/components/markdown";
 import { EVENT_KIND, RADIUS } from "@/constants/design";
 import { useAuth } from "@/hooks/use-auth";
+import { useToast } from "@/components/toast-provider";
 import { formatDate, formatTime } from "@/lib/format";
 import { trpc } from "@/lib/trpc";
 
@@ -23,21 +24,20 @@ export default function EventScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const utils = trpc.useUtils();
+  const toast = useToast();
   const query = trpc.events.detail.useQuery({ slug: slug ?? "" }, { enabled: Boolean(slug) });
   const register = trpc.events.register.useMutation({
     onSuccess: () => {
       utils.events.detail.invalidate({ slug });
       utils.events.list.invalidate();
-    },
-    onError: (error) => {
-      utils.events.detail.invalidate({ slug });
-      alert(getUserMessage(error));
+      toast.show("Registered for event", "success");
     },
   });
   const cancel = trpc.events.cancel.useMutation({
     onSuccess: () => {
       utils.events.detail.invalidate({ slug });
       utils.events.list.invalidate();
+      toast.show("Registration cancelled", "success");
     },
   });
 

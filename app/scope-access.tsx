@@ -63,7 +63,6 @@ export default function ScopeAccessScreen() {
         <Pressable onPress={() => { if (Number.isFinite(uid) && roleKey && valid) assign.mutate({ principalId: uid, roleKey, scopeType: scopeType as any, scopeId: sid, reason: "Assigned via scope access" }); }} accessibilityRole="button" accessibilityLabel="Assign">
           <Card style={{ padding: 12, marginTop: 8 }}><Txt variant="bodyBold">Assign selected role</Txt></Card>
         </Pressable>
-        {assign.isError ? <Txt variant="caption" color={C.error}>{getUserMessage(assign.error)}</Txt> : null}
 
         <Txt variant="label" color={C.cobalt} style={{ marginTop: 16 }}>Current assignments</Txt>
         {valid && (assignments.isLoading ? <LoadingView label="Loading" /> : assignments.isError ? <ErrorView message={getUserMessage(assignments.error)} onRetry={() => assignments.refetch()} /> : (

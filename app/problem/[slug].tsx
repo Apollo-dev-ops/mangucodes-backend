@@ -53,7 +53,6 @@ export default function ProblemScreen() {
       utils.practice.problems.invalidate();
       utils.home.dashboard.invalidate();
     },
-    onError: (error) => setSubmitError(getUserMessage(error)),
   });
 
   if (query.isLoading) {

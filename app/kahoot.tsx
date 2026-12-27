@@ -148,7 +148,7 @@ export default function KahootScreen() {
                       onPress={() =>
                         session.registered
                           ? unregister.mutate({ sessionId: session.id })
-                          : register.mutate({ sessionId: session.id }, { onError: (mutationError) => setError(getUserMessage(mutationError)) })
+                          : register.mutate({ sessionId: session.id })
                       }
                     />
                   ) : (

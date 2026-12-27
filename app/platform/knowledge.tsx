@@ -5,22 +5,25 @@ import { View } from "react-native";
 import { Button, Card, Dialog, ErrorView, LoadingView, SearchField, Txt } from "@/components/kit";
 import { AdminGate, Notice, PlatformPage, Row, StatusPill } from "@/components/platform/bits";
 import { useDesignColors } from "@/hooks/use-design-colors";
+import { useToast } from "@/components/toast-provider";
 import { timeAgo } from "@/lib/format";
 import { trpc } from "@/lib/trpc";
 
 export default function PlatformKnowledgeScreen() {
   const C = useDesignColors();
+  const toast = useToast();
   const [search, setSearch] = useState("");
   const [removing, setRemoving] = useState<{ id: number; title: string } | null>(null);
   const list = trpc.platform.knowledge.list.useQuery();
   const embedding = trpc.platform.knowledge.embeddingInfo.useQuery();
   const utils = trpc.useUtils();
 
-  const verify = trpc.platform.knowledge.verify.useMutation({ onSuccess: () => void utils.platform.knowledge.list.invalidate() });
+  const verify = trpc.platform.knowledge.verify.useMutation({ onSuccess: () => { void utils.platform.knowledge.list.invalidate(); toast.show("Verification updated", "success"); } });
   const remove = trpc.platform.knowledge.remove.useMutation({
     onSuccess: () => {
       setRemoving(null);
       void utils.platform.knowledge.list.invalidate();
+      toast.show("Document removed", "success");
     },
   });
 

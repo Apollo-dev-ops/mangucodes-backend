@@ -9,6 +9,7 @@ import { Pressable, ScrollView, View } from "react-native";
 
 import { BackBar, Button, Card, Chip, ErrorView, LoadingView, ProgressBar, Screen, Txt } from "@/components/kit";
 import { useAuth } from "@/hooks/use-auth";
+import { useToast } from "@/components/toast-provider";
 import { trpc } from "@/lib/trpc";
 
 export default function PathScreen() {
@@ -19,11 +20,13 @@ export default function PathScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const utils = trpc.useUtils();
+  const toast = useToast();
   const query = trpc.learn.path.useQuery({ slug: pathSlug ?? "" }, { enabled: Boolean(pathSlug) });
   const enroll = trpc.learn.enroll.useMutation({
     onSuccess: () => {
       utils.learn.path.invalidate({ slug: pathSlug });
       utils.learn.myLearning.invalidate();
+      toast.show("Enrolled in path", "success");
     },
   });
 

@@ -69,7 +69,7 @@ export default function PlatformStaffScreen() {
         <Pressable onPress={() => { if (selectedUserId) assign.mutate({ principalId: selectedUserId, roleKey, scopeType: "platform", reason: "Assigned via Staff & Access" }); }} accessibilityRole="button" accessibilityLabel="Assign role">
           <Card style={{ padding: 12 }}><Txt variant="bodyBold">Assign selected role to user id {selectedUserId ?? "—"}</Txt></Card>
         </Pressable>
-        {assign.isError ? <Txt variant="caption" color={C.error}>{getUserMessage(assign.error)}</Txt> : null}
+
       </View>
     </ScrollView>
   );

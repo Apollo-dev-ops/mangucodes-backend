@@ -10,6 +10,7 @@ import { Avatar, BackBar, Card, Chip, ErrorView, LoadingView, Screen, Txt } from
 import { Markdown } from "@/components/markdown";
 import { F, RADIUS } from "@/constants/design";
 import { useAuth } from "@/hooks/use-auth";
+import { useToast } from "@/components/toast-provider";
 import { timeAgo } from "@/lib/format";
 import { trpc } from "@/lib/trpc";
 
@@ -30,6 +31,7 @@ export default function PostScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const utils = trpc.useUtils();
+  const toast = useToast();
   const [comment, setComment] = useState("");
   const query = trpc.community.post.useQuery({ id: postId }, { enabled: Number.isFinite(postId) });
   const vote = trpc.community.vote.useMutation({
@@ -43,10 +45,11 @@ export default function PostScreen() {
       setComment("");
       utils.community.post.invalidate({ id: postId });
       utils.community.feed.invalidate();
+      toast.show("Reply posted", "success");
     },
   });
   const accept = trpc.community.acceptAnswer.useMutation({
-    onSuccess: () => utils.community.post.invalidate({ id: postId }),
+    onSuccess: () => { utils.community.post.invalidate({ id: postId }); toast.show("Answer marked", "success"); },
   });
 
   if (query.isLoading) {

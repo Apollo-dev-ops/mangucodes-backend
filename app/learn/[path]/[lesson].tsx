@@ -119,7 +119,7 @@ export default function LessonScreen() {
                 <Button title="Remove" variant="outline" small onPress={() => setVideo.mutate({ lessonId: lesson.id, videoUrl: "" })} loading={setVideo.isPending} />
               ) : null}
             </View>
-            {setVideo.isError ? <Txt variant="caption" color={C.red}>{getUserMessage(setVideo.error)}</Txt> : null}
+
           </Card>
         ) : null}
 

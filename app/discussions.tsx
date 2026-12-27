@@ -58,7 +58,7 @@ export default function DiscussionsScreen() {
                   <TextInput value={pollOptions} onChangeText={setPollOptions} placeholder="Options, one per line" multiline placeholderTextColor={C.faint} accessibilityLabel="Poll options" style={{ ...inputStyle, minHeight: 60 }} />
                 </>
               ) : null}
-              {create.isError ? <Txt variant="caption" color={C.error}>{getUserMessage(create.error)}</Txt> : null}
+
               <Button title="Create" loading={create.isPending} disabled={!title.trim() || !body.trim()} onPress={() => {
                 if (!title.trim() || !body.trim()) return;
                 create.mutate({ title: title.trim(), body: body.trim(), kind, pollQuestion: pollQuestion.trim() || undefined, pollOptions: pollOptions.trim() ? pollOptions.split("\n").map((s) => s.trim()).filter(Boolean) : undefined });
@@ -109,7 +109,7 @@ export default function DiscussionsScreen() {
                       </Pressable>
                     );
                   })}
-                  {vote.isError ? <Txt variant="caption" color={C.error}>{getUserMessage(vote.error)}</Txt> : null}
+
                 </View>
               ) : null}
             </Card>

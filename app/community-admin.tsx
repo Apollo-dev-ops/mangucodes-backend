@@ -156,8 +156,7 @@ export default function CommunityAdminScreen() {
                 );
               })}
               {filteredMembers.length === 0 ? <EmptyState icon="user" title="No members match." /> : null}
-              {updateRole.isError ? <Txt variant="caption" color={C.error}>{getUserMessage(updateRole.error)}</Txt> : null}
-              {revokeMember.isError ? <Txt variant="caption" color={C.error}>{getUserMessage(revokeMember.error)}</Txt> : null}
+
             </View>
           )}
 

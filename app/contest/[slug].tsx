@@ -10,6 +10,7 @@ import { Pressable, ScrollView, View } from "react-native";
 import { BackBar, Button, Card, Chip, ErrorView, LoadingView, Screen, Txt } from "@/components/kit";
 import { RADIUS } from "@/constants/design";
 import { useAuth } from "@/hooks/use-auth";
+import { useToast } from "@/components/toast-provider";
 import { countdown, formatDateTimeShort } from "@/lib/format";
 import { trpc } from "@/lib/trpc";
 
@@ -22,17 +23,20 @@ export default function ContestScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const utils = trpc.useUtils();
+  const toast = useToast();
   const query = trpc.contests.detail.useQuery({ slug: slug ?? "" }, { enabled: Boolean(slug) });
   const register = trpc.contests.register.useMutation({
     onSuccess: () => {
       utils.contests.detail.invalidate({ slug });
       utils.contests.list.invalidate();
+      toast.show("Registered for contest", "success");
     },
   });
   const unregister = trpc.contests.unregister.useMutation({
     onSuccess: () => {
       utils.contests.detail.invalidate({ slug });
       utils.contests.list.invalidate();
+      toast.show("Registration cancelled", "success");
     },
   });
 

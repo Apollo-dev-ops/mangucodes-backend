@@ -1510,7 +1510,7 @@ export default function MikoScreen() {
                   </Txt>
                 </View>
                 <Txt variant="caption" color={C.muted}>
-                  {model.description} Provider: NVIDIA. Context {model.contextWindow.toLocaleString()} tokens.
+                  {model.description} Provider: Miko. Context {model.contextWindow.toLocaleString()} tokens.
                   {model.default ? " Default model." : ""}
                 </Txt>
               </Pressable>

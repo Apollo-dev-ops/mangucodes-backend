@@ -53,6 +53,8 @@ export type AssistantRequest = {
   onDelta?: (delta: string, cumulative: string) => void;
   /** Stop the model call when the user presses Stop. */
   signal?: AbortSignal;
+  /** Keep tool-call markup in the answer so the Miko loop can parse it. */
+  preserveToolCalls?: boolean;
   /** A registered model id. The server checks it before the call. */
   model?: string;
 };
@@ -85,7 +87,7 @@ export async function runAssistant(request: AssistantRequest): Promise<Assistant
     temperature: request.temperature,
     signal: request.signal,
     onDelta: request.onDelta
-      ? (delta: string, cumulative: string) => request.onDelta?.(sanitizeOutput(delta), sanitizeOutput(cumulative))
+      ? (delta: string, cumulative: string) => request.onDelta?.(sanitizeOutput(delta, { preserveToolCalls: request.preserveToolCalls }), sanitizeOutput(cumulative, { preserveToolCalls: request.preserveToolCalls }))
       : undefined,
   };
   try {
@@ -114,7 +116,19 @@ export async function runAssistant(request: AssistantRequest): Promise<Assistant
     });
   }
 
-  const content = sanitizeOutput(result.content).trim();
+  let content = sanitizeOutput(result.content, { preserveToolCalls: request.preserveToolCalls }).trim();
+
+  // NVIDIA's free endpoints occasionally return an empty answer. Try Groq once
+  // before surfacing the fallback message, so the user still gets a reply.
+  if (!content && isGroqConfigured() && !usedGroqFallback) {
+    try {
+      result = await invokeGroqChat({ ...invokeArgs, model: undefined });
+      usedGroqFallback = true;
+      content = sanitizeOutput(result.content, { preserveToolCalls: request.preserveToolCalls }).trim();
+    } catch {
+      // Keep the original empty result; the fallback message is used below.
+    }
+  }
 
   if (!content) {
     console.warn("[ai] no usable answer", {

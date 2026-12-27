@@ -23,6 +23,7 @@ import { getDailyUsage, recordUsage } from "./ai/usage/usageTracker";
 import { allowanceForLevel } from "./ai/usage/allowanceConfig";
 import {
   appendMessage,
+  findAssistantByIdempotencyKey,
   createConversation,
   deleteAllConversations,
   deleteConversation,
@@ -55,6 +56,7 @@ export const mikoRouter = router({
         userMessage: z.string().min(1).max(4000),
         currentRoute: z.string().max(200).optional(),
         maxTokens: z.number().int().min(256).max(8192).optional(),
+        idempotencyKey: z.string().max(128).optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -77,6 +79,14 @@ export const mikoRouter = router({
       if (!globalCheck.ok) throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: globalCheck.reason ?? "global limit" });
       const userCheck = await checkUserLimits(userId, 1);
       if (!userCheck.ok) throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: userCheck.reason ?? "user limit" });
+
+      // Idempotency: return the stored answer instead of running again.
+      if (input.idempotencyKey) {
+        const existing = await findAssistantByIdempotencyKey(conversationId!, input.idempotencyKey);
+        if (existing) {
+          return { conversationId: conversationId!, message: existing, model: existing.model, usage: existing.usage, activity: existing.activity, error: existing.error ?? null };
+        }
+      }
 
       await appendMessage({ conversationId, role: "user", content: input.userMessage });
 
@@ -104,6 +114,7 @@ export const mikoRouter = router({
         activity: result.activity,
         usage: result.usage,
         error: result.error ?? null,
+        idempotencyKey: input.idempotencyKey ?? null,
       });
 
       if (!result.error && result.usage.totalTokens > 0) {

@@ -161,6 +161,7 @@ export async function appendMessage(input: {
   activity?: string[] | null;
   usage?: { promptTokens?: number; completionTokens?: number; totalTokens?: number } | null;
   error?: string | null;
+  idempotencyKey?: string | null;
 }): Promise<StoredMessage> {
   const db = await getDb();
   if (!db) throw new Error("Database unavailable");
@@ -174,6 +175,7 @@ export async function appendMessage(input: {
       activity: input.activity ?? null,
       usage: input.usage ?? null,
       error: input.error ?? null,
+      idempotencyKey: input.idempotencyKey ?? null,
     })
     .returning();
   await db
@@ -181,6 +183,21 @@ export async function appendMessage(input: {
     .set({ lastMessageAt: new Date(), updatedAt: new Date() })
     .where(eq(mikoConversations.id, input.conversationId));
   return row as StoredMessage;
+}
+
+/** Find an assistant message stored for an idempotency key, if any. */
+export async function findAssistantByIdempotencyKey(
+  conversationId: number,
+  idempotencyKey: string,
+): Promise<StoredMessage | null> {
+  const db = await getDb();
+  if (!db) return null;
+  const [row] = await db
+    .select()
+    .from(mikoMessages)
+    .where(and(eq(mikoMessages.conversationId, conversationId), eq(mikoMessages.idempotencyKey, idempotencyKey)))
+    .limit(1);
+  return (row as StoredMessage) ?? null;
 }
 
 /**

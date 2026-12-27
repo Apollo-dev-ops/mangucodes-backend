@@ -922,9 +922,10 @@ export const mikoMessages = pgTable(
         activity: jsonb("activity").$type(),
         usage: jsonb("usage").$type(),
         error: text("error"),
+        idempotencyKey: varchar("idempotencyKey", { length: 128 }),
         createdAt: timestamp("createdAt").defaultNow().notNull()
       },
-      (table) => [index("miko_messages_conversation_idx").on(table.conversationId, table.id)]
+      (table) => [index("miko_messages_conversation_idx").on(table.conversationId, table.id), index("miko_messages_idempotency_idx").on(table.conversationId, table.idempotencyKey)]
     );
 export const mikoMemories = pgTable(
       "miko_memories",

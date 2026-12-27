@@ -394,6 +394,7 @@ export async function invokeNvidiaChat(request: NvidiaRequest): Promise<Assistan
   let lastMessage = "AI request failed";
   let budgetEscalated = false;
   let thinkingDisabled = false;
+  let emptyRetries = 0;
   const useStreaming = typeof request.onDelta === "function" && !request.jsonMode;
 
   while (attempt < MAX_TRANSPORT_ATTEMPTS) {
@@ -429,6 +430,20 @@ export async function invokeNvidiaChat(request: NvidiaRequest): Promise<Assistan
         console.warn("[ai] still truncated, retrying without reasoning", {
           contentChars: answer.length,
           reasoningTokens: result.usage.reasoningTokens,
+        });
+        continue;
+      }
+
+      // The provider sometimes returns an empty answer (stop, no content). Retry
+      // once before giving up, so a transient empty reply does not become a
+      // fallback message.
+      if (!answer && emptyRetries < 1) {
+        emptyRetries += 1;
+        thinkingDisabled = true;
+        allowance = MAX_GENERATION_TOKENS;
+        console.warn("[ai] empty answer, retrying", {
+          finishReason: result.finishReason,
+          completionTokens: result.usage.completionTokens,
         });
         continue;
       }

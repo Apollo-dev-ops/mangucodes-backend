@@ -64,3 +64,12 @@ describe("miko stream schema: currentRoute", () => {
     expect(mikoStreamSchema.safeParse({ mode: "chat", message: "hi", currentRoute: "x".repeat(201) }).success).toBe(false);
   });
 });
+describe("miko stream schema: idempotency", () => {
+  it("accepts an idempotency key", () => {
+    expect(mikoStreamSchema.safeParse({ mode: "chat", message: "hi", idempotencyKey: "abc-123" }).success).toBe(true);
+  });
+
+  it("rejects an over-long idempotency key", () => {
+    expect(mikoStreamSchema.safeParse({ mode: "chat", message: "hi", idempotencyKey: "x".repeat(129) }).success).toBe(false);
+  });
+});

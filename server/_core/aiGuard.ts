@@ -65,9 +65,13 @@ export function sanitizeCode(text: string): string {
   return text.replace(/\u0000/g, "").trim().slice(0, 20_000);
 }
 
-export function sanitizeOutput(text: string): string {
-  // Drop tool-call markup so it never reaches the user.
-  let cleaned = text.replace(/<\/?(?:TOOLCALL|tool_call)>[\s\S]*?<\/(?:TOOLCALL|tool_call)>/gi, "").replace(/<\/?(?:TOOLCALL|tool_call)>[^<]*<\/(?:TOOLCALL|tool_call)>/gi, "");
+export function sanitizeOutput(text: string, options?: { preserveToolCalls?: boolean }): string {
+  // Drop tool-call markup so it never reaches the user, unless the caller needs
+  // to inspect it (Miko's tool loop parses and removes it itself).
+  let cleaned = text;
+  if (!options?.preserveToolCalls) {
+    cleaned = cleaned.replace(/<\/?(?:TOOLCALL|tool_call)>[\s\S]*?<\/(?:TOOLCALL|tool_call)>/gi, "").replace(/<\/?(?:TOOLCALL|tool_call)>[^<]*<\/(?:TOOLCALL|tool_call)>/gi, "");
+  }
   // Redact obvious secret-like tokens.
   return cleaned.replace(/(sk|nvapi|pk)-[A-Za-z0-9_-]{16,}/g, "[redacted]").slice(0, 8000);
 }

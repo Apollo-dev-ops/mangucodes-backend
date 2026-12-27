@@ -36,6 +36,7 @@ import {
   appendMessage,
   createConversation,
   deleteMessagesAfter,
+  findAssistantByIdempotencyKey,
   getConversation,
   renameConversation,
   titleFromMessage,
@@ -53,6 +54,7 @@ export const mikoStreamSchema = z.object({
   attachmentIds: z.array(z.number().int().positive()).max(5).optional(),
   currentRoute: z.string().max(200).optional(),
   model: z.string().max(120).optional(),
+  idempotencyKey: z.string().max(128).optional(),
 });
 
 export type MikoStreamInput = z.infer<typeof mikoStreamSchema>;
@@ -345,6 +347,27 @@ async function streamAnswer(
       await deleteMessagesAfter(conversationKey, userMessageId);
     }
 
+    // Idempotency: a dropped stream that is retried with the same key returns
+    // the already stored answer instead of running the model again.
+    if (input.idempotencyKey) {
+      const existing = await findAssistantByIdempotencyKey(conversationKey, input.idempotencyKey);
+      if (existing) {
+        send("done", {
+          conversationId: conversationKey,
+          title: conversationTitle,
+          userMessageId,
+          message: existing,
+          model: existing.model || model.id,
+          usage: existing.usage || { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
+          activity: existing.activity || [],
+          activityEvents: [],
+          timings: { contextMs: 0, firstTokenMs: null, providerMs: 0, persistMs: 0, totalMs: 0 },
+          error: existing.error,
+        });
+        return;
+      }
+    }
+
     const result = await runMikoChat({
       userId: user.id,
       userRole: user.role ?? "user",
@@ -383,6 +406,7 @@ async function streamAnswer(
       activity: result.activity,
       usage: result.usage,
       error,
+      idempotencyKey: input.idempotencyKey ?? null,
     });
     const savedEvent = {
       id: "save-answer",

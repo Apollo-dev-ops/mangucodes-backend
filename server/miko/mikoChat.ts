@@ -204,6 +204,7 @@ export async function runMikoChat(input: MikoChatInput): Promise<MikoChatResult>
         enableThinking: deep,
         temperature: 0.3,
         signal,
+        preserveToolCalls: true,
         onDelta: (delta, cumulative) => {
           if (firstBufferedAt === null) firstBufferedAt = Date.now();
           buffered.push({ delta, cumulative });

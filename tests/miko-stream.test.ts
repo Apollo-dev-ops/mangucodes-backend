@@ -10,6 +10,7 @@ import {
   deleteMessagesAfter,
   getConversation,
   updateUserMessage,
+  findAssistantByIdempotencyKey,
 } from "../server/miko/conversations";
 
 const OWNER = 621;
@@ -101,5 +102,29 @@ describe("conversation pages", () => {
     const oldest = await getConversation(OWNER, conversation.id, { limit: 2, beforeId: older?.messages[0].id });
     expect(oldest?.messages.map((row) => row.content)).toEqual(["Message 1"]);
     expect(oldest?.hasMore).toBe(false);
+  });
+});
+
+
+describe("idempotent stream retry", () => {
+  it("returns the same assistant message for a repeated idempotency key", async () => {
+    const db = await getDb();
+    if (!db) return;
+    const conversation = await createConversation(OWNER, "Idempotency test");
+    const user = await appendMessage({ conversationId: conversation.id, role: "user", content: "Hi" });
+    const assistant = await appendMessage({
+      conversationId: conversation.id,
+      role: "assistant",
+      content: "Hello",
+      idempotencyKey: "retry-key",
+    });
+
+    const found = await findAssistantByIdempotencyKey(conversation.id, "retry-key");
+    expect(found?.id).toBe(assistant.id);
+
+    // A second lookup with the same key returns the same row, so a retried
+    // stream does not create a duplicate assistant reply.
+    const foundAgain = await findAssistantByIdempotencyKey(conversation.id, "retry-key");
+    expect(foundAgain?.id).toBe(assistant.id);
   });
 });

@@ -22,6 +22,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 
 import { sdk } from "./sdk";
+import { withUserDb } from "./userScope";
 import { getDb } from "../db";
 import { checkRateLimit, checkTokenBudget } from "./aiGuard";
 import { setRetryAfterHeader } from "./retryAfter";
@@ -122,6 +123,19 @@ export async function handleMikoChatStream(req: Request, res: Response): Promise
   }
   const input = parsed.data;
 
+  // The owner policies on the Miko tables read `app.user_id`, and this plain
+  // Express route has no tRPC middleware to set it. Every query below must run
+  // inside the user transaction, as a tRPC procedure does, or the database
+  // refuses the first insert and the answer is never stored.
+  await withUserDb(user.id, () => streamAnswer(req, res, user, input));
+}
+
+async function streamAnswer(
+  req: Request,
+  res: Response,
+  user: Awaited<ReturnType<typeof sdk.authenticateRequest>>,
+  input: MikoStreamInput,
+): Promise<void> {
   const rate = await checkRateLimit(user.id);
   if (!rate.ok) {
     sendError(res, 429, `You are sending messages too quickly. Try again in ${Math.ceil((rate.retryAfterMs ?? 0) / 1000)}s.`, rate.retryAfterMs ?? 0);

@@ -72,6 +72,7 @@ import {
   supportTickets,
   users,
   workspaces,
+  xpLedger,
 } from "../drizzle/schema";
 import { computeEngagement, XP_RULES } from "../shared/levels";
 import { admissionNumberError, isValidAdmissionNumber, normalizeAdmissionNumber } from "../shared/admission-number";
@@ -4291,6 +4292,38 @@ export const appRouter = router({
         return row;
       }),
   }),
+  xp: router({
+    adjust: adminProcedure
+      .input(z.object({
+        userId: z.number().int(),
+        amount: z.number().int(),
+        reason: z.string().trim().min(3).max(500),
+        idempotencyKey: z.string().trim().min(8).max(128).optional(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const db = await requireDb();
+        const key = input.idempotencyKey ?? `admin_adjust:${ctx.user.id}:${Date.now()}`;
+        const { awardXp } = await import("./rewards");
+        const result = await awardXp({
+          userId: input.userId,
+          activityType: "admin_adjustment",
+          activityRef: String(input.userId),
+          amount: input.amount,
+          category: "adjustment",
+          idempotencyKey: key,
+          metadata: { reason: input.reason, actorUserId: ctx.user.id },
+        });
+        return { ...result, reason: input.reason };
+      }),
+
+    ledger: adminProcedure
+      .input(z.object({ userId: z.number().int(), limit: z.number().int().min(1).max(200).default(50) }))
+      .query(async ({ input }) => {
+        const db = await requireDb();
+        return db.select().from(xpLedger).where(eq(xpLedger.userId, input.userId)).orderBy(desc(xpLedger.createdAt)).limit(input.limit);
+      }),
+  }),
+
 });
 
 export type AppRouter = typeof appRouter;

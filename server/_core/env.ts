@@ -12,6 +12,8 @@ export const ENV = {
   nvidiaModel: process.env.NVIDIA_MODEL ?? "nvidia/nemotron-3.5-lightning-30b-a3b",
   /** Vision model used to read attached images. Verified in the NVIDIA model list. */
   nvidiaVisionModel: process.env.NVIDIA_VISION_MODEL ?? "nvidia/nemotron-3.5-super-vl-120b-a12b",
+  /** Comma-separated fallback vision models tried when the primary returns an error. */
+  nvidiaVisionFallbackModels: process.env.NVIDIA_VISION_FALLBACK_MODELS ?? "qwen/qwen4-35b-a3b",
   nvidiaMaxTokens: Number(process.env.NVIDIA_MAX_TOKENS ?? 4096),
   nvidiaTimeoutMs: Number(process.env.NVIDIA_TIMEOUT_MS ?? 60_000),
   groqApiKey: process.env.GROQ_API_KEY ?? "",

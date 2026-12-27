@@ -21,6 +21,7 @@ import {
   detectKind,
   downloadStoredFile,
   extractTextFromBuffer,
+  imageBasicInfo,
 } from "./fileReading";
 
 export type MikoAttachmentInput = {
@@ -82,9 +83,23 @@ async function readAttachments(
         const buffer = await downloadStoredFile(file.storageKey, url);
         const kind = detectKind(file.fileName, file.contentType);
         if (kind === "image") {
-          const description = await describeImage(buffer, file.fileName, file.contentType);
-          activity.finish(step);
-          return { fileName: file.fileName, contentType: file.contentType, text: `Image description (from the vision model):\n${description}` };
+          try {
+            const description = await describeImage(buffer, file.fileName, file.contentType);
+            activity.finish(step);
+            return { fileName: file.fileName, contentType: file.contentType, text: `Image description (from the vision model):\n${description}` };
+          } catch {
+            // Vision is unavailable: fall back to local facts so the turn still works.
+            const info = imageBasicInfo(buffer, file.fileName, file.contentType);
+            activity.finish(step);
+            return {
+              fileName: file.fileName,
+              contentType: file.contentType,
+              text:
+                `Image attached: ${info}.\n` +
+                "Image understanding is temporarily unavailable, so the contents of this image could not be read. " +
+                "Tell the user this plainly and offer to retry later.",
+            };
+          }
         }
         const extracted = extractTextFromBuffer(buffer, file.fileName, file.contentType);
         if (extracted.error || !extracted.text) {

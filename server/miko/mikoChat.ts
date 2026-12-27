@@ -97,56 +97,93 @@ export async function runMikoChat(input: MikoChatInput): Promise<MikoChatResult>
   const toolCtx = { userId: turnInput.userId, userRole: turnInput.userRole, staffRole: turnInput.staffRole ?? undefined };
   const extractToolCalls = (text: string): { name: string; args: Record<string, unknown> }[] => {
     const calls: { name: string; args: Record<string, unknown> }[] = [];
-    const re = /<(?:TOOLCALL|tool_call)>\s*([a-zA-Z0-9_]+)\s*\(([\s\S]*?)\)\s*<\/(?:TOOLCALL|tool_call)>/gi;
+    const tagRe = /<(?:TOOLCALL|tool_call)>([\s\S]*?)<\/(?:TOOLCALL|tool_call)>/gi;
     let m: RegExpExecArray | null;
-    while ((m = re.exec(text)) !== null) {
-      const name = m[1];
-      const argsStr = m[2].trim();
-      const args: Record<string, unknown> = {};
-      if (argsStr) {
-        // The model may pass a JSON object or a JS-style object.
-        let parsed: Record<string, unknown> | null = null;
-        const jsonCandidate = argsStr.startsWith("{") ? argsStr : null;
-        if (jsonCandidate) {
-          try {
-            parsed = JSON.parse(jsonCandidate) as Record<string, unknown>;
-          } catch {
-            parsed = null;
+    while ((m = tagRe.exec(text)) !== null) {
+      const inner = m[1].trim();
+      if (!inner) continue;
+
+      // Function-call style: tool_name({ key: "value" }) or tool_name(key="value")
+      const fnMatch = inner.match(/^([a-zA-Z0-9_]+)\s*\(([\s\S]*)\)\s*$/);
+      if (fnMatch) {
+        const name = fnMatch[1];
+        const argsStr = fnMatch[2].trim();
+        const args: Record<string, unknown> = {};
+        if (argsStr) {
+          let parsed: Record<string, unknown> | null = null;
+          const jsonCandidate = argsStr.startsWith("{") ? argsStr : null;
+          if (jsonCandidate) {
+            try {
+              parsed = JSON.parse(jsonCandidate) as Record<string, unknown>;
+            } catch {
+              parsed = null;
+            }
           }
-        }
-        if (parsed && typeof parsed === "object") {
-          for (const [key, value] of Object.entries(parsed)) {
-            args[key] = value;
-          }
-        } else {
-          // Strip surrounding braces for key: value / key = value style.
-          let inner = argsStr;
-          if (inner.startsWith("{") && inner.endsWith("}")) inner = inner.slice(1, -1).trim();
-          const pairs =
-            inner.match(/([a-zA-Z_][a-zA-Z0-9_]*)\s*[:=]\s*("[^"]*"|'[^']*'|[^,}]+)/g) ?? [];
-          if (pairs.length > 0) {
-            for (const p of pairs) {
-              const sepIdx = /[=]/.test(p) && p.indexOf("=") >= 0 && (p.indexOf(":") === -1 || p.indexOf("=") < p.indexOf(":"))
-                ? p.indexOf("=")
-                : p.indexOf(":");
-              const key = p.slice(0, sepIdx).trim();
-              let val = p.slice(sepIdx + 1).trim();
-              if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
-                val = val.slice(1, -1);
-              }
-              args[key] = val === "true" ? true : val === "false" ? false : val;
+          if (parsed && typeof parsed === "object") {
+            for (const [key, value] of Object.entries(parsed)) {
+              args[key] = value;
             }
           } else {
-            // Single positional argument: try common param names.
-            const single = argsStr.replace(/^['"]|['"]$/g, "");
-            args.query = single;
-            args.path = single;
-            args.id = single;
+            let body = argsStr;
+            if (body.startsWith("{") && body.endsWith("}")) body = body.slice(1, -1).trim();
+            const pairs = body.match(/([a-zA-Z_][a-zA-Z0-9_]*)\s*[:=]\s*("[^"]*"|'[^']*'|[^,}]+)/g) ?? [];
+            if (pairs.length > 0) {
+              for (const p of pairs) {
+                const sepIdx = /[=]/.test(p) && p.indexOf("=") >= 0 && (p.indexOf(":") === -1 || p.indexOf("=") < p.indexOf(":"))
+                  ? p.indexOf("=")
+                  : p.indexOf(":");
+                const key = p.slice(0, sepIdx).trim();
+                let val = p.slice(sepIdx + 1).trim();
+                if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+                  val = val.slice(1, -1);
+                }
+                args[key] = val === "true" ? true : val === "false" ? false : val;
+              }
+            } else {
+              const single = argsStr.replace(/^['"]|['"]$/g, "");
+              args.query = single;
+              args.path = single;
+              args.id = single;
+            }
           }
         }
+        calls.push({ name, args });
+        continue;
       }
-      calls.push({ name, args });
+
+      // JSON style: { "name": "...", "arguments": { ... } } or { "function": { ... } }
+      try {
+        const obj = JSON.parse(inner) as Record<string, unknown>;
+        const name =
+          (typeof obj.name === "string" && obj.name) ||
+          (typeof (obj.function as any)?.name === "string" && (obj.function as any).name) ||
+          (typeof obj.tool === "string" && obj.tool) ||
+          "";
+        if (name) {
+          let rawArgs: unknown =
+            obj.arguments ?? obj.args ?? obj.parameters ?? (obj.function as any)?.arguments ?? (obj.function as any)?.parameters ?? {};
+          if (typeof rawArgs === "string") {
+            try {
+              rawArgs = JSON.parse(rawArgs);
+            } catch {
+              rawArgs = { query: rawArgs };
+            }
+          }
+          const args = (rawArgs && typeof rawArgs === "object" ? rawArgs : {}) as Record<string, unknown>;
+          calls.push({ name, args });
+          continue;
+        }
+      } catch {
+        // not JSON
+      }
+
+      // Fallback: treat the whole tag body as a tool name with no args.
+      if (/^[a-zA-Z0-9_]+$/.test(inner)) {
+        calls.push({ name: inner, args: {} });
+      }
     }
+
+    // Also catch bare <tool_call>name</tool_call> already handled above.
     return calls;
   };
 

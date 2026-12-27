@@ -1,6 +1,7 @@
 import { eq, sql } from "drizzle-orm";
 import { getDb } from "./db";
 import { xpLedger, xpRules } from "../drizzle/schema";
+import { getActiveSeason, addSeasonalXp } from "./seasons";
 
 export const RULE_VERSION = "v1";
 
@@ -14,6 +15,7 @@ export type AwardXpInput = {
   ruleVersion?: string;
   metadata?: Record<string, unknown>;
   skipSideEffects?: boolean;
+  timezone?: string | null;
 };
 
 export type AwardXpResult = {
@@ -40,6 +42,7 @@ export async function awardXp(input: AwardXpInput): Promise<AwardXpResult> {
   } else {
     // Resolve amount/category from xp_rules if not provided.
     let amount = input.amount;
+    const season = await getActiveSeason(new Date());
     let category = input.category;
     if (amount === undefined || category === undefined) {
       const rules = await db.select().from(xpRules).where(eq(xpRules.activityType, input.activityType)).limit(1);
@@ -63,9 +66,13 @@ export async function awardXp(input: AwardXpInput): Promise<AwardXpResult> {
           idempotencyKey: input.idempotencyKey,
           ruleVersion: input.ruleVersion ?? RULE_VERSION,
           metadata: input.metadata ?? null,
+          seasonId: season?.id ?? null,
         })
         .returning({ id: xpLedger.id });
       result = { awarded: true, entryId: inserted[0]?.id ?? null, xpGained: amount, alreadyAwarded: false };
+      if (season) {
+        try { await addSeasonalXp(input.userId, season.id, amount); } catch (e) { console.error("[rewards] seasonal xp failed", e); }
+      }
     } catch (err: any) {
       // Unique violation: another request won the race.
       const dup = await db.select().from(xpLedger).where(eq(xpLedger.idempotencyKey, input.idempotencyKey)).limit(1);
@@ -81,8 +88,10 @@ export async function awardXp(input: AwardXpInput): Promise<AwardXpResult> {
     try {
       const { updateStreak } = await import("./streaks");
       const { evaluateAchievements } = await import("./achievements");
-      await updateStreak(input.userId, input.activityType);
+      await updateStreak(input.userId, input.activityType, new Date(), input.timezone);
       await evaluateAchievements(input.userId);
+      const { incrementQuestProgress } = await import("./quests");
+      await incrementQuestProgress(input.userId, input.activityType, new Date(), input.timezone);
     } catch (err) {
       console.error("[rewards] side effects failed", err);
     }

@@ -4340,11 +4340,58 @@ export const appRouter = router({
       return rows[0] ?? { userId: ctx.user.id, currentStreak: 0, longestStreak: 0, lastQualifiedDate: null, timezone: "UTC", updatedAt: new Date() };
     }),
 
+    setTimezone: protectedProcedure
+      .input(z.object({ timezone: z.string().min(1).max(64) }))
+      .mutation(async ({ ctx, input }) => {
+        const { setStreakTimezone } = await import("./streaks");
+        const tz = await setStreakTimezone(ctx.user.id, input.timezone);
+        return { timezone: tz };
+      }),
+
     streakCalendar: protectedProcedure.query(async ({ ctx }) => {
       const db = await requireDb();
       const rows = await db.select({ day: streakDays.day }).from(streakDays).where(eq(streakDays.userId, ctx.user.id));
       return rows.map((r) => r.day.toISOString().slice(0, 10));
     }),
+  }),
+
+  quests: router({
+    list: protectedProcedure.query(async ({ ctx }) => {
+      const { listQuestProgress } = await import("./quests");
+      const streak = await (await import("./streaks")).getStreak(ctx.user.id);
+      return listQuestProgress(ctx.user.id, new Date(), streak.timezone);
+    }),
+    claim: protectedProcedure
+      .input(z.object({ questId: z.number().int(), periodKey: z.string().min(1) }))
+      .mutation(async ({ ctx, input }) => {
+        const { claimQuest } = await import("./quests");
+        const streak = await (await import("./streaks")).getStreak(ctx.user.id);
+        return claimQuest(ctx.user.id, input.questId, input.periodKey, new Date(), streak.timezone);
+      }),
+  }),
+
+  seasons: router({
+    list: publicProcedure.query(async () => {
+      const { listSeasons } = await import("./seasons");
+      return listSeasons();
+    }),
+    current: protectedProcedure.query(async () => {
+      const { getActiveSeason } = await import("./seasons");
+      return getActiveSeason(new Date());
+    }),
+    progress: protectedProcedure.query(async ({ ctx }) => {
+      const { getActiveSeason, getSeasonalProgress } = await import("./seasons");
+      const season = await getActiveSeason(new Date());
+      if (!season) return { season: null, xp: 0 };
+      const xp = await getSeasonalProgress(ctx.user.id, season.id);
+      return { season, xp };
+    }),
+    leaderboard: publicProcedure
+      .input(z.object({ seasonId: z.number().int(), limit: z.number().int().min(1).max(100).default(50) }))
+      .query(async ({ input }) => {
+        const { seasonalLeaderboard } = await import("./seasons");
+        return seasonalLeaderboard(input.seasonId, input.limit);
+      }),
   }),
 
 });

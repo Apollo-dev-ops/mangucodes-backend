@@ -97,37 +97,52 @@ export async function runMikoChat(input: MikoChatInput): Promise<MikoChatResult>
   const toolCtx = { userId: turnInput.userId, userRole: turnInput.userRole, staffRole: turnInput.staffRole ?? undefined };
   const extractToolCalls = (text: string): { name: string; args: Record<string, unknown> }[] => {
     const calls: { name: string; args: Record<string, unknown> }[] = [];
-    const re = /TOOLCALL>\s*([a-zA-Z0-9_]+)\s*\(([^)]*)\)\s*<\/TOOLCALL>/gi;
+    const re = /<(?:TOOLCALL|tool_call)>\s*([a-zA-Z0-9_]+)\s*\(([\s\S]*?)\)\s*<\/(?:TOOLCALL|tool_call)>/gi;
     let m: RegExpExecArray | null;
     while ((m = re.exec(text)) !== null) {
       const name = m[1];
       const argsStr = m[2].trim();
       const args: Record<string, unknown> = {};
       if (argsStr) {
-        // Parse key=value or key="value" pairs.
-        const pairs = argsStr.match(/([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*("[^"]*"|'[^']*'|[^,]+)/g) ?? [];
-        if (pairs.length > 0) {
-          for (const p of pairs) {
-            const eqIdx = p.indexOf("=");
-            const key = p.slice(0, eqIdx).trim();
-            let val = p.slice(eqIdx + 1).trim();
-            if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
-              val = val.slice(1, -1);
-            } else if (val === "true") {
-              // keep as boolean
-            } else if (val === "false") {
-              // keep as boolean
-            } else if (/^-?\d+(\.\d+)?$/.test(val)) {
-              // keep numeric string; handler parses as needed
-            }
-            args[key] = val === "true" ? true : val === "false" ? false : val;
+        // The model may pass a JSON object or a JS-style object.
+        let parsed: Record<string, unknown> | null = null;
+        const jsonCandidate = argsStr.startsWith("{") ? argsStr : null;
+        if (jsonCandidate) {
+          try {
+            parsed = JSON.parse(jsonCandidate) as Record<string, unknown>;
+          } catch {
+            parsed = null;
+          }
+        }
+        if (parsed && typeof parsed === "object") {
+          for (const [key, value] of Object.entries(parsed)) {
+            args[key] = value;
           }
         } else {
-          // Single positional argument: try common param names.
-          const single = argsStr.replace(/^['"]|['"]$/g, "");
-          args.query = single;
-          args.path = single;
-          args.id = single;
+          // Strip surrounding braces for key: value / key = value style.
+          let inner = argsStr;
+          if (inner.startsWith("{") && inner.endsWith("}")) inner = inner.slice(1, -1).trim();
+          const pairs =
+            inner.match(/([a-zA-Z_][a-zA-Z0-9_]*)\s*[:=]\s*("[^"]*"|'[^']*'|[^,}]+)/g) ?? [];
+          if (pairs.length > 0) {
+            for (const p of pairs) {
+              const sepIdx = /[=]/.test(p) && p.indexOf("=") >= 0 && (p.indexOf(":") === -1 || p.indexOf("=") < p.indexOf(":"))
+                ? p.indexOf("=")
+                : p.indexOf(":");
+              const key = p.slice(0, sepIdx).trim();
+              let val = p.slice(sepIdx + 1).trim();
+              if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+                val = val.slice(1, -1);
+              }
+              args[key] = val === "true" ? true : val === "false" ? false : val;
+            }
+          } else {
+            // Single positional argument: try common param names.
+            const single = argsStr.replace(/^['"]|['"]$/g, "");
+            args.query = single;
+            args.path = single;
+            args.id = single;
+          }
         }
       }
       calls.push({ name, args });
@@ -142,7 +157,8 @@ export async function runMikoChat(input: MikoChatInput): Promise<MikoChatResult>
     let lastContent = "";
     while (iterations < 3) {
       iterations += 1;
-      const isLastAttempt = iterations === 3;
+      const buffered: { delta: string; cumulative: string }[] = [];
+      let firstBufferedAt: number | null = null;
       outcome = await runAssistant({
         label: "miko:chat",
         messages,
@@ -151,15 +167,22 @@ export async function runMikoChat(input: MikoChatInput): Promise<MikoChatResult>
         enableThinking: deep,
         temperature: 0.3,
         signal,
-        onDelta: isLastAttempt
-          ? (delta, cumulative) => {
-              if (timings.firstTokenMs === null) timings.firstTokenMs = Date.now() - startedAt;
-              onDelta?.(delta, cumulative);
-            }
-          : undefined,
+        onDelta: (delta, cumulative) => {
+          if (firstBufferedAt === null) firstBufferedAt = Date.now();
+          buffered.push({ delta, cumulative });
+        },
       });
       const calls = extractToolCalls(outcome.content);
       if (calls.length === 0) {
+        // Only the final answer is shown to the user. Replaying the buffered
+        // deltas keeps streaming working without leaking tool-call markup from
+        // earlier iterations.
+        if (firstBufferedAt !== null && timings.firstTokenMs === null) {
+          timings.firstTokenMs = firstBufferedAt - startedAt;
+        }
+        for (const item of buffered) {
+          onDelta?.(item.delta, item.cumulative);
+        }
         lastContent = outcome.content;
         break;
       }
@@ -182,7 +205,7 @@ export async function runMikoChat(input: MikoChatInput): Promise<MikoChatResult>
     }
     if (!outcome) throw new Error("no outcome");
     // If the final answer still contains tool calls, strip them.
-    const cleaned = outcome.content.replace(/TOOLCALL>[\s\S]*?<\/TOOLCALL>/gi, "").replace(/<TOOLCALL>[\s\S]*?<\/TOOLCALL>/gi, "").trim();
+    const cleaned = outcome.content.replace(/<\/?(?:TOOLCALL|tool_call)>[\s\S]*?<\/(?:TOOLCALL|tool_call)>/gi, "").replace(/<\/?(?:TOOLCALL|tool_call)>[^<]*<\/(?:TOOLCALL|tool_call)>/gi, "").trim();
     if (cleaned && cleaned !== outcome.content) {
       outcome = { ...outcome, content: cleaned };
     }

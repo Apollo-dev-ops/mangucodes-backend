@@ -44,6 +44,14 @@ export function isNvidiaConfigured(): boolean {
   return Boolean(ENV.nvidiaApiKey);
 }
 
+/** Map a registered/internal model id to the NVIDIA NIM model name. */
+export function resolveNvidiaModel(model?: string): string {
+  const base = (model ?? ENV.nvidiaModel ?? "").trim();
+  if (!base) return ENV.nvidiaModel;
+  if (base.includes("/")) return base;
+  return `nvidia/${base}`;
+}
+
 /** Token allowance the client will actually request for a call. */
 export function resolveGenerationTokens(requested?: number): number {
   if (requested === undefined || !Number.isFinite(requested)) return DEFAULT_GENERATION_TOKENS;
@@ -134,7 +142,7 @@ async function callOnce(
   thinkingOverride?: boolean,
 ): Promise<SingleCall> {
   const payload: Record<string, unknown> = {
-    model: request.model ?? ENV.nvidiaModel,
+    model: resolveNvidiaModel(request.model ?? ENV.nvidiaModel),
     messages: request.messages.map((message) => ({
       role: message.role,
       content: messageContentToText(message.content),
@@ -228,13 +236,15 @@ async function callOnceStreaming(
   thinkingOverride?: boolean,
 ): Promise<SingleCall> {
   const payload: Record<string, unknown> = {
-    model: request.model ?? ENV.nvidiaModel,
+    model: resolveNvidiaModel(request.model ?? ENV.nvidiaModel),
     messages: request.messages.map((message) => ({
       role: message.role,
       content: messageContentToText(message.content),
     })),
     max_tokens: maxTokens,
     stream: true,
+    // The provider reports token usage only when the stream asks for it.
+    stream_options: { include_usage: true },
   };
 
   if (request.temperature !== undefined) payload.temperature = request.temperature;

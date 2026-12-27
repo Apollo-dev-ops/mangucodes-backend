@@ -46,13 +46,6 @@ export const MODEL_REGISTRY: RegisteredModel[] = [
     enabled: true,
   },
   {
-    id: "nemotron-3-ultra-550b-a55b",
-    provider: "nvidia",
-    role: "companion",
-    limits: { ...DEFAULT_LIMITS, maxTokens: Number(process.env.NVIDIA_MAX_TOKENS ?? 4096) },
-    enabled: true,
-  },
-  {
     id: process.env.NVIDIA_JUDGE_MODEL ?? process.env.NVIDIA_MODEL ?? "nvidia/nemotron-3.5-lightning-30b-a3b",
     provider: "nvidia",
     role: "judge",

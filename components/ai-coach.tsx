@@ -334,7 +334,7 @@ export function AiCoach({ problemId, language, code, submissionId, initialMode =
             <Markdown content={state.content} />
           </View>
           <Txt variant="monoSm" color={C.faint} style={{ lineHeight: 15 }}>
-            AI can be wrong. The judge decides if the code passes. Your code is sent to NVIDIA; never paste secrets.
+            AI can be wrong. The judge decides if the code passes. Your code is sent to the AI service; never paste secrets.
           </Txt>
         </View>
       ) : null}

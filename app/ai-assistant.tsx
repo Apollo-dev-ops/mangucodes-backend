@@ -41,7 +41,7 @@ export default function AiAssistantScreen() {
       <BackBar />
       <View style={{ flex: 1, paddingHorizontal: 16, paddingBottom: 16 }}>
         <Txt variant="label" color={C.cobalt}>AI ASSISTANT</Txt>
-        <Txt variant="heading" style={{ marginTop: 4 }}>Nemotron.</Txt>
+        <Txt variant="heading" style={{ marginTop: 4 }}>Miko.</Txt>
         <ScrollView style={{ flex: 1, marginTop: 12 }} contentContainerStyle={{ gap: 10 }}>
           {messages.length === 0 ? <Card><Txt variant="body" color={C.muted}>Ask anything about code, lessons, or the community.</Txt></Card> : null}
           {messages.map((m, i) => (

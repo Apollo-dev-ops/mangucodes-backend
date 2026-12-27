@@ -4,6 +4,7 @@ import { Pressable, ScrollView, TextInput, View } from "react-native";
 
 import { BackBar, Button, Card, ErrorView, LoadingView, Screen, Txt } from "@/components/kit";
 import { getUserMessage } from "@/lib/userError";
+import { useToast } from "@/components/toast-provider";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { useResponsive } from "@/hooks/use-responsive";
 import { trpc } from "@/lib/trpc";
@@ -12,10 +13,14 @@ export default function WorkspacesManageScreen() {
   const C = useDesignColors();
   const responsive = useResponsive();
   const router = useRouter();
+  const toast = useToast();
   const query = trpc.workspaces.list.useQuery();
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
-  const create = trpc.workspaces.create.useMutation({ onSuccess: () => { setName(""); setSlug(""); query.refetch(); } });
+  const create = trpc.workspaces.create.useMutation({
+    onSuccess: () => { setName(""); setSlug(""); query.refetch(); toast.show("Workspace created", "success"); },
+    onError: (e) => toast.show(getUserMessage(e), "danger"),
+  });
 
   return (
     <Screen responsive={responsive}>

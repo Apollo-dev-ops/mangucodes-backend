@@ -4222,12 +4222,12 @@ export const appRouter = router({
   }),
 
   workspaces: router({
-    list: protectedProcedure.query(async ({ ctx }) => {
+    list: adminProcedure.query(async ({ ctx }) => {
       const db = await requireDb();
       return db.select().from(workspaces).orderBy(desc(workspaces.createdAt));
     }),
 
-    create: protectedProcedure
+    create: adminProcedure
       .input(z.object({ name: z.string().min(1).max(120), slug: z.string().min(1).max(80), description: z.string().optional() }))
       .mutation(async ({ ctx, input }) => {
         const db = await requireDb();

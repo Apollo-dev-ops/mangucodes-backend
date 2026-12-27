@@ -17,6 +17,17 @@ const AI_PLATFORM: Section = {
   ],
 };
 
+const OPERATIONAL: Section = {
+  label: "Operational management",
+  items: [
+    { icon: "list", title: "Learning access", subtitle: "Learning paths and platform learning roles", route: "/learning-manage" as any },
+    { icon: "list", title: "Contest access", subtitle: "Contests and their role scopes", route: "/contests-manage" as any },
+    { icon: "list", title: "Event access", subtitle: "Events and their role scopes", route: "/events-manage" as any },
+    { icon: "list", title: "Support access", subtitle: "Support tickets and scopes", route: "/support-manage" as any },
+    { icon: "list", title: "Workspaces", subtitle: "Create and manage workspaces", route: "/workspaces-manage" as any },
+  ],
+};
+
 const SECTIONS: Section[] = [
   {
     label: "Roles and access",
@@ -68,7 +79,7 @@ export default function AdminCentreScreen() {
           Roles, approvals, expiry and history. Each screen checks your permissions.
         </Txt>
 
-        {([me.data?.role === "admin" ? AI_PLATFORM : null, ...SECTIONS].filter(Boolean) as Section[]).map((section) => (
+        {([me.data?.role === "admin" ? AI_PLATFORM : null, me.data?.role === "admin" ? OPERATIONAL : null, ...SECTIONS].filter(Boolean) as Section[]).map((section) => (
           <View key={section.label} style={{ marginTop: 18 }}>
             <Txt variant="label" color={C.muted} style={{ marginBottom: 8 }}>{section.label}</Txt>
             <Card padded={false}>

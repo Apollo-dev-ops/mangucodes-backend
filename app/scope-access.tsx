@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { getUserMessage } from "@/lib/userError";
+import { useToast } from "@/components/toast-provider";
 import { Pressable, ScrollView, TextInput, View } from "react-native";
 
 import { BackBar, Badge, Card, EmptyState, ErrorView, LoadingView, Screen, Txt } from "@/components/kit";
@@ -16,6 +17,7 @@ export default function ScopeAccessScreen() {
   const responsive = useResponsive();
   const { user } = useAuth();
   const gutter = responsive.horizontalGutter;
+  const toast = useToast();
   const params = useLocalSearchParams<{ scopeType?: string; scopeId?: string }>();
   const [scopeType, setScopeType] = useState(params.scopeType ?? "community");
   const [scopeId, setScopeId] = useState(params.scopeId ?? "");
@@ -27,8 +29,14 @@ export default function ScopeAccessScreen() {
   const valid = Number.isFinite(sid);
   const roles = trpc.rbac.roles.list.useQuery({ scopeType: scopeType as any }, { enabled: true, retry: false });
   const assignments = trpc.rbac.assignments.list.useQuery({ scopeType, scopeId: valid ? sid : undefined }, { enabled: valid, retry: false });
-  const assign = trpc.rbac.assignments.assign.useMutation({ onSuccess: () => assignments.refetch() });
-  const revoke = trpc.rbac.assignments.revoke.useMutation({ onSuccess: () => assignments.refetch() });
+  const assign = trpc.rbac.assignments.assign.useMutation({
+    onSuccess: () => { assignments.refetch(); toast.show("Role assigned", "success"); },
+    onError: (e) => toast.show(getUserMessage(e), "danger"),
+  });
+  const revoke = trpc.rbac.assignments.revoke.useMutation({
+    onSuccess: () => { assignments.refetch(); toast.show("Role revoked", "success"); },
+    onError: (e) => toast.show(getUserMessage(e), "danger"),
+  });
 
   if (!user) return <Screen responsive={responsive}><BackBar /><View style={{ padding: 24 }}><Txt variant="heading">Sign in required</Txt></View></Screen>;
 

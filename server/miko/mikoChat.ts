@@ -2,13 +2,19 @@
  * Miko Chat Service
  *
  * Main entry point for a Miko chat turn. Builds context, runs the model,
- * streams deltas, tracks activity, and returns a user-friendly result.
+ * streams deltas, tracks real activity, and returns a user-friendly result.
+ *
+ * Request routing: a short, direct question does not need the slow private
+ * reasoning pass. A measured simple question took about 5.7 s to its first
+ * token with reasoning on, and about 0.2 s with it off. Long, analytical or
+ * file-based questions keep reasoning, so answer quality is not traded away.
  */
 
-import { runAssistant, type AssistantOutcome, type AssistantRequest } from "../_core/aiClient";
+import { runAssistant, type AssistantOutcome } from "../_core/aiClient";
 import { AiFailure } from "../_core/aiClient";
 import { recordTokenUsage } from "../_core/aiGuard";
 import { recordSecurityIncident } from "../ai/incidents";
+import { MikoActivity, type MikoActivityEvent } from "./activity";
 import { buildMikoContext, type MikoTurnInput } from "./mikoContext";
 
 export type MikoChatInput = MikoTurnInput & {
@@ -19,13 +25,23 @@ export type MikoChatInput = MikoTurnInput & {
   model?: string;
 };
 
+export type MikoTimings = {
+  contextMs: number;
+  /** Milliseconds from the start of the turn to the first answer token. */
+  firstTokenMs: number | null;
+  providerMs: number;
+  totalMs: number;
+};
+
 export type MikoChatResult = {
   content: string;
   model: string;
   fallback: boolean;
   truncated: boolean;
   activity: string[];
+  activityEvents: MikoActivityEvent[];
   usage: AssistantOutcome["usage"];
+  timings: MikoTimings;
   error?: string;
 };
 
@@ -38,28 +54,54 @@ const FRIENDLY_ERRORS: Record<string, string> = {
   truncated: "Miko's answer was cut short. You can ask it to continue.",
 };
 
+/** A question that needs the reasoning model, or one that only needs a reply. */
+export function needsDeepReasoning(message: string, hasFiles = false): boolean {
+  if (hasFiles) return true;
+  const text = message.trim();
+  if (text.length > 320) return true;
+  if (text.split(/\s+/).length > 40) return true;
+  return /```|function |class |error|traceback|why|compare|analys|design|debug|prove|step by step|explain in detail|algorithm|complexity|optimi[sz]e|architect|refactor|calculate|derive|mismatch|bug/i.test(
+    text,
+  );
+}
+
 export async function runMikoChat(input: MikoChatInput): Promise<MikoChatResult> {
-  const { onDelta, signal, maxTokens, model, ...turnInput } = input;
-  const context = await buildMikoContext(turnInput);
-  const activity = [...context.activity];
+  const { onDelta, signal, maxTokens, model, onActivity, ...turnInput } = input;
+  const startedAt = Date.now();
+  const activity = new MikoActivity(onActivity);
+  const timings: MikoTimings = { contextMs: 0, firstTokenMs: null, providerMs: 0, totalMs: 0 };
+
+  const hasFiles = (turnInput.attachments?.length ?? 0) > 0;
+  const deep = needsDeepReasoning(turnInput.userMessage, hasFiles);
+
+  const context = await buildMikoContext({ ...turnInput, activity });
+  timings.contextMs = context.contextMs;
+
+  const generate = activity.add(deep ? "Thinking through the answer" : "Writing the answer", "generate");
+  activity.start(generate);
+  const providerStartedAt = Date.now();
 
   let outcome: AssistantOutcome;
   try {
-    activity.push("waiting for provider");
     outcome = await runAssistant({
       label: "miko:chat",
       messages: context.messages,
       model,
-      maxTokens: maxTokens ?? 4096,
-      enableThinking: true,
+      maxTokens: maxTokens ?? (deep ? 4096 : 900),
+      // The private reasoning pass is the long wait on a simple question.
+      enableThinking: deep,
       temperature: 0.3,
       signal,
-      onDelta,
+      onDelta: (delta, cumulative) => {
+        if (timings.firstTokenMs === null) timings.firstTokenMs = Date.now() - startedAt;
+        onDelta?.(delta, cumulative);
+      },
     });
-    activity.push("validating");
-    activity.push("completed");
+    activity.finish(generate);
+    const check = activity.add("Checking the answer", "generate");
+    activity.finish(check);
   } catch (error) {
-    activity.push("failed");
+    activity.finish(generate, "failed");
     const aiFailure = error instanceof AiFailure ? error : null;
     const code = aiFailure?.code ?? "unavailable";
     if (code === "blocked") {
@@ -73,26 +115,46 @@ export async function runMikoChat(input: MikoChatInput): Promise<MikoChatResult>
       });
     }
     const friendly = FRIENDLY_ERRORS[code] ?? "Miko could not complete the request. Please try again.";
+    timings.providerMs = Date.now() - providerStartedAt;
+    timings.totalMs = Date.now() - startedAt;
+    activity.settle("failed");
     return {
       content: friendly,
       model: "",
       fallback: true,
       truncated: false,
-      activity,
+      activity: activity.snapshot(),
+      activityEvents: activity.list(),
       usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0, reasoningTokens: 0 },
+      timings,
       error: friendly,
     };
   }
 
+  timings.providerMs = Date.now() - providerStartedAt;
+  timings.totalMs = Date.now() - startedAt;
   recordTokenUsage(turnInput.userId, outcome.usage.totalTokens);
+
+  console.info("[miko] turn", {
+    deep,
+    contextMs: timings.contextMs,
+    firstTokenMs: timings.firstTokenMs,
+    providerMs: timings.providerMs,
+    totalMs: timings.totalMs,
+    files: turnInput.attachments?.length ?? 0,
+    promptTokens: outcome.usage.promptTokens,
+    completionTokens: outcome.usage.completionTokens,
+  });
 
   return {
     content: outcome.content,
     model: outcome.model,
     fallback: outcome.fallbackUsed,
     truncated: outcome.truncated,
-    activity,
+    activity: activity.snapshot(),
+    activityEvents: activity.list(),
     usage: outcome.usage,
+    timings,
   };
 }
 

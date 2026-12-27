@@ -34,6 +34,18 @@ export type MikoStoredMessage = {
   createdAt: string | Date;
 };
 
+export type MikoActivityStatus = "pending" | "running" | "completed" | "failed";
+
+export type MikoActivityEvent = {
+  id: string;
+  description: string;
+  status: MikoActivityStatus;
+  category: string;
+  /** Epoch milliseconds. */
+  at: number;
+  durationMs?: number;
+};
+
 export type MikoStartEvent = {
   conversationId: number;
   title: string;
@@ -46,15 +58,26 @@ export type MikoStartEvent = {
 export type MikoDoneEvent = {
   conversationId: number;
   title: string;
+  userMessageId: number | null;
   message: MikoStoredMessage;
   model: string;
   usage: { promptTokens: number; completionTokens: number; totalTokens: number };
   activity: string[];
+  activityEvents: MikoActivityEvent[];
+  timings: {
+    contextMs: number;
+    firstTokenMs: number | null;
+    providerMs: number;
+    persistMs?: number;
+    totalMs: number;
+  };
   error: string | null;
 };
 
 export type MikoStreamHandlers = {
   onStart?: (event: MikoStartEvent) => void;
+  onUser?: (message: MikoStoredMessage) => void;
+  onActivity?: (event: MikoActivityEvent) => void;
   onDelta?: (content: string) => void;
   onDone?: (event: MikoDoneEvent) => void;
   onError?: (message: string) => void;
@@ -75,6 +98,19 @@ function parseEvent(raw: string): { event: string; data: unknown } | null {
   } catch {
     return null;
   }
+}
+
+function asActivity(data: Record<string, unknown>): MikoActivityEvent | null {
+  if (typeof data.id !== "string" || typeof data.description !== "string") return null;
+  const status = data.status;
+  return {
+    id: data.id,
+    description: data.description,
+    status: status === "completed" || status === "failed" || status === "running" ? status : "pending",
+    category: typeof data.category === "string" ? data.category : "context",
+    at: typeof data.at === "number" ? data.at : Date.now(),
+    durationMs: typeof data.durationMs === "number" ? data.durationMs : undefined,
+  };
 }
 
 /**
@@ -141,6 +177,14 @@ export async function streamMiko(
           activity: Array.isArray(data.activity) ? (data.activity as string[]) : [],
         });
         break;
+      case "user":
+        if (data.message) handlers.onUser?.(data.message as MikoStoredMessage);
+        break;
+      case "activity": {
+        const event = asActivity(data);
+        if (event) handlers.onActivity?.(event);
+        break;
+      }
       case "delta": {
         const content = typeof data.content === "string" ? data.content : "";
         latest = content;
@@ -153,10 +197,13 @@ export async function streamMiko(
         handlers.onDone?.({
           conversationId: Number(data.conversationId ?? 0),
           title: typeof data.title === "string" ? data.title : "Chat",
+          userMessageId: typeof data.userMessageId === "number" ? data.userMessageId : null,
           message: data.message as MikoStoredMessage,
           model: typeof data.model === "string" ? data.model : "",
           usage: (data.usage as MikoDoneEvent["usage"]) ?? { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
           activity: Array.isArray(data.activity) ? (data.activity as string[]) : [],
+          activityEvents: Array.isArray(data.activityEvents) ? (data.activityEvents as MikoActivityEvent[]) : [],
+          timings: (data.timings as MikoDoneEvent["timings"]) ?? { contextMs: 0, firstTokenMs: null, providerMs: 0, totalMs: 0 },
           error: typeof data.error === "string" ? data.error : null,
         });
         break;

@@ -18,13 +18,20 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CopilotIcon } from "@/components/copilot-icon";
 import { BackBar, Button, Dialog, EmptyState, IconButton, Screen, Txt } from "@/components/kit";
 import { Markdown } from "@/components/markdown";
+import { MikoActivityPanel, storedActivityEvents } from "@/components/miko-activity";
 import { F, RADIUS } from "@/constants/design";
 import { useAuth } from "@/hooks/use-auth";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { useReducedMotion } from "@/hooks/use-reduced-motion";
 import { useResponsive } from "@/hooks/use-responsive";
 import { copyText } from "@/lib/clipboard";
-import { streamMiko, type MikoStreamMode } from "@/lib/miko-stream";
+import {
+  streamMiko,
+  type MikoActivityEvent,
+  type MikoDoneEvent,
+  type MikoStreamMode,
+  type MikoStoredMessage,
+} from "@/lib/miko-stream";
 import { trpc } from "@/lib/trpc";
 
 type ConversationRow = {
@@ -53,6 +60,11 @@ type SelectedFile = {
   byteSize: number;
   status: string;
 };
+
+const PENDING_ACTIVITY_ID = "local-start";
+
+const FILE_TYPE_HINT =
+  "PDF, Word, Excel, CSV, text, markdown, JSON, ZIP or an image.";
 
 const SIDEBAR_KEY = "miko:sidebarCollapsed:v1";
 const CONVERSATION_COLUMN = 768;
@@ -95,6 +107,31 @@ function timeLabel(value: Date | string): string {
   return new Date(value).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
 }
 
+/** A stable type when the picker does not report one. */
+function guessContentType(fileName: string, reported: string): string {
+  if (reported && reported !== "application/octet-stream") return reported;
+  const ext = fileName.toLowerCase().split(".").pop() ?? "";
+  const map: Record<string, string> = {
+    pdf: "application/pdf",
+    txt: "text/plain",
+    md: "text/markdown",
+    markdown: "text/markdown",
+    json: "application/json",
+    csv: "text/csv",
+    docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    doc: "application/msword",
+    xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    xls: "application/vnd.ms-excel",
+    png: "image/png",
+    jpg: "image/jpeg",
+    jpeg: "image/jpeg",
+    webp: "image/webp",
+    gif: "image/gif",
+    zip: "application/zip",
+  };
+  return map[ext] ?? "application/octet-stream";
+}
+
 async function readBase64(uri: string): Promise<string> {
   const response = await fetch(uri);
   const blob = await response.blob();
@@ -129,7 +166,6 @@ export default function MikoScreen() {
   const [deleting, setDeleting] = useState<ConversationRow | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
   const [feedback, setFeedback] = useState<Record<number, "helpful" | "unhelpful">>({});
-  const [showActivity, setShowActivity] = useState<Record<number, boolean>>({});
   const [olderMessages, setOlderMessages] = useState<MessageRow[]>([]);
   const [olderHasMore, setOlderHasMore] = useState<boolean | null>(null);
   const [loadingEarlier, setLoadingEarlier] = useState(false);
@@ -140,9 +176,12 @@ export default function MikoScreen() {
   const [fileError, setFileError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [streamText, setStreamText] = useState("");
-  const [streamActivity, setStreamActivity] = useState<string[]>([]);
+  const [streamEvents, setStreamEvents] = useState<MikoActivityEvent[]>([]);
   const [streamError, setStreamError] = useState<string | null>(null);
   const [pendingUser, setPendingUser] = useState<string | null>(null);
+  const [pendingUserId, setPendingUserId] = useState<number | null>(null);
+  const [settledId, setSettledId] = useState<number | null>(null);
+  const [uploadingFiles, setUploadingFiles] = useState<string[]>([]);
   const [selectedModel, setSelectedModel] = useState<string | undefined>(undefined);
   const [modelDialog, setModelDialog] = useState(false);
   const [memoryDialog, setMemoryDialog] = useState(false);
@@ -153,6 +192,7 @@ export default function MikoScreen() {
   const pasteSeq = useRef(0);
   const controllerRef = useRef<AbortController | null>(null);
   const conversationRef = useRef<number | null>(null);
+  const pendingTextRef = useRef<string | null>(null);
   const deltaTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const deltaValue = useRef("");
 
@@ -304,8 +344,72 @@ export default function MikoScreen() {
     deltaTimer.current = setTimeout(() => {
       deltaTimer.current = null;
       setStreamText(deltaValue.current);
-    }, 50);
+    }, 40);
   }, []);
+
+  const mergeActivity = useCallback((event: MikoActivityEvent) => {
+    setStreamEvents((current) => {
+      const base = current.filter((row) => row.id !== PENDING_ACTIVITY_ID);
+      const index = base.findIndex((row) => row.id === event.id);
+      if (index < 0) return [...base, event];
+      const next = [...base];
+      next[index] = event;
+      return next;
+    });
+  }, []);
+
+  /**
+   * Put the stored turn into the cache before the background refresh lands, so
+   * the streamed answer never disappears while the new page loads.
+   */
+  const primeConversation = useCallback(
+    (event: MikoDoneEvent, userText: string | null) => {
+      const id = event.conversationId;
+      void utils.miko.conversations.get.setData({ id, limit: 60 }, (old) => {
+        if (!old) return old;
+        const page = [...(old.messages as MessageRow[])];
+        if (event.userMessageId && userText && !page.some((row) => row.id === event.userMessageId)) {
+          page.push({
+            id: event.userMessageId,
+            role: "user",
+            content: userText,
+            model: null,
+            activity: null,
+            error: null,
+            createdAt: new Date().toISOString(),
+          });
+        }
+        if (event.message && !page.some((row) => row.id === event.message.id)) {
+          page.push(event.message as MessageRow);
+        }
+        return {
+          ...old,
+          conversation: { ...old.conversation, title: event.title },
+          messages: page as typeof old.messages,
+        };
+      });
+    },
+    [utils],
+  );
+
+  // The pending user bubble goes away as soon as the stored row is in the list.
+  useEffect(() => {
+    if (pendingUserId === null) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (messages.some((row) => row.id === pendingUserId)) setPendingUser(null);
+  }, [messages, pendingUserId]);
+
+  // The streamed copy stays on screen until the stored message is in the list.
+  useEffect(() => {
+    if (!settledId) return;
+    if (!messages.some((row) => row.id === settledId)) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setStreamText("");
+    setStreamEvents([]);
+    setPendingUser(null);
+    setPendingUserId(null);
+    setSettledId(null);
+  }, [messages, settledId]);
 
   const runStream = useCallback(
     async (request: { mode: MikoStreamMode; message?: string; editMessageId?: number; attachmentIds?: number[]; conversationId?: number }) => {
@@ -313,10 +417,22 @@ export default function MikoScreen() {
       const controller = new AbortController();
       controllerRef.current = controller;
       setBusy(true);
-    setStreamError(null);
+      setStreamError(null);
       setStreamText("");
-      setStreamActivity(["preparing request"]);
-      setPendingUser(request.mode === "chat" ? request.message ?? "" : null);
+      setSettledId(null);
+      setPendingUserId(null);
+      setStreamEvents([
+        {
+          id: PENDING_ACTIVITY_ID,
+          description: request.mode === "chat" ? "Reviewing your question" : "Preparing your request",
+          status: "running",
+          category: "understand",
+          at: Date.now(),
+        },
+      ]);
+      const text = request.mode === "chat" ? request.message ?? "" : null;
+      pendingTextRef.current = text;
+      setPendingUser(text);
       if (request.mode === "chat") {
         setInput("");
         setInputHeight(INPUT_MIN_HEIGHT);
@@ -336,15 +452,39 @@ export default function MikoScreen() {
             onStart: (event) => {
               conversationRef.current = event.conversationId;
               setActiveId(event.conversationId);
-              setStreamActivity(event.activity);
-              if (request.mode === "chat") {
-                setFiles([]);
-                setPasted([]);
-    setEditing(null);
+              if (event.activity.length > 0) {
+                setStreamEvents((current) =>
+                  current.map((row) =>
+                    row.id === PENDING_ACTIVITY_ID
+                      ? { ...row, description: event.activity[event.activity.length - 1] }
+                      : row,
+                  ),
+                );
               }
             },
+            onUser: (message: MikoStoredMessage) => {
+              setPendingUserId(message.id);
+              setPasted([]);
+              setFiles([]);
+              setEditing(null);
+            },
+            onActivity: mergeActivity,
             onDelta: (content) => {
-              setStreamActivity(["generating response"]);
+              setStreamEvents((current) => {
+                const base = current.filter((row) => row.id !== PENDING_ACTIVITY_ID);
+                const running = base.some((row) => row.status === "running");
+                if (running) return base;
+                return [
+                  ...base,
+                  {
+                    id: "local-writing",
+                    description: "Writing the answer",
+                    status: "running",
+                    category: "generate",
+                    at: Date.now(),
+                  },
+                ];
+              });
               pushDelta(content);
             },
             onDone: (event) => {
@@ -352,17 +492,33 @@ export default function MikoScreen() {
                 clearTimeout(deltaTimer.current);
                 deltaTimer.current = null;
               }
-              setStreamText("");
-              setPendingUser(null);
-              setStreamActivity(event.activity);
+              if (deltaValue.current) setStreamText(deltaValue.current);
+              if (event.activityEvents.length > 0) setStreamEvents(event.activityEvents);
               if (event.error) setStreamError(event.error);
-              invalidateConversation(event.conversationId);
+              primeConversation(event, pendingTextRef.current);
+              if (event.message?.id) {
+                setSettledId(event.message.id);
+              } else {
+                setStreamText("");
+                setPendingUser(null);
+                setStreamEvents([]);
+              }
+              setPendingUserId(event.userMessageId ?? null);
+              void utils.miko.conversations.get.invalidate({ id: event.conversationId });
+              void utils.miko.conversations.list.invalidate();
+              void utils.miko.usage.invalidate();
+              void utils.attachments.list.invalidate();
             },
             onError: (message) => {
-              setStreamText("");
-              setPendingUser(null);
+              // Keep any text that already arrived; the server may have stored it.
               setStreamError(message);
               if (conversationRef.current) invalidateConversation(conversationRef.current);
+              setTimeout(() => {
+                setStreamText("");
+                setStreamEvents([]);
+                setPendingUser(null);
+                setPendingUserId(null);
+              }, 2500);
             },
           },
           controller.signal,
@@ -376,26 +532,38 @@ export default function MikoScreen() {
           clearTimeout(deltaTimer.current);
           deltaTimer.current = null;
         }
+        if (deltaValue.current) setStreamText(deltaValue.current);
         const stopped = controller.signal.aborted;
         setBusy(false);
-        setPendingUser(null);
-        // A stopped answer keeps its text until the server has stored the
-        // partial turn, so the screen never looks empty for a moment.
-        if (!stopped) setStreamText("");
         const openedId = conversationRef.current;
         if (openedId) {
           invalidateConversation(openedId);
-          if (stopped) setTimeout(() => invalidateConversation(openedId), 1500);
+          if (stopped) {
+            // The server stores the partial turn; swap in the stored copy once
+            // it exists, and never leave a stale duplicate on screen.
+            setTimeout(() => invalidateConversation(openedId), 1200);
+            setTimeout(() => {
+              setStreamText("");
+              setStreamEvents([]);
+              setPendingUser(null);
+              setPendingUserId(null);
+            }, 2600);
+          }
         }
         controllerRef.current = null;
       }
     },
-    [activeId, activeModel, invalidateConversation, pushDelta],
+    [activeId, activeModel, invalidateConversation, mergeActivity, primeConversation, pushDelta, utils.attachments.list, utils.miko.conversations.get, utils.miko.conversations.list, utils.miko.usage],
   );
 
   const send = useCallback(() => {
     const text = input.trim();
     if (busy) return;
+    // A message must never leave without its files.
+    if (uploading > 0) {
+      setFileError("Wait for the file to finish uploading.");
+      return;
+    }
     const blocks = pasted.map((block) => block.text.trim()).filter(Boolean);
     if (!text && blocks.length === 0 && files.length === 0) return;
     const body =
@@ -415,7 +583,7 @@ export default function MikoScreen() {
     }
     setPasted([]);
     void runStream({ mode: "chat", message: body, attachmentIds: files.map((file) => file.id) });
-  }, [busy, editing, files, input, pasted, runStream]);
+  }, [busy, editing, files, input, pasted, runStream, uploading]);
 
   const stop = useCallback(() => {
     controllerRef.current?.abort();
@@ -423,6 +591,11 @@ export default function MikoScreen() {
 
   const startNewChat = () => {
     controllerRef.current?.abort();
+    setStreamText("");
+    setStreamEvents([]);
+    setSettledId(null);
+    setPendingUser(null);
+    setPendingUserId(null);
     setActiveId(null);
     setInput("");
     setInputHeight(INPUT_MIN_HEIGHT);
@@ -441,51 +614,60 @@ export default function MikoScreen() {
   const pickFile = useCallback(async () => {
     setFileError(null);
     try {
-      const result = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true, multiple: false });
+      const result = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true, multiple: true });
       if (result.canceled) return;
-      const asset = result.assets?.[0];
-      if (!asset) return;
-      const contentType = asset.mimeType || "application/octet-stream";
+      const assets = result.assets ?? [];
+      if (assets.length === 0) return;
+      const room = Math.max(0, 5 - files.length);
+      if (room === 0) {
+        setFileError("You can attach up to 5 files to one message.");
+        return;
+      }
       const allowed = attachmentsConfig.data?.contentTypes ?? [];
-      if (allowed.length > 0 && !allowed.includes(contentType)) {
-        setFileError("That file type is not accepted. Use an image, PDF, text, markdown, JSON or ZIP file.");
-        return;
-      }
       const maxBytes = attachmentsConfig.data?.maxBytes ?? 20 * 1024 * 1024;
-      if (typeof asset.size === "number" && asset.size > maxBytes) {
-        setFileError(`The file is larger than ${Math.round(maxBytes / (1024 * 1024))} MB.`);
-        return;
-      }
-      setUploading((count) => count + 1);
-      try {
-        const dataBase64 = await readBase64(asset.uri);
-        const stored = await uploadFile.mutateAsync({
-          targetType: "miko",
-          targetId: activeId ?? undefined,
-          fileName: asset.name,
-          contentType,
-          dataBase64,
-        });
-        setFiles((current) => [
-          ...current,
-          {
-            id: stored.id,
+      for (const asset of assets.slice(0, room)) {
+        const contentType = guessContentType(asset.name, asset.mimeType ?? "");
+        if (allowed.length > 0 && !allowed.includes(contentType)) {
+          setFileError(`That file type is not accepted. Use ${FILE_TYPE_HINT}`);
+          continue;
+        }
+        if (typeof asset.size === "number" && asset.size > maxBytes) {
+          setFileError(`The file is larger than ${Math.round(maxBytes / (1024 * 1024))} MB.`);
+          continue;
+        }
+        setUploading((count) => count + 1);
+        setUploadingFiles((current) => [...current, asset.name]);
+        try {
+          const dataBase64 = await readBase64(asset.uri);
+          const stored = await uploadFile.mutateAsync({
+            targetType: "miko",
+            targetId: activeId ?? undefined,
             fileName: asset.name,
             contentType,
-            byteSize: asset.size ?? 0,
-            status: stored.status,
-          },
-        ]);
-        if (activeId) void utils.attachments.list.invalidate();
-      } catch (error) {
-        setFileError(error instanceof Error ? error.message : "The file could not be uploaded.");
-      } finally {
-        setUploading((count) => Math.max(0, count - 1));
+            dataBase64,
+          });
+          setFiles((current) => [
+            ...current,
+            {
+              id: stored.id,
+              fileName: asset.name,
+              contentType,
+              byteSize: asset.size ?? 0,
+              status: stored.status,
+            },
+          ]);
+          if (activeId) void utils.attachments.list.invalidate();
+        } catch (error) {
+          setFileError(error instanceof Error ? error.message : `The file ${asset.name} could not be uploaded.`);
+        } finally {
+          setUploading((count) => Math.max(0, count - 1));
+          setUploadingFiles((current) => current.filter((name) => name !== asset.name));
+        }
       }
     } catch {
       setFileError("The file picker could not open.");
     }
-  }, [activeId, attachmentsConfig.data, uploadFile, utils.attachments.list]);
+  }, [activeId, attachmentsConfig.data, files.length, uploadFile, utils.attachments.list]);
 
   const loadEarlier = useCallback(async () => {
     if (!activeId || messages.length === 0 || loadingEarlier) return;
@@ -521,6 +703,8 @@ export default function MikoScreen() {
   const lastMessage = messages[messages.length - 1];
   const canRegenerate = Boolean(activeId) && Boolean(lastMessage?.role === "user" || lastAssistant) && !busy;
   const chatFiles = filesQuery.data ?? [];
+  const showPendingUser =
+    Boolean(pendingUser) && !(pendingUserId !== null && messages.some((row) => row.id === pendingUserId));
 
   const toggleSidebar = () => {
     setSidebarCollapsed((current) => {
@@ -720,6 +904,31 @@ export default function MikoScreen() {
           ))}
         </View>
       ) : null}
+      {uploadingFiles.length > 0 ? (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 8 }}>
+          {uploadingFiles.map((name) => (
+            <View
+              key={name}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 6,
+                borderWidth: 1,
+                borderColor: C.line,
+                borderRadius: RADIUS.pill,
+                paddingHorizontal: 10,
+                paddingVertical: 5,
+                backgroundColor: C.subtle,
+              }}
+            >
+              <ActivityIndicator size="small" color={C.cobalt} />
+              <Txt variant="caption" color={C.muted} numberOfLines={1} style={{ maxWidth: 180 }}>
+                Uploading {name}
+              </Txt>
+            </View>
+          ))}
+        </View>
+      ) : null}
       {files.length > 0 ? (
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 8 }}>
           {files.map((file) => (
@@ -738,9 +947,12 @@ export default function MikoScreen() {
                 backgroundColor: C.subtle,
               }}
             >
-              <Feather name="paperclip" size={12} color={C.muted} />
+              <Feather name="file-text" size={12} color={C.muted} />
               <Txt variant="caption" color={C.ink} numberOfLines={1} style={{ maxWidth: 180 }}>
                 {file.fileName}
+              </Txt>
+              <Txt variant="monoSm" color={C.green}>
+                READY
               </Txt>
               <Pressable
                 accessibilityRole="button"
@@ -1085,19 +1297,6 @@ export default function MikoScreen() {
                         >
                           <Feather name="thumbs-down" size={13} color={feedback[message.id] === "unhelpful" ? C.error : C.faint} />
                         </Pressable>
-                        {message.activity && message.activity.length > 0 ? (
-                          <Pressable
-                            accessibilityRole="button"
-                            accessibilityLabel="Show work summary"
-                            onPress={() => setShowActivity((prev) => ({ ...prev, [message.id]: !prev[message.id] }))}
-                            style={{ padding: 7, minHeight: 34, flexDirection: "row", alignItems: "center", gap: 4 }}
-                          >
-                            <Feather name="activity" size={13} color={C.faint} />
-                            <Txt variant="caption" color={C.faint}>
-                              {showActivity[message.id] ? "Hide steps" : "Steps"}
-                            </Txt>
-                          </Pressable>
-                        ) : null}
                       </>
                     ) : (
                       <Pressable
@@ -1114,20 +1313,17 @@ export default function MikoScreen() {
                     )}
                   </View>
 
-                  {showActivity[message.id] && message.activity ? (
-                    <View style={{ gap: 2, paddingLeft: 4 }}>
-                      {message.activity.map((step, index) => (
-                        <Txt key={`${step}-${index}`} variant="caption" color={C.muted}>
-                          • {step}
-                        </Txt>
-                      ))}
-                    </View>
+                  {!isUser && message.activity && message.activity.length > 0 ? (
+                    <MikoActivityPanel
+                      events={storedActivityEvents(message.activity)}
+                      running={false}
+                    />
                   ) : null}
                 </View>
               );
             })}
 
-            {pendingUser ? (
+            {showPendingUser ? (
               <View style={{ alignSelf: "flex-end", maxWidth: "86%" }}>
                 <View style={{ backgroundColor: C.accentSurface, borderRadius: RADIUS.lg, paddingHorizontal: 16, paddingVertical: 12 }}>
                   <Txt variant="body" color={C.ink} style={{ fontSize: 15.5, lineHeight: 24 }}>
@@ -1137,22 +1333,30 @@ export default function MikoScreen() {
               </View>
             ) : null}
 
-            {busy ? (
+            {busy || streamText || streamEvents.length > 0 ? (
               <View style={{ width: "100%", gap: 10 }}>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                  <ActivityIndicator size="small" color={C.cobalt} />
-                  <Txt variant="caption" color={C.muted}>
-                    {streamActivity[streamActivity.length - 1] ?? "Preparing request"}
-                  </Txt>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Stop generating"
-                    onPress={stop}
-                    style={{ marginLeft: 6, paddingHorizontal: 10, paddingVertical: 4, borderRadius: RADIUS.pill, backgroundColor: C.line }}
-                  >
-                    <Txt variant="caption" color={C.ink}>Stop</Txt>
-                  </Pressable>
-                </View>
+                {busy || streamEvents.length > 0 ? (
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                    <View style={{ flex: 1 }}>
+                      <MikoActivityPanel
+                        events={streamEvents}
+                        running={busy}
+                        label="Miko is working…"
+                        testID="miko-activity"
+                      />
+                    </View>
+                    {busy ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Stop generating"
+                        onPress={stop}
+                        style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: RADIUS.pill, backgroundColor: C.line, minHeight: 36 }}
+                      >
+                        <Txt variant="caption" color={C.ink}>Stop</Txt>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                ) : null}
                 {streamText ? <Markdown content={streamText} /> : null}
               </View>
             ) : null}
@@ -1214,8 +1418,8 @@ export default function MikoScreen() {
                     <Txt variant="caption" color={C.ink} numberOfLines={1} style={{ maxWidth: 150 }}>
                       {file.fileName}
                     </Txt>
-                    <Txt variant="monoSm" color={file.status === "approved" ? C.green : C.amber}>
-                      {file.status === "approved" ? "READY" : "REVIEW"}
+                    <Txt variant="monoSm" color={file.status === "blocked" ? C.error : C.green}>
+                      {file.status === "blocked" ? "BLOCKED" : "READY"}
                     </Txt>
                   </View>
                 ))}
@@ -1232,8 +1436,8 @@ export default function MikoScreen() {
               ) : null}
               <Txt variant="caption" color={C.faint} numberOfLines={2}>
                 {Platform.OS === "web" && !touchFirst()
-                  ? "Press Enter to send, Shift+Enter for a new line. A long paste becomes a removable chip. Files wait for an administrator review before Miko can read them."
-                  : "Tap send when you are ready. The return key starts a new line. Files wait for an administrator review before Miko can read them."}
+                  ? `Press Enter to send, Shift+Enter for a new line. A long paste becomes a removable chip. Miko reads ${FILE_TYPE_HINT}`
+                  : `Tap send when you are ready. The return key starts a new line. Miko reads ${FILE_TYPE_HINT}`}
               </Txt>
             </View>
           </View>

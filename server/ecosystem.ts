@@ -82,7 +82,13 @@ const ALLOWED_CONTENT_TYPES = new Set([
   "application/pdf",
   "text/plain",
   "text/markdown",
+  "text/csv",
+  "application/csv",
   "application/json",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/msword",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "application/vnd.ms-excel",
   "application/zip",
 ]);
 
@@ -183,7 +189,7 @@ export const attachmentsRouter = router({
       userQuotaBytes: budgets.userBytes,
       contentTypes: Array.from(ALLOWED_CONTENT_TYPES),
       scanning: "none",
-      note: "Every upload stays quarantined until an administrator approves it. No virus scanner is connected.",
+      note: "A file you attach to your own Miko chat is read for that chat only. No virus scanner is connected, and files on public posts still wait for an administrator.",
     };
   }),
 
@@ -211,7 +217,7 @@ export const attachmentsRouter = router({
       if (!ALLOWED_CONTENT_TYPES.has(input.contentType)) {
         throw new TRPCError({
           code: "BAD_REQUEST",
-          message: "That file type is not allowed. Use an image, video, audio, PDF, plain text, markdown, JSON or ZIP file.",
+          message: "That file type is not allowed. Use an image, video, audio, PDF, Word, Excel, CSV, plain text, markdown, JSON or ZIP file.",
         });
       }
       let buffer: Buffer;

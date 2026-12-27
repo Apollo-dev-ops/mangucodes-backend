@@ -8,7 +8,9 @@
  * `runAssistant`, and the approved knowledge retrieval in `buildMikoContext`.
  *
  * Events:
- *  - `start`: conversation id, title, user message id, mode, model, activity.
+ *  - `start`: conversation id, title, mode, model. Sent before any slow work.
+ *  - `user`: the stored user message, so the client can place it at once.
+ *  - `activity`: one real processing step, with id, status and duration.
  *  - `delta`: the answer text so far. Private reasoning is never sent.
  *  - `done`: the stored assistant message, usage, model, activity, error.
  *  - `error`: a safe message. The http status was already 200 by then.
@@ -18,7 +20,7 @@
  */
 
 import type { Request, Response } from "express";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 
 import { sdk } from "./sdk";
@@ -88,6 +90,29 @@ function sendError(res: Response, status: number, message: string, retryAfterMs?
   if (res.headersSent) return;
   if (status === 429 && typeof retryAfterMs === "number") setRetryAfterHeader(res, retryAfterMs);
   res.status(status).json({ error: message });
+}
+
+/**
+ * The upload may happen before a new chat exists: the composer has no
+ * conversation id yet, so the row is stored with no target. Take only those
+ * owned rows into this conversation, by id. Another chat's file keeps its
+ * target and is refused below.
+ */
+async function adoptOrphanAttachments(userId: number, conversationId: number, ids: number[]) {
+  if (ids.length === 0) return;
+  const db = await getDb();
+  if (!db) return;
+  await db
+    .update(attachments)
+    .set({ targetId: conversationId })
+    .where(
+      and(
+        inArray(attachments.id, ids),
+        eq(attachments.ownerId, userId),
+        eq(attachments.targetType, "miko"),
+        isNull(attachments.targetId),
+      ),
+    );
 }
 
 async function attachmentRows(userId: number, conversationId: number, ids: number[]) {
@@ -201,64 +226,15 @@ async function streamAnswer(
   }
 
   const attachmentIds = input.attachmentIds ?? [];
+  await adoptOrphanAttachments(user.id, conversationKey, attachmentIds);
   const files = await attachmentRows(user.id, conversationKey, attachmentIds);
   if (files.length !== new Set(attachmentIds).size) {
-    sendError(res, 403, "One of those files is not attached to this chat.");
+    sendError(res, 403, "One of those files is not attached to this chat. Remove it and add it again.");
     return;
   }
-
-  let userMessage: string;
-  let history: { role: "user" | "assistant"; content: string }[] = [];
-  let userMessageId: number | null = null;
-
-  if (input.mode === "chat") {
-    const text = input.message?.trim() ?? "";
-    if (!text) {
-      sendError(res, 400, "Type a message first.");
-      return;
-    }
-    const owned = await getConversation(user.id, conversationId, { limit: 200 });
-    history = (owned?.messages ?? []).map((row) => ({ role: row.role, content: row.content })).slice(-20);
-    const stored = await appendMessage({ conversationId, role: "user", content: text });
-    userMessageId = stored.id;
-    userMessage = text;
-  } else if (input.mode === "edit") {
-    const text = input.message?.trim() ?? "";
-    if (!text || !input.editMessageId) {
-      sendError(res, 400, "Choose a message and type the new text.");
-      return;
-    }
-    const owned = await getConversation(user.id, conversationId, { limit: 200 });
-    const index = owned?.messages.findIndex((row) => row.id === input.editMessageId) ?? -1;
-    if (!owned || index < 0) {
-      sendError(res, 404, "That message is not in this chat.");
-      return;
-    }
-    if (!(await updateUserMessage(user.id, conversationId, input.editMessageId, text))) {
-      sendError(res, 400, "Only your own message can be edited.");
-      return;
-    }
-    await deleteMessagesAfter(conversationId, input.editMessageId);
-    history = owned.messages.slice(0, index).map((row) => ({ role: row.role, content: row.content })).slice(-20);
-    userMessageId = input.editMessageId;
-    userMessage = text;
-  } else {
-    const owned = await getConversation(user.id, conversationId, { limit: 200 });
-    const messages = owned?.messages ?? [];
-    let lastUserIndex = -1;
-    for (let i = messages.length - 1; i >= 0; i--) {
-      if (messages[i].role === "user") {
-        lastUserIndex = i;
-        break;
-      }
-    }
-    if (lastUserIndex < 0) {
-      sendError(res, 400, "There is no message to answer again.");
-      return;
-    }
-    history = messages.slice(0, lastUserIndex).map((row) => ({ role: row.role, content: row.content })).slice(-20);
-    userMessage = messages[lastUserIndex].content;
-    userMessageId = messages[lastUserIndex].id;
+  if (files.some((file) => file.status === "blocked")) {
+    sendError(res, 403, "One of those files was blocked. Remove it and add another.");
+    return;
   }
 
   res.writeHead(200, {
@@ -275,14 +251,17 @@ async function streamAnswer(
     res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
   };
 
+  // The response container can open before the history and the model run.
   send("start", {
     conversationId,
     title: conversationTitle,
-    userMessageId,
+    userMessageId: null,
     mode: input.mode,
     model: model.id,
-    activity: ["preparing request"],
+    activity: [],
   });
+
+  const turnStartedAt = Date.now();
 
   const controller = new AbortController();
   const onClose = () => {
@@ -298,16 +277,72 @@ async function streamAnswer(
   let latest = "";
   await acquireGlobalSlot();
   try {
+    let userMessage: string;
+    let history: { role: "user" | "assistant"; content: string }[] = [];
+    let userMessageId: number | null = null;
+
+    if (input.mode === "chat") {
+      const text = input.message?.trim() ?? "";
+      if (!text) {
+        send("error", { message: "Type a message first." });
+        return;
+      }
+      const owned = await getConversation(user.id, conversationKey, { limit: 200 });
+      history = (owned?.messages ?? []).map((row) => ({ role: row.role, content: row.content })).slice(-20);
+      const stored = await appendMessage({ conversationId: conversationKey, role: "user", content: text });
+      userMessageId = stored.id;
+      userMessage = text;
+      send("user", { message: stored, userMessageId });
+    } else if (input.mode === "edit") {
+      const text = input.message?.trim() ?? "";
+      if (!text || !input.editMessageId) {
+        send("error", { message: "Choose a message and type the new text." });
+        return;
+      }
+      const owned = await getConversation(user.id, conversationKey, { limit: 200 });
+      const index = owned?.messages.findIndex((row) => row.id === input.editMessageId) ?? -1;
+      if (!owned || index < 0) {
+        send("error", { message: "That message is not in this chat." });
+        return;
+      }
+      if (!(await updateUserMessage(user.id, conversationKey, input.editMessageId, text))) {
+        send("error", { message: "Only your own message can be edited." });
+        return;
+      }
+      await deleteMessagesAfter(conversationKey, input.editMessageId);
+      history = owned.messages.slice(0, index).map((row) => ({ role: row.role, content: row.content })).slice(-20);
+      userMessageId = input.editMessageId;
+      userMessage = text;
+    } else {
+      const owned = await getConversation(user.id, conversationKey, { limit: 200 });
+      const messages = owned?.messages ?? [];
+      let lastUserIndex = -1;
+      for (let i = messages.length - 1; i >= 0; i--) {
+        if (messages[i].role === "user") {
+          lastUserIndex = i;
+          break;
+        }
+      }
+      if (lastUserIndex < 0) {
+        send("error", { message: "There is no message to answer again." });
+        return;
+      }
+      history = messages.slice(0, lastUserIndex).map((row) => ({ role: row.role, content: row.content })).slice(-20);
+      userMessage = messages[lastUserIndex].content;
+      userMessageId = messages[lastUserIndex].id;
+    }
+
     const result = await runMikoChat({
       userId: user.id,
       userRole: user.role ?? "user",
       userMessage,
       conversationHistory: history,
       currentRoute: input.currentRoute,
-      attachments: files.map((file) => ({ fileName: file.fileName, contentType: file.contentType, status: file.status })),
+      attachments: files.map((file) => ({ fileName: file.fileName, contentType: file.contentType, storageKey: file.storageKey })),
       model: model.id,
       maxTokens: Math.min(model.maxTokens, 4096),
       signal: controller.signal,
+      onActivity: (event) => send("activity", event),
       onDelta: (_delta, cumulative) => {
         latest = cumulative;
         send("delta", { content: cumulative });
@@ -318,8 +353,17 @@ async function streamAnswer(
     const content = stopped ? latest.trim() || "Answer stopped." : result.content;
     const error = stopped ? "You stopped this answer." : result.error ?? null;
 
+    const saveStartedAt = Date.now();
+    send("activity", {
+      id: "save-answer",
+      description: "Saving the answer",
+      status: "running",
+      category: "store",
+      at: saveStartedAt,
+    });
+    const persistStartedAt = Date.now();
     const stored = await appendMessage({
-      conversationId,
+      conversationId: conversationKey,
       role: "assistant",
       content,
       model: result.model || model.id,
@@ -327,6 +371,17 @@ async function streamAnswer(
       usage: result.usage,
       error,
     });
+    const savedEvent = {
+      id: "save-answer",
+      description: "Saving the answer",
+      status: "completed" as const,
+      category: "store",
+      at: saveStartedAt,
+      durationMs: Date.now() - saveStartedAt,
+    };
+    send("activity", savedEvent);
+    const activityEvents = [...result.activityEvents, savedEvent];
+    const activityLines = [...result.activity, "Saving the answer"];
 
     if (!error && result.usage.totalTokens > 0) {
       await recordUsage(user.id, result.usage.totalTokens, 1);
@@ -335,18 +390,36 @@ async function streamAnswer(
     if (isFirstMessage && input.mode === "chat") {
       const title = titleFromMessage(userMessage);
       if (title !== "New chat") {
-        await renameConversation(user.id, conversationId, title);
+        await renameConversation(user.id, conversationKey, title);
         conversationTitle = title;
       }
     }
 
+    const timings = {
+      ...result.timings,
+      persistMs: Date.now() - persistStartedAt,
+      totalMs: Date.now() - turnStartedAt,
+    };
+    console.info("[miko] stream done", {
+      conversationId,
+      stopped,
+      contextMs: timings.contextMs,
+      firstTokenMs: timings.firstTokenMs,
+      providerMs: timings.providerMs,
+      persistMs: timings.persistMs,
+      totalMs: timings.totalMs,
+    });
+
     send("done", {
       conversationId,
       title: conversationTitle,
+      userMessageId,
       message: stored,
       model: result.model,
       usage: result.usage,
-      activity: result.activity,
+      activity: activityLines,
+      activityEvents,
+      timings,
       error,
     });
   } catch (caught) {

@@ -10,6 +10,8 @@ export const ENV = {
   nvidiaApiKey: process.env.NVIDIA_API_KEY ?? process.env.NVIDIA_NIM_API_KEY ?? "",
   nvidiaApiUrl: process.env.NVIDIA_API_URL ?? process.env.NVIDIA_BASE_URL ?? "https://integrate.api.nvidia.com/v1",
   nvidiaModel: process.env.NVIDIA_MODEL ?? "nvidia/nemotron-3.5-lightning-30b-a3b",
+  /** Vision model used to read attached images. Verified in the NVIDIA model list. */
+  nvidiaVisionModel: process.env.NVIDIA_VISION_MODEL ?? "nvidia/nemotron-3.5-super-vl-120b-a12b",
   nvidiaMaxTokens: Number(process.env.NVIDIA_MAX_TOKENS ?? 4096),
   nvidiaTimeoutMs: Number(process.env.NVIDIA_TIMEOUT_MS ?? 60_000),
   groqApiKey: process.env.GROQ_API_KEY ?? "",

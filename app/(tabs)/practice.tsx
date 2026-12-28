@@ -128,7 +128,7 @@ export default function PracticeScreen() {
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 16, marginBottom: 8 }}>
           <Txt variant="h4">Problem set</Txt>
           {hasFilters ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="Clear filters" onPress={clearFilters} hitSlop={8}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Clear filters" onPress={clearFilters} hitSlop={8} style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 8 }}>
               <Txt variant="caption" color={C.cobalt} style={{ fontWeight: "600" }}>Clear filters</Txt>
             </Pressable>
           ) : null}

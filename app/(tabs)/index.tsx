@@ -208,20 +208,20 @@ export default function HomeScreen() {
       <Pressable onPress={() => router.push(`/contest/${nextContest.slug}`)}>
         <Card style={{ padding: 18, backgroundColor: C.cobalt, borderWidth: 0 }}>
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-            <Txt variant="label" color={C.paper}>{countdown(nextContest.startsAt)}</Txt>
-            <Feather name="arrow-up-right" size={18} color={C.paper} />
+            <Txt variant="label" color={C.onAccent}>{countdown(nextContest.startsAt)}</Txt>
+            <Feather name="arrow-up-right" size={18} color={C.onAccent} />
           </View>
-          <Txt variant="h3" color={C.paper} style={{ marginTop: 8 }}>
+          <Txt variant="h3" color={C.onAccent} style={{ marginTop: 8 }}>
             {nextContest.title}
           </Txt>
           <View style={{ flexDirection: "row", gap: 16, marginTop: 12, alignItems: "center", flexWrap: "wrap" }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
-              <Feather name="calendar" size={13} color={C.paper} />
-              <Txt variant="caption" color={C.paper}>{formatDate(nextContest.startsAt)}</Txt>
+              <Feather name="calendar" size={13} color={C.onAccent} />
+              <Txt variant="caption" color={C.onAccent}>{formatDate(nextContest.startsAt)}</Txt>
             </View>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
-              <Feather name="users" size={13} color={C.paper} />
-              <Txt variant="caption" color={C.paper}>{nextContest.registeredCount ?? 0} registered</Txt>
+              <Feather name="users" size={13} color={C.onAccent} />
+              <Txt variant="caption" color={C.onAccent}>{nextContest.registeredCount ?? 0} registered</Txt>
             </View>
           </View>
         </Card>

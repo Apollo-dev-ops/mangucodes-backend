@@ -349,7 +349,7 @@ export default function CommunityScreen() {
             pressed && { opacity: 0.85, transform: [{ scale: 0.97 }] },
           ]}
         >
-          <Feather name="edit-3" size={20} color={C.white} />
+          <Feather name="edit-3" size={20} color={C.onAccent} />
         </Pressable>
       ) : null}
     </Screen>

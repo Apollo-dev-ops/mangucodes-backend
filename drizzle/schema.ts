@@ -1061,14 +1061,79 @@ export const liveRooms = pgTable(
     visibility: text("visibility", { enum: ["public", "private"] }).default("public").notNull(),
     passcodeHash: text("passcodeHash"),
     createdBy: integer("createdBy").notNull(),
+    communityId: integer("communityId"),
+    channelId: integer("channelId"),
+    topic: varchar("topic", { length: 160 }),
+    capacity: integer("capacity").default(25).notNull(),
+    status: text("status", { enum: ["open", "closed"] }).default("open").notNull(),
+    // The room conversation reuses commons_conversations and commons_messages.
+    conversationId: integer("conversationId"),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
   },
   (table) => [
     uniqueIndex("live_rooms_name_unique").on(table.name),
     uniqueIndex("live_rooms_room_id_unique").on(table.roomId),
     index("live_rooms_created_by_idx").on(table.createdBy),
+    index("live_rooms_community_idx").on(table.communityId),
   ],
 );
+
+/** Room membership, presence and moderation role. */
+export const liveRoomMembers = pgTable(
+  "live_room_members",
+  {
+    id: serial("id").primaryKey(),
+    liveRoomId: integer("liveRoomId").notNull(),
+    userId: integer("userId").notNull(),
+    role: text("role", { enum: ["host", "cohost", "moderator", "speaker", "participant", "audience"] })
+      .default("participant")
+      .notNull(),
+    muted: boolean("muted").default(true).notNull(),
+    cameraOn: boolean("cameraOn").default(false).notNull(),
+    handRaised: boolean("handRaised").default(false).notNull(),
+    joinedAt: timestamp("joinedAt").defaultNow().notNull(),
+    lastSeenAt: timestamp("lastSeenAt").defaultNow().notNull(),
+    leftAt: timestamp("leftAt"),
+  },
+  (table) => [
+    uniqueIndex("live_room_members_member_unique").on(table.liveRoomId, table.userId),
+    index("live_room_members_presence_idx").on(table.liveRoomId, table.lastSeenAt),
+  ],
+);
+
+/** One shared notes/code document per room, protected by a version number. */
+export const liveRoomNotes = pgTable(
+  "live_room_notes",
+  {
+    id: serial("id").primaryKey(),
+    liveRoomId: integer("liveRoomId").notNull(),
+    content: text("content").default("").notNull(),
+    version: integer("version").default(1).notNull(),
+    updatedBy: integer("updatedBy").notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex("live_room_notes_room_unique").on(table.liveRoomId)],
+);
+
+/** Shared room files. Text files keep their content in the row. */
+export const liveRoomFiles = pgTable(
+  "live_room_files",
+  {
+    id: serial("id").primaryKey(),
+    liveRoomId: integer("liveRoomId").notNull(),
+    fileName: varchar("fileName", { length: 255 }).notNull(),
+    contentType: varchar("contentType", { length: 120 }).default("text/plain").notNull(),
+    content: text("content"),
+    externalUrl: varchar("externalUrl", { length: 1000 }),
+    uploadedBy: integer("uploadedBy").notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [index("live_room_files_room_idx").on(table.liveRoomId)],
+);
+
+export type LiveRoomMember = typeof liveRoomMembers.$inferSelect;
+export type LiveRoomNote = typeof liveRoomNotes.$inferSelect;
+export type LiveRoomFile = typeof liveRoomFiles.$inferSelect;
 
 export type LiveRoom = typeof liveRooms.$inferSelect;
 export type InsertLiveRoom = typeof liveRooms.$inferInsert;

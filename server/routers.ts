@@ -591,6 +591,41 @@ export const appRouter = router({
       return { deleted: true } as const;
     }),
 
+    rotateSession: protectedProcedure.mutation(async ({ ctx }) => {
+      const authHeader = (ctx.req as { headers?: { authorization?: string } }).headers?.authorization;
+      const bearer = typeof authHeader === "string" && authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : undefined;
+      const { currentSessionCookie } = await import("./_core/cookies");
+      const token = bearer || currentSessionCookie(ctx.req as any);
+      if (!token) throw new TRPCError({ code: "UNAUTHORIZED", message: "Missing session." });
+      const { rotateSession } = await import("./_core/sessions");
+      const newToken = await rotateSession(ctx.req as any, ctx.res as any, token);
+      if (!newToken) throw new TRPCError({ code: "UNAUTHORIZED", message: "Session could not be rotated." });
+      return { rotated: true, sessionToken: (ctx.req as { headers?: { "x-mangucodes-client"?: string } }).headers?.["x-mangucodes-client"] === "native" ? newToken : undefined };
+    }),
+
+    secureAccount: protectedProcedure.mutation(async ({ ctx }) => {
+      const { revokeAllForUser } = await import("./_core/sessions");
+      const revoked = await revokeAllForUser(ctx.user.id);
+      const { recordAuditEvent } = await import("./_core/auditLog");
+      await recordAuditEvent({ eventType: "account.secure", actorId: ctx.user.id, targetId: String(ctx.user.id), outcome: "success", requestId: (ctx.req as { requestId?: string }).requestId ?? null, metadata: { revoked } });
+      return { secured: true, revoked };
+    }),
+
+    markCompromised: adminProcedure.input(z.object({ userId: z.number().int(), reason: z.string().optional() })).mutation(async ({ ctx, input }) => {
+      const { markAccountCompromised } = await import("./_core/accountSecurity");
+      return markAccountCompromised(input.userId, input.reason, ctx.user.id);
+    }),
+
+    lockAccount: adminProcedure.input(z.object({ userId: z.number().int(), reason: z.string().optional() })).mutation(async ({ ctx, input }) => {
+      const { lockAccount } = await import("./_core/accountSecurity");
+      return lockAccount(input.userId, input.reason, ctx.user.id);
+    }),
+
+    unlockAccount: adminProcedure.input(z.object({ userId: z.number().int() })).mutation(async ({ ctx, input }) => {
+      const { unlockAccount } = await import("./_core/accountSecurity");
+      return unlockAccount(input.userId, ctx.user.id);
+    }),
+
     totpStatus: protectedProcedure.query(async ({ ctx }) => {
       const db = await requireDb();
       const [row] = await db.select({ totpEnabled: users.totpEnabled }).from(users).where(eq(users.id, ctx.user.id)).limit(1);

@@ -11,7 +11,7 @@ let db: NonNullable<Awaited<ReturnType<typeof getDb>>>;
 const userIds: number[] = [];
 
 function makeCtx(userId: number): TrpcContext {
-  return { user: { id: userId, openId: `test-rem-${userId}`, email: `r-${userId}@example.com`, name: "R", loginMethod: "email/password", role: "user", isBot: false, emailVerified: true, deletedAt: null, totpSecret: null, totpEnabled: false, createdAt: new Date(), updatedAt: new Date(), lastSignedIn: new Date() }, bot: null, req: { protocol: "https", headers: {} } as TrpcContext["req"], res: {} as TrpcContext["res"] };
+  return { user: { id: userId, openId: `test-rem-${userId}`, email: `r-${userId}@example.com`, name: "R", loginMethod: "email/password", role: "user", isBot: false, emailVerified: true, deletedAt: null, totpSecret: null, totpEnabled: false, compromisedAt: null, accountLocked: false, lockedReason: null, lockedAt: null, createdAt: new Date(), updatedAt: new Date(), lastSignedIn: new Date() }, bot: null, req: { protocol: "https", headers: {} } as TrpcContext["req"], res: {} as TrpcContext["res"] };
 }
 
 async function makeUser(suffix: string) {

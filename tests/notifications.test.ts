@@ -12,7 +12,7 @@ const userIds: number[] = [];
 
 function makeCtx(userId: number): TrpcContext {
   return {
-    user: { id: userId, openId: `test-notif-${userId}`, email: `n-${userId}@example.com`, name: "N", loginMethod: "email/password", role: "user", isBot: false, emailVerified: true, deletedAt: null, totpSecret: null, totpEnabled: false, createdAt: new Date(), updatedAt: new Date(), lastSignedIn: new Date() },
+    user: { id: userId, openId: `test-notif-${userId}`, email: `n-${userId}@example.com`, name: "N", loginMethod: "email/password", role: "user", isBot: false, emailVerified: true, deletedAt: null, totpSecret: null, totpEnabled: false, compromisedAt: null, accountLocked: false, lockedReason: null, lockedAt: null, createdAt: new Date(), updatedAt: new Date(), lastSignedIn: new Date() },
     bot: null,
     req: { protocol: "https", headers: {} } as TrpcContext["req"],
     res: {} as TrpcContext["res"],

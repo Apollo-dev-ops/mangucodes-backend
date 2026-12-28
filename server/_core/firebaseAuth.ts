@@ -190,6 +190,11 @@ export function registerFirebaseAuthRoutes(app: Express) {
         if ((error as Error)?.message === "ACCOUNT_DELETED") return genericError(res, 403, "ACCOUNT_DELETED", "This account has been deleted.");
         throw error;
       }
+      // Compromised/locked accounts cannot sign in.
+      if (user.compromisedAt || user.accountLocked) {
+        void recordAuditEvent({ eventType: "auth.login", actorId: user.id, outcome: "denied", requestId: (req as { requestId?: string }).requestId ?? null, metadata: { reason: "account_locked" } });
+        return genericError(res, 403, "ACCOUNT_LOCKED", "This account is locked. Contact support.");
+      }
       // TOTP MFA check.
       const totpCode = typeof req.body?.totpCode === "string" ? req.body.totpCode.trim() : "";
       const dbForTotp = await getDb();

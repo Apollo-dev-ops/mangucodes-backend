@@ -24,6 +24,10 @@ export const users = pgTable("users", {
       deletedAt: timestamp("deletedAt"),
       totpSecret: text("totpSecret"),
       totpEnabled: boolean("totpEnabled").default(false).notNull(),
+      compromisedAt: timestamp("compromisedAt"),
+      accountLocked: boolean("accountLocked").default(false).notNull(),
+      lockedReason: text("lockedReason"),
+      lockedAt: timestamp("lockedAt"),
       createdAt: timestamp("createdAt").defaultNow().notNull(),
       updatedAt: timestamp("updatedAt").defaultNow().notNull(),
       lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull()

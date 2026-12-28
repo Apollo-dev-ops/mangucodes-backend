@@ -10,11 +10,12 @@ import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import "react-native-reanimated";
-import { AccessibilityInfo, Platform } from "react-native";
+import { AccessibilityInfo, Platform, Pressable, Text, View } from "react-native";
 import "@/lib/_core/nativewind-pressable";
 import { ThemeProvider, useThemeContext } from "@/lib/theme-provider";
 import { AuthProvider } from "@/hooks/use-auth";
 import { ErrorBoundary } from "@/components/error-boundary";
+import { MobileHamburger } from "@/components/mobile-hamburger";
 import { OfflineBanner } from "@/components/offline-banner";
 import { ToastProvider, showGlobalToast } from "@/components/toast-provider";
 import { describeUserError, isRetryableError } from "@/lib/userError";
@@ -72,9 +73,27 @@ function AppShell() {
             <ErrorBoundary>
             <ToastProvider>
             <OfflineBanner />
+            {Platform.OS === "web" ? (
+              <Pressable
+                // Visually hidden until focused: skip-to-content link.
+                onFocus={() => {}}
+                onPress={() => {
+                  const el = (globalThis as any).document?.getElementById?.("main-content");
+                  el?.focus?.();
+                  el?.scrollIntoView?.();
+                }}
+                accessibilityRole="link"
+                style={{ position: "absolute", left: -9999, top: 0, width: 1, height: 1, overflow: "hidden" }}
+              >
+                <Text style={{ color: colors.foreground }}>Skip to content</Text>
+              </Pressable>
+            ) : null}
+            <MobileHamburger />
+            <View nativeID="main-content" style={{ flex: 1 }}>
             <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background }, animation: reduceMotion ? "none" : "slide_from_right" }}>
               <Stack.Screen name="(tabs)" />
             </Stack>
+            </View>
             <StatusBar style={colorScheme === "dark" ? "light" : "dark"} />
             </ToastProvider>
             </ErrorBoundary>

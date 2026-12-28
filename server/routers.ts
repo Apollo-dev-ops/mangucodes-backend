@@ -3985,7 +3985,7 @@ export const appRouter = router({
     joinRoom: protectedProcedure
       .input(z.object({ roomId: z.string().trim().min(1).max(32), passcode: z.string().trim().max(64).optional() }))
       .mutation(({ ctx, input }) => liveRoomsRouter.createCaller(ctx as any).join(input as any)),
-    get: publicProcedure
+    get: protectedProcedure
       .input(z.object({ roomId: z.string().trim().min(1).max(32) }))
       .query(({ ctx, input }) => liveRoomsRouter.createCaller(ctx as any).get(input as any)),
     list: publicProcedure.query(({ ctx }) => liveRoomsRouter.createCaller(ctx as any).list()),

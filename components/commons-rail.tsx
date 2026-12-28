@@ -11,6 +11,7 @@ const DESTINATIONS = [
   { value: "communities", label: "Communities", icon: "users" as const, route: "/channels" },
   { value: "overview", label: "Overview", icon: "grid" as const, route: "/community" },
   { value: "messages", label: "Messages", icon: "inbox" as const, route: "/messages" },
+  { value: "live", label: "Live Rooms", icon: "radio" as const, route: "/live" },
   { value: "saved", label: "Saved", icon: "bookmark" as const, route: "/saved" },
   { value: "members", label: "Members", icon: "users" as const, route: "/members" },
   { value: "discussions", label: "Discussions", icon: "message-circle" as const, route: "/discussions" },

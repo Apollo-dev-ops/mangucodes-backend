@@ -37,7 +37,18 @@ export function MobileHamburger() {
     if (Platform.OS !== "web" || !open) return;
     const menu = menuRef.current;
     if (!menu) return;
-    const focusables = () => Array.from(menu.querySelectorAll?.("a,button,[tabindex]:not([tabindex='-1'])") ?? []);
+    // React Native Web renders Pressable as a div with role="button" and
+    // tabIndex 0, so the selector must include role-based elements, not just
+    // native <button>/<a> tags.
+    const focusables = () => Array.from(
+      menu.querySelectorAll?.(
+        "a, button, [role='button'], [role='link'], [role='menuitem'], [tabindex]:not([tabindex='-1'])",
+      ) ?? [],
+    ).filter((el: any) => {
+      // Drop disabled elements and anything without a non-negative tabIndex.
+      if (el.hasAttribute?.("disabled") || el.getAttribute?.("aria-disabled") === "true") return false;
+      return true;
+    });
     const handler = (e: KeyboardEvent) => {
       if (e.key !== "Tab") return;
       const items = focusables();
@@ -78,6 +89,10 @@ export function MobileHamburger() {
           ref={menuRef}
           // @ts-ignore web
           nativeID="mobile-nav-menu"
+          // @ts-ignore web
+          role="menu"
+          // @ts-ignore web
+          aria-label="Main navigation"
           style={{
             marginTop: 8,
             backgroundColor: C.cream,
@@ -91,6 +106,8 @@ export function MobileHamburger() {
           {ITEMS.map((item) => (
             <Pressable
               key={item.href}
+              // @ts-ignore web
+              role="menuitem"
               onPress={() => {
                 setOpen(false);
                 buttonRef.current?.focus?.();

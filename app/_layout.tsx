@@ -36,6 +36,7 @@ function AppShell() {
   const colors = useColors();
   const { colorScheme } = useThemeContext();
   const [reduceMotion, setReduceMotion] = useState(false);
+  const [skipFocused, setSkipFocused] = useState(false);
   const [queryClient] = useState(() => new QueryClient({
     mutationCache: new MutationCache({
       onError: (error) => {
@@ -75,15 +76,20 @@ function AppShell() {
             <OfflineBanner />
             {Platform.OS === "web" ? (
               <Pressable
-                // Visually hidden until focused: skip-to-content link.
-                onFocus={() => {}}
+                onFocus={() => setSkipFocused(true)}
+                onBlur={() => setSkipFocused(false)}
                 onPress={() => {
                   const el = (globalThis as any).document?.getElementById?.("main-content");
                   el?.focus?.();
                   el?.scrollIntoView?.();
+                  setSkipFocused(false);
                 }}
                 accessibilityRole="link"
-                style={{ position: "absolute", left: -9999, top: 0, width: 1, height: 1, overflow: "hidden" }}
+                style={
+                  skipFocused
+                    ? { position: "absolute", left: 8, top: 8, zIndex: 1000, padding: 8, backgroundColor: colors.background, borderRadius: 6, borderWidth: 1, borderColor: colors.border }
+                    : { position: "absolute", left: -9999, top: 0, width: 1, height: 1, overflow: "hidden" }
+                }
               >
                 <Text style={{ color: colors.foreground }}>Skip to content</Text>
               </Pressable>

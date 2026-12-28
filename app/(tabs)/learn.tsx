@@ -47,9 +47,7 @@ export default function LearnScreen() {
 
   return (
     <Screen responsive={responsive}>
-      <BrandHeader
-        right={<IconButton icon="search" accessibilityLabel="Search learning paths" tone="ghost" onPress={() => router.push("/search")} />}
-      />
+      <BrandHeader />
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: 40 }}
         showsVerticalScrollIndicator={false}

@@ -61,7 +61,6 @@ export default function HomeScreen() {
     | undefined;
   const upcomingEvents = (data?.events ?? events.data?.filter((event) => !event.past) ?? []).slice(0, isDesktop ? 4 : 2);
   const trending = data?.trending ?? feed.data?.slice(0, 4) ?? [];
-  const unread = data?.unread ?? 0;
   const gutter = isMobile ? 16 : 24;
 
   if (authed && dashboard.isLoading) {
@@ -369,30 +368,7 @@ export default function HomeScreen() {
 
   return (
     <Screen responsive={responsive}>
-      <BrandHeader
-        right={
-          <>
-            <IconButton icon="search" accessibilityLabel="Search" tone="ghost" onPress={() => router.push("/search")} />
-            <IconButton icon="message-square" accessibilityLabel="Messages" tone="ghost" onPress={() => router.push("/messages")} />
-            <View>
-              <IconButton icon="bell" accessibilityLabel={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"} tone="ghost" onPress={() => router.push("/notifications")} />
-              {unread > 0 ? (
-                <View style={{ position: "absolute", top: 6, right: 6, minWidth: 14, height: 14, borderRadius: 7, backgroundColor: C.cobalt, alignItems: "center", justifyContent: "center", paddingHorizontal: 3, borderWidth: 1.5, borderColor: C.cream }}>
-                  <Txt style={{ fontFamily: F.sansBold, fontSize: 8, lineHeight: 10, color: C.white }}>{unread > 9 ? "9+" : unread}</Txt>
-                </View>
-              ) : null}
-            </View>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={authed ? "Open profile" : "Sign in"}
-              onPress={() => router.push(authed ? "/(tabs)/me" : "/welcome")}
-              style={{ marginLeft: 4 }}
-            >
-              <Avatar avatar={data?.profile?.avatar} name={firstName} size={36} />
-            </Pressable>
-          </>
-        }
-      />
+      <BrandHeader />
 
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: 40 }}

@@ -279,15 +279,7 @@ export default function CommunityScreen() {
 
   return (
     <Screen responsive={responsive}>
-      <BrandHeader
-        right={
-          <>
-            <IconButton icon="search" accessibilityLabel="Search Commons" tone="ghost" onPress={() => router.push("/search")} />
-            <IconButton icon="inbox" accessibilityLabel="Messages" tone="ghost" onPress={() => router.push("/messages")} />
-            <IconButton icon="award" accessibilityLabel="Open leaderboard" tone="ghost" onPress={() => router.push("/leaderboard")} />
-          </>
-        }
-      />
+      <BrandHeader right={<IconButton icon="award" accessibilityLabel="Open leaderboard" tone="ghost" onPress={() => router.push("/leaderboard")} />} />
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: isDesktop ? 40 : 96 }}
         showsVerticalScrollIndicator={false}

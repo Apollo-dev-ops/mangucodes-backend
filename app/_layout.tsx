@@ -15,7 +15,6 @@ import "@/lib/_core/nativewind-pressable";
 import { ThemeProvider, useThemeContext } from "@/lib/theme-provider";
 import { AuthProvider } from "@/hooks/use-auth";
 import { ErrorBoundary } from "@/components/error-boundary";
-import { MobileHamburger } from "@/components/mobile-hamburger";
 import { OfflineBanner } from "@/components/offline-banner";
 import { ToastProvider, showGlobalToast } from "@/components/toast-provider";
 import { describeUserError, isRetryableError } from "@/lib/userError";
@@ -94,7 +93,6 @@ function AppShell() {
                 <Text style={{ color: colors.foreground }}>Skip to content</Text>
               </Pressable>
             ) : null}
-            <MobileHamburger />
             <View nativeID="main-content" tabIndex={-1 as any} style={{ flex: 1 }}>
             <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background }, animation: reduceMotion ? "none" : "slide_from_right" }}>
               <Stack.Screen name="(tabs)" />

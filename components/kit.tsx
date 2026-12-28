@@ -24,6 +24,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { avatarFor, F, RADIUS, SPACE, TYPE } from "@/constants/design";
 import { useColors } from "@/hooks/use-colors";
 import { useResponsive } from "@/hooks/use-responsive";
+import { useAuth } from "@/hooks/use-auth";
+import { trpc } from "@/lib/trpc";
 import { useReducedMotion } from "@/hooks/use-reduced-motion";
 import { BrandMark } from "@/components/brand-mark";
 
@@ -211,6 +213,12 @@ export function BrandHeader({ right }: { right?: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const { isMobile } = useResponsive();
+  const { user } = useAuth();
+  const authed = Boolean(user);
+  const dashboard = trpc.home.dashboard.useQuery(undefined, { enabled: authed });
+  const unread = dashboard.data?.unread ?? 0;
+  const firstName = (dashboard.data?.profile?.displayName ?? user?.name ?? "friend").split(" ")[0];
+  const avatar = dashboard.data?.profile?.avatar;
   const [menuPath, setMenuPath] = useState<string | null>(null);
   const menuOpen = isMobile && menuPath === pathname;
 
@@ -222,26 +230,35 @@ export function BrandHeader({ right }: { right?: React.ReactNode }) {
     }
     return [child];
   });
-  // The account shortcut belongs in the same menu as the other shortcuts. Home
-  // passes its own avatar, so only add one when the screen did not.
-  const hasAccount = headerItems.some(
-    (item) =>
-      React.isValidElement(item) &&
-      /open profile|sign in/i.test(String((item.props as { accessibilityLabel?: string }).accessibilityLabel ?? "")),
+
+  // Standard right-hand contents, identical on every page (home baseline).
+  const standardItems: React.ReactNode[] = [
+    <IconButton key="search" icon="search" accessibilityLabel="Search" tone="ghost" onPress={() => router.push("/search")} />,
+    <IconButton key="messages" icon="message-square" accessibilityLabel="Messages" tone="ghost" onPress={() => router.push("/messages")} />,
+    <View key="notifications">
+      <IconButton icon="bell" accessibilityLabel={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"} tone="ghost" onPress={() => router.push("/notifications")} />
+      {unread > 0 ? (
+        <View style={{ position: "absolute", top: 6, right: 6, minWidth: 14, height: 14, borderRadius: 7, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center", paddingHorizontal: 3, borderWidth: 1.5, borderColor: colors.surface }}>
+          <Txt style={{ fontFamily: F.sansBold, fontSize: 8, lineHeight: 10, color: colors.onPrimary }}>{unread > 9 ? "9+" : unread}</Txt>
+        </View>
+      ) : null}
+    </View>,
+  ];
+
+  const avatarItem = (
+    <Pressable
+      key="account"
+      accessibilityRole="button"
+      accessibilityLabel={authed ? "Open profile" : "Sign in"}
+      onPress={() => router.push(authed ? "/(tabs)/me" : "/welcome")}
+      style={{ marginLeft: 4 }}
+    >
+      <Avatar avatar={avatar} name={firstName} size={36} />
+    </Pressable>
   );
-  const hideAccount = hasAccount || pathname === "/me" || pathname === "/settings" || pathname === "/welcome";
-  const items = hideAccount
-    ? headerItems
-    : [
-        ...headerItems,
-        <IconButton
-          key="account"
-          icon="user"
-          accessibilityLabel="Open profile"
-          tone="ghost"
-          onPress={() => router.push("/me")}
-        />,
-      ];
+
+  const items = [...headerItems, ...standardItems, avatarItem];
+
   const tintedItems = items.map((item, index) => (
     <View key={index} style={{ borderRadius: 22, backgroundColor: colors[NAV_TINTS[index % NAV_TINTS.length]] }}>
       {React.isValidElement(item)

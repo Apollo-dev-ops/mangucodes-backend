@@ -4,7 +4,6 @@ import { eq } from "drizzle-orm";
 import { withServiceAccess } from "./userScope";
 import { revokeAllForUser } from "./sessions";
 import { recordAuditEvent } from "./auditLog";
-import { sendSecurityAlert } from "./alerts";
 
 export async function markAccountCompromised(
   userId: number,
@@ -32,13 +31,7 @@ export async function markAccountCompromised(
     actorId: actorId ?? userId,
     targetId: String(userId),
     outcome: "success",
-    metadata: { reason: reason ?? "compromised", revoked },
-  });
-  void sendSecurityAlert({
-    severity: "critical",
-    title: "Account marked compromised",
-    detail: reason,
-    metadata: { userId, revoked },
+    metadata: { reason: reason ?? "compromised", revoked, userId },
   });
   return { compromised: true, revoked };
 }
@@ -70,13 +63,7 @@ export async function lockAccount(
     actorId: actorId ?? userId,
     targetId: String(userId),
     outcome: "success",
-    metadata: { reason: reason ?? "locked", revoked },
-  });
-  void sendSecurityAlert({
-    severity: "warning",
-    title: "Account locked",
-    detail: reason,
-    metadata: { userId, revoked },
+    metadata: { reason: reason ?? "locked", revoked, userId },
   });
   return { locked: true, revoked };
 }

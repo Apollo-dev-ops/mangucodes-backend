@@ -37,9 +37,9 @@ export async function recordAuditEvent(event: AuditEvent): Promise<void> {
     const highSignal = HIGH_SIGNAL_EVENTS.has(event.eventType) || event.outcome === "denied";
     if (highSignal) {
       const severity =
-        event.eventType === "account.compromised" || event.eventType === "account.locked"
+        event.eventType === "account.compromised"
           ? "critical"
-          : event.outcome === "denied"
+          : event.eventType === "account.locked" || event.outcome === "denied"
             ? "warning"
             : "info";
       void sendSecurityAlert({

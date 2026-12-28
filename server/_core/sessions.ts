@@ -3,7 +3,6 @@ import type { CookieOptions, Request, Response } from "express";
 import { and, eq, gt, isNull } from "drizzle-orm";
 import { getDb } from "../db";
 import { recordAuditEvent } from "./auditLog";
-import { sendSecurityAlert } from "./alerts";
 import { authSessions, users } from "../../drizzle/schema";
 import { getSessionCookieName, getSessionCookieOptions } from "./cookies";
 // service: the session row is read before the caller is known, so these
@@ -89,12 +88,7 @@ export async function rotateSession(req: Request, res: Response, token: string):
     actorId: auth.user.id,
     outcome: "success",
     requestId: (req as { requestId?: string }).requestId ?? null,
-    metadata: { rotated: true },
-  });
-  void sendSecurityAlert({
-    severity: "info",
-    title: "Session rotated",
-    metadata: { userId: auth.user.id },
+    metadata: { rotated: true, userId: auth.user.id },
   });
   return newToken;
 }

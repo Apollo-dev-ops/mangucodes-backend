@@ -3,6 +3,7 @@ import { View, Pressable, Text } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useColors } from "@/hooks/use-colors";
 import { useDesignColors } from "@/hooks/use-design-colors";
+import { useAuth } from "@/hooks/use-auth";
 import type { CodeEditorProps } from "./code-editor-base";
 import { requestCompletion } from "@/lib/editor/completion";
 import { streamEditorAssist, type AssistMode } from "@/lib/editor/assist";
@@ -118,6 +119,7 @@ const ghostField = StateField.define<{ text: string; pos: number } | null>({
 export function CodeMirrorEditor(props: CodeEditorProps) {
   const colors = useColors();
   const C = useDesignColors();
+  const { user } = useAuth();
   const {
     value,
     onChange,
@@ -152,17 +154,30 @@ export function CodeMirrorEditor(props: CodeEditorProps) {
   const [wrap, setWrap] = useState(wordWrapProp);
 
   // Persist AI toggle and wrap preference per user (AsyncStorage).
+  const userId = user?.id ?? null;
+  const aiKey = userId ? `editor.aiOn.${userId}` : "editor.aiOn";
+  const wrapKey = userId ? `editor.wrap.${userId}` : "editor.wrap";
+
   useEffect(() => {
     let active = true;
     (async () => {
       try {
         const [ai, w] = await Promise.all([
-          AsyncStorage.getItem("editor.aiOn"),
-          AsyncStorage.getItem("editor.wrap"),
+          AsyncStorage.getItem(aiKey),
+          AsyncStorage.getItem(wrapKey),
         ]);
         if (!active) return;
         if (ai !== null && derivedAi) setAiOn(ai === "true");
+        else if (ai === null && userId) {
+          // Migrate from the previous global key once.
+          const legacy = await AsyncStorage.getItem("editor.aiOn");
+          if (legacy !== null && derivedAi) setAiOn(legacy === "true");
+        }
         if (w !== null) setWrap(w === "true");
+        else if (w === null && userId) {
+          const legacy = await AsyncStorage.getItem("editor.wrap");
+          if (legacy !== null) setWrap(legacy === "true");
+        }
       } catch {
         // ignore
       }
@@ -170,16 +185,16 @@ export function CodeMirrorEditor(props: CodeEditorProps) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [aiKey, wrapKey, derivedAi, userId]);
 
   useEffect(() => {
     if (!derivedAi) return;
-    AsyncStorage.setItem("editor.aiOn", String(aiOn)).catch(() => {});
-  }, [aiOn, derivedAi]);
+    AsyncStorage.setItem(aiKey, String(aiOn)).catch(() => {});
+  }, [aiOn, derivedAi, aiKey]);
 
   useEffect(() => {
-    AsyncStorage.setItem("editor.wrap", String(wrap)).catch(() => {});
-  }, [wrap]);
+    AsyncStorage.setItem(wrapKey, String(wrap)).catch(() => {});
+  }, [wrap, wrapKey]);
   const [showAsk, setShowAsk] = useState(false);
   const [selectedCode, setSelectedCode] = useState("");
   const [askMode, setAskMode] = useState<AssistMode>("explain");

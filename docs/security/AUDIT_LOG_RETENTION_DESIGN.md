@@ -1,8 +1,9 @@
 # Audit-Log Retention Design (R-21)
 
 Date: 2026-12-23
-Status: DESIGN ONLY. Nothing in this document is implemented or scheduled.
-No retention operation has run against production.
+Status: IMPLEMENTED (Phase 6). `server/_core/auditRetention.ts` + `scripts/audit-retention.ts`.
+Class-based retention, dry run by default, owner-role guard, optional archival, batched delete,
+audit row per run. No retention operation has run against production.
 
 Related: migration `0015_security_audit_log_append_only.sql` (R-16, R-19),
 `server/_core/auditLog.ts`, `scripts/audit-log-immutability.mjs`.

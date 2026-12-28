@@ -1,43 +1,73 @@
+#!/usr/bin/env tsx
+// CLI wrapper for the audit-log retention job (R-21, Phase 6).
+// Owner-only: run as the table owner role, never as mangucodes_app.
+//
+// Usage:
+//   npx tsx scripts/audit-retention.ts [--dry-run] [--apply]
+//     [--class=auth|moderation|admin|other|all] [--days=N] [--archive-dir=DIR]
+//     [--batch-size=N] [--cap=N]
+//
+// Defaults to a dry run. Pass --apply to delete. --dry-run is accepted for
+// clarity and is the default.
+
 import "dotenv/config";
-import { getDb } from "../server/db";
-import { sql } from "drizzle-orm";
+import { runRetention } from "../server/_core/auditRetention";
 
 const args = process.argv.slice(2);
-const dryRun = args.includes("--dry-run");
+const apply = args.includes("--apply");
+const dryRun = !apply || args.includes("--dry-run");
 const daysArg = args.find((a) => a.startsWith("--days="));
-const days = daysArg ? Number(daysArg.split("=")[1]) : 90;
+const days = daysArg ? Number(daysArg.split("=")[1]) : undefined;
+const classArg = args.find((a) => a.startsWith("--class="));
+const classValue = classArg ? classArg.split("=")[1] : "all";
+const archiveArg = args.find((a) => a.startsWith("--archive-dir="));
+const archiveDir = archiveArg ? archiveArg.split("=").slice(1).join("=") : undefined;
+const batchArg = args.find((a) => a.startsWith("--batch-size="));
+const batchSize = batchArg ? Number(batchArg.split("=")[1]) : undefined;
+const capArg = args.find((a) => a.startsWith("--cap="));
+const cap = capArg ? Number(capArg.split("=")[1]) : undefined;
 
-async function main() {
-  const db = await getDb();
-  if (!db) {
-    console.error("database unavailable");
-    process.exit(1);
-  }
-  const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
-  const countRes = (await db.execute(sql`
-    SELECT COUNT(*)::int AS n FROM security_audit_log WHERE "createdAt" < ${cutoff}
-  `)) as { rows?: { n: number }[] };
-  const count = countRes.rows?.[0]?.n ?? 0;
-  console.log(`[audit-retention] retention=${days}d cutoff=${cutoff.toISOString()} candidates=${count} dryRun=${dryRun}`);
-  if (dryRun) {
-    console.log("[audit-retention] dry run: no rows deleted");
-    process.exit(0);
-  }
-  if (count === 0) {
-    console.log("[audit-retention] nothing to delete");
-    process.exit(0);
-  }
-  try {
-    await db.execute(sql`DELETE FROM security_audit_log WHERE "createdAt" < ${cutoff}`);
-    console.log(`[audit-retention] deleted ${count} rows`);
-  } catch (e) {
-    console.error("[audit-retention] delete failed:", e instanceof Error ? e.message : e);
-    process.exit(1);
-  }
-  process.exit(0);
+const url =
+  process.env.AUDIT_RETENTION_DATABASE_URL ||
+  process.env.SUPABASE_DATABASE_URL ||
+  process.env.DATABASE_URL;
+
+if (!url) {
+  console.error("[audit-retention] no database URL (AUDIT_RETENTION_DATABASE_URL / SUPABASE_DATABASE_URL / DATABASE_URL)");
+  process.exit(1);
 }
 
-main().catch((e) => {
-  console.error(e);
-  process.exit(1);
-});
+if (!process.env.AUDIT_RETENTION_DATABASE_URL) {
+  console.warn(
+    "[audit-retention] AUDIT_RETENTION_DATABASE_URL not set; falling back to SUPABASE_DATABASE_URL/DATABASE_URL. " +
+      "The design prefers a dedicated owner connection. Do not use the Railway service URL in production.",
+  );
+}
+
+const classes =
+  classValue === "all"
+    ? undefined
+    : (classValue.split(",").map((c) => c.trim()) as any);
+
+const daysOverride = days
+  ? { auth: days, moderation: days, admin: days, other: days }
+  : undefined;
+
+runRetention({
+  databaseUrl: url,
+  apply,
+  dryRun,
+  classes,
+  daysOverride,
+  batchSize,
+  cap,
+  archiveDir,
+})
+  .then((summary) => {
+    console.log(JSON.stringify(summary, null, 2));
+    process.exit(0);
+  })
+  .catch((e) => {
+    console.error("[audit-retention] failed:", e instanceof Error ? e.message : e);
+    process.exit(1);
+  });

@@ -1,5 +1,6 @@
 import { getDb } from "../db";
 import { sql } from "drizzle-orm";
+import { redactForLog, redactValue } from "./redact";
 
 export type ErrorLevel = "error" | "warn" | "info";
 
@@ -17,11 +18,15 @@ export async function recordErrorEvent(event: ErrorEvent): Promise<void> {
   try {
     const db = await getDb();
     if (!db) return;
+    // Phase 2: never store an email, token, password or phone number.
+    const message = redactForLog(event.message);
+    const stack = event.stack ? redactForLog(event.stack) : null;
+    const metadata = event.metadata ? JSON.stringify(redactValue(event.metadata)) : null;
     await db.execute(sql`
       INSERT INTO error_events (level, message, stack, "route", "requestId", "userId", metadata)
-      VALUES (${event.level ?? "error"}, ${event.message}, ${event.stack ?? null},
+      VALUES (${event.level ?? "error"}, ${message}, ${stack},
               ${event.route ?? null}, ${event.requestId ?? null}, ${event.userId ?? null},
-              ${event.metadata ? JSON.stringify(event.metadata) : null}::jsonb)
+              ${metadata}::jsonb)
     `);
   } catch (e) {
     // Never let error tracking break the primary operation.

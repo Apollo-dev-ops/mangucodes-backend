@@ -36,6 +36,7 @@ export default function Welcome() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [verificationNeeded, setVerificationNeeded] = useState(false);
+  const [resending, setResending] = useState(false);
   const passwordAssessment = assessPassword(password);
 
   React.useEffect(() => { if (user) router.replace("/"); }, [user, router]);
@@ -79,7 +80,16 @@ export default function Welcome() {
 <View style={{ gap: 6 }}><Txt variant="label" color={C.muted}>Form</Txt><View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>{FORM_OPTIONS.map((option) => <Chip key={option} label={option} active={form === option} onPress={() => setForm(option)} />)}</View></View></> : <Field label="Username or email" value={identifier} onChangeText={setIdentifier} placeholder="Username or you@example.com" autoCapitalize="none" autoCorrect={false} />}<Field label="Password" value={password} onChangeText={setPassword} placeholder={mode === "register" ? "8+ characters, upper/lowercase, symbol" : "Your password"} secureTextEntry autoCapitalize="none" autoCorrect={false} />
         {mode === "register" && password.length > 0 ? <View accessibilityRole="progressbar" accessibilityLabel={`Password strength: ${passwordAssessment.label}`} accessibilityValue={{ min: 0, max: 4, now: passwordAssessment.score }} style={{ gap: 7 }}><View style={{ flexDirection: "row", gap: 4 }}>{[1, 2, 3, 4].map((bar) => <View key={bar} style={{ flex: 1, height: 5, borderRadius: 3, backgroundColor: bar <= passwordAssessment.score ? (passwordAssessment.score <= 1 ? C.red : passwordAssessment.score === 2 ? C.cobalt : C.lime) : C.inkSoft }} />)}</View><Txt variant="caption" color={passwordAssessment.score <= 1 ? C.red : passwordAssessment.score === 2 ? C.muted : C.lime}>{passwordAssessment.label}. {passwordAssessment.hint}</Txt></View> : null}
         {mode === "login" ? <Pressable onPress={() => router.push("/forgot-password")} style={{ minHeight: 44, justifyContent: "center" }}><Txt variant="caption" color={C.cobalt}>Forgot password?</Txt></Pressable> : <Txt variant="caption" color={C.muted}>Use at least 8 characters, including a lowercase letter, an uppercase letter, and a special symbol. Avoid common or reused passwords. We’ll email a verification link before your first sign-in.</Txt>}
-        {message ? <Txt variant="caption" color={C.green}>{message}</Txt> : null}{error ? <Txt variant="caption" color={C.red}>{error}</Txt> : null}{verificationNeeded ? <Button title="Resend verification email" onPress={submit} loading={busy} variant="outline" small /> : null}<Button title={mode === "login" ? "Sign in" : "Create account"} icon="arrow-right" onPress={submit} loading={busy} variant="lime" />
+        {message ? <Txt variant="caption" color={C.green}>{message}</Txt> : null}{error ? <Txt variant="caption" color={C.red}>{error}</Txt> : null}  {verificationNeeded ? <Button title="Resend verification email" onPress={async () => {
+            setResending(true); setError("");
+            try {
+              const result = await Api.resendVerification(identifier.trim());
+              setMessage(result.message || "If an account needs verification, a new link has been sent.");
+            } catch (e) {
+              const err = e instanceof Error ? e : new Error("We couldn't resend the verification email. Please try again.");
+              setError(getUserMessage(err, "We couldn't resend the verification email. Please try again."));
+            } finally { setResending(false); }
+          }} loading={resending} variant="outline" small /> : null}<Button title={mode === "login" ? "Sign in" : "Create account"} icon="arrow-right" onPress={submit} loading={busy} variant="lime" />
       </View>
     </View>
     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, marginTop: 24 }}><BrandMark size={18} /><Txt variant="monoSm" color={C.faint}>Code is a team sport.</Txt></View>

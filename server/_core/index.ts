@@ -20,6 +20,8 @@ import { getSessionCsrfHash } from "./sessions";
 import { clearLegacySessionCookie } from "./cookies";
 import { createSecurityHeaders } from "./securityHeaders";
 import { createRequestIdMiddleware } from "./requestId";
+import { createApiRateLimitMiddleware } from "./apiRateLimit";
+import { redactForLog } from "./redact";
 import { recordErrorEvent } from "./errorEvents";
 import { seedDatabase } from "../seed";
 import { getDb, closeDb } from "../db";
@@ -129,6 +131,8 @@ async function startServer() {
   // sign-in popup need their own headers (Cross-Origin-Opener-Policy and
   // X-Frame-Options break the popup), so the page routes stay untouched.
   app.use(createRequestIdMiddleware());
+  // Phase 2: one shared limit for every API route. Health checks stay free.
+  app.use("/api", createApiRateLimitMiddleware());
   app.use("/api", createSecurityHeaders(process.env.NODE_ENV === "production"));
   app.use(createCorsMiddleware());
   // H5: the session cookie is SameSite=None for the embedded preview, so a
@@ -235,7 +239,13 @@ async function startServer() {
           metadata: { code: error.code },
         });
         const cause = error.cause instanceof Error ? error.cause.message : error.cause;
-        console.error("[trpc]", path, error.code, error.message, cause ? `| cause: ${String(cause)}` : "");
+        console.error(
+          "[trpc]",
+          path,
+          error.code,
+          redactForLog(error.message),
+          cause ? `| cause: ${redactForLog(String(cause))}` : "",
+        );
       },
     }),
   );

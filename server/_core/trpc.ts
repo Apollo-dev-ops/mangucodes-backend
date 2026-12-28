@@ -4,26 +4,21 @@ import superjson from "superjson";
 import type { TrpcContext } from "./context";
 import { withUserDb } from "./userScope";
 import { recordErrorEvent } from "./errorEvents";
-import { sanitizeTrpcMessage, categoryForTrpcCode } from "./safeErrors";
+import {
+  sanitizeTrpcMessage,
+  categoryForTrpcCode,
+  errorShapeWithTaxonomy,
+  tagErrorWithRequestId,
+} from "./safeErrors";
+import { IDEMPOTENCY_HEADER, idempotencyKeyFromHeader, withIdempotency } from "./idempotency";
+import { redactForLog } from "./redact";
 
 const t = initTRPC.context<TrpcContext>().create({
   transformer: superjson,
   errorFormatter({ shape, error }) {
-    // Never leak stack traces or internal details to the client. The message
-    // has already been sanitized in the middleware below; this is a final guard.
-    const safeMessage =
-      error instanceof TRPCError
-        ? sanitizeTrpcMessage(error.code, error.message)
-        : "Something went wrong while processing your request. Please try again.";
-    return {
-      ...shape,
-      message: safeMessage,
-      data: {
-        ...shape.data,
-        code: error.code,
-        httpStatus: shape.data?.httpStatus,
-      },
-    };
+    // Sanitize the message one last time, and send the client the taxonomy
+    // fields: category, retry rule and the correlation ID for this request.
+    return errorShapeWithTaxonomy(shape, error);
   },
 });
 
@@ -45,16 +40,38 @@ const withUserDatabase = t.middleware(async ({ ctx, next }) => {
  * reaches the client.
  */
 const safeErrorBoundary = t.middleware(async ({ ctx, next, path }) => {
-  try {
-    return await next();
-  } catch (err) {
+  /**
+   * tRPC v11 middleware `next()` returns a failed call as `{ ok: false,
+   * error }`; it does not throw. Both forms go through this function, so the
+   * boundary covers the resolver and the middlewares below it, including the
+   * database/RLS layer.
+   */
+  const safeFailure = (err: unknown) => {
+    // Attach the correlation ID before the formatter reads the error, so every
+    // failure the client sees carries the same ID as the server logs.
+    tagErrorWithRequestId(err, ctx?.requestId);
+
     if (err instanceof TRPCError) {
+      if (err.code === "INTERNAL_SERVER_ERROR") {
+        void recordErrorEvent({
+          level: "error",
+          message: err.message,
+          stack: err.stack ?? null,
+          route: path ? `/api/trpc/${path}` : "/api/trpc",
+          requestId: ctx?.requestId ?? null,
+          userId: ctx?.user?.id ?? null,
+          metadata: { code: err.code, category: categoryForTrpcCode(err.code) },
+        });
+      }
       const sanitized = sanitizeTrpcMessage(err.code, err.message);
       if (sanitized !== err.message) {
-        throw new TRPCError({ code: err.code, message: sanitized, cause: err });
+        const safe = new TRPCError({ code: err.code, message: sanitized, cause: err });
+        tagErrorWithRequestId(safe, ctx?.requestId);
+        return { ok: false as const, error: safe, marker: undefined as never };
       }
-      throw err;
+      return { ok: false as const, error: err, marker: undefined as never };
     }
+
     const message = err instanceof Error ? err.message : String(err);
     const stack = err instanceof Error ? err.stack ?? null : null;
     void recordErrorEvent({
@@ -66,19 +83,60 @@ const safeErrorBoundary = t.middleware(async ({ ctx, next, path }) => {
       userId: ctx?.user?.id ?? null,
       metadata: { code: "INTERNAL_SERVER_ERROR", category: categoryForTrpcCode("INTERNAL_SERVER_ERROR") },
     });
-    console.error("[trpc]", path, "INTERNAL_SERVER_ERROR", message);
-    throw new TRPCError({
+    console.error("[trpc]", path, "INTERNAL_SERVER_ERROR", redactForLog(message), ctx?.requestId ?? "");
+    const safe = new TRPCError({
       code: "INTERNAL_SERVER_ERROR",
       message: "Something went wrong while processing your request. Please try again.",
       cause: err,
     });
+    tagErrorWithRequestId(safe, ctx?.requestId);
+    return { ok: false as const, error: safe, marker: undefined as never };
+  };
+
+  try {
+    const result = await next();
+    return result.ok ? result : safeFailure(result.error);
+  } catch (err) {
+    return safeFailure(err);
   }
 });
 
-const baseProcedure = t.procedure.use(withUserDatabase).use(safeErrorBoundary);
+/**
+ * Replay-safe mutations. A mutation that carries an idempotency key is
+ * claimed before it runs; a repeat with the same key and input returns the
+ * first result, and a failed attempt frees the key for a retry.
+ */
+const idempotentMutation = t.middleware(async ({ ctx, next, type, path, getRawInput }) => {
+  if (type !== "mutation") return next();
+  const key = idempotencyKeyFromHeader(ctx.req?.headers?.[IDEMPOTENCY_HEADER]);
+  if (!key) return next();
+  const input = await getRawInput();
+  const scope = `${ctx.user?.id ?? 0}:${path ?? "unknown"}`;
+  const data = await withIdempotency<unknown>({
+    key,
+    scope,
+    input,
+    run: async () => {
+      const result = await next();
+      if (!result.ok) throw result.error;
+      return result.data;
+    },
+  });
+  // A replay has no downstream context to merge, and no input middleware in
+  // this chain needs the marker, so the marker stays empty.
+  return { ok: true, data, marker: undefined } as unknown as Awaited<ReturnType<typeof next>>;
+});
+
+// The safe error boundary is the outermost layer, so it also covers failures
+// of the database/RLS middleware itself, not only the resolver. A failure to
+// open the request transaction must get the same reference and message as a
+// failure inside a procedure.
+const baseProcedure = t.procedure.use(safeErrorBoundary).use(withUserDatabase).use(idempotentMutation);
 
 export const router = t.router;
 export const publicProcedure = baseProcedure;
+/** Test hook: the production procedure chain, including every middleware. */
+export const baseProcedureForTests = baseProcedure;
 
 const requireUser = t.middleware(async (opts) => {
   const { ctx, next } = opts;

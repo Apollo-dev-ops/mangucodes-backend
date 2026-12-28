@@ -1199,7 +1199,7 @@ function safeDisplayMessage(message?: string): string {
   return message;
 }
 
-export function ErrorView({ message, onRetry, title = "That didn't work" }: { message?: string; onRetry?: () => void; title?: string }) {
+export function ErrorView({ message, onRetry, title = "That didn't work", reference }: { message?: string; onRetry?: () => void; title?: string; reference?: string | null }) {
   const colors = useColors();
   return (
     <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.state}>
@@ -1213,6 +1213,11 @@ export function ErrorView({ message, onRetry, title = "That didn't work" }: { me
         {safeDisplayMessage(message)}
       </Txt>
       {onRetry ? <Button title="Try again" onPress={onRetry} variant="outline" small icon="refresh-cw" style={{ marginTop: 16 }} /> : null}
+      {reference ? (
+        <Txt variant="monoSm" color={colors.muted} center selectable style={{ marginTop: 12, maxWidth: 340 }}>
+          {reference}
+        </Txt>
+      ) : null}
     </View>
   );
 }

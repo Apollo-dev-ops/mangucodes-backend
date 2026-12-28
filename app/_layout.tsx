@@ -17,7 +17,7 @@ import { AuthProvider } from "@/hooks/use-auth";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { OfflineBanner } from "@/components/offline-banner";
 import { ToastProvider, showGlobalToast } from "@/components/toast-provider";
-import { getUserMessage } from "@/lib/userError";
+import { describeUserError, isRetryableError } from "@/lib/userError";
 import { useColors } from "@/hooks/use-colors";
 import { SafeAreaFrameContext, SafeAreaInsetsContext, SafeAreaProvider, initialWindowMetrics } from "react-native-safe-area-context";
 import type { EdgeInsets, Metrics, Rect } from "react-native-safe-area-context";
@@ -40,11 +40,22 @@ function AppShell() {
       onError: (error) => {
         // Surface a user-safe toast for every mutation failure so screens that do
         // not handle errors inline still inform the user. Screens with inline
-        // error text keep showing it as well.
-        showGlobalToast(getUserMessage(error), "danger");
+        // error text keep showing it as well. The correlation ID lets support
+        // find the server log for this exact failure.
+        const { message, requestId } = describeUserError(error);
+        showGlobalToast(requestId ? `${message} Reference: ${requestId}` : message, "danger");
       },
     }),
-    defaultOptions: { queries: { refetchOnWindowFocus: false, retry: 1, staleTime: 60_000, gcTime: 300_000 } },
+    defaultOptions: {
+      queries: {
+        refetchOnWindowFocus: false,
+        // Retry only failures that can succeed later: no answer, 408, 425,
+        // 429 and 5xx. A 4xx answer is not retried.
+        retry: (failureCount, error) => failureCount < 1 && isRetryableError(error),
+        staleTime: 60_000,
+        gcTime: 300_000,
+      },
+    },
   }));
   const [trpcClient] = useState(() => createTRPCClient());
   useEffect(() => {

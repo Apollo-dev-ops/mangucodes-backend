@@ -18,7 +18,13 @@ export function describeHttpStatus(status: number): string {
 }
 
 export class ApiError extends Error {
-  constructor(message: string, public readonly status: number, public readonly code?: string) {
+  constructor(
+    message: string,
+    public readonly status: number,
+    public readonly code?: string,
+    /** Correlation ID from the X-Request-Id response header. */
+    public readonly requestId?: string,
+  ) {
     super(message);
     this.name = "ApiError";
   }
@@ -51,10 +57,12 @@ export async function apiCall<T>(endpoint: string, options: RequestInit = {}): P
   }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
+    const requestId = response.headers?.get?.("x-request-id") ?? undefined;
     throw new ApiError(
       data?.message || describeHttpStatus(response.status),
       response.status,
       data?.code,
+      requestId,
     );
   }
   return data as T;
@@ -109,6 +117,13 @@ export async function verifyEmail(oobCode: string): Promise<{ verified: boolean 
   return apiCall<{ verified: boolean }>("/api/auth/verify-email", {
     method: "POST",
     body: JSON.stringify({ oobCode }),
+  });
+}
+
+export async function resendVerification(identifier: string) {
+  return apiCall<{ message: string }>("/api/auth/resend-verification", {
+    method: "POST",
+    body: JSON.stringify({ identifier }),
   });
 }
 

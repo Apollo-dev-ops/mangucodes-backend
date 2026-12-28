@@ -1807,6 +1807,24 @@ export const workspaces = pgTable(
   (table) => [index("workspaces_owner_idx").on(table.ownerId)],
 );
 
+/** Phase 1: stored results of keyed mutations, replayed for a retry. */
+export const idempotencyKeys = pgTable(
+  "idempotency_keys",
+  {
+    key: varchar("key", { length: 128 }).notNull(),
+    scope: varchar("scope", { length: 200 }).notNull(),
+    requestHash: varchar("requestHash", { length: 64 }).notNull(),
+    status: varchar("status", { length: 16 }).default("in_progress").notNull(),
+    response: jsonb("response"),
+    requestId: varchar("requestId", { length: 128 }),
+    createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+    expiresAt: timestamp("expiresAt", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    index("idempotency_keys_expires_idx").on(table.expiresAt),
+  ],
+);
+
 /* ------------------------------------------------------------------ Type exports */
 
 export type User = typeof users.$inferSelect;

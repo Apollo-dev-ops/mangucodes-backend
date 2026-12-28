@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { HapticTab } from "@/components/haptic-tab";
 import { ErrorView } from "@/components/kit";
+import { SectionErrorBoundary } from "@/components/error-boundary";
 import { F } from "@/constants/design";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { useResponsive } from "@/hooks/use-responsive";
@@ -46,6 +47,7 @@ export default function TabLayout() {
     );
   }
   return (
+    <SectionErrorBoundary title="This tab did not load">
     <Tabs
       screenOptions={{
         headerShown: false,
@@ -101,5 +103,6 @@ export default function TabLayout() {
       ))}
       <Tabs.Screen name="library" options={{ href: null }} />
     </Tabs>
+    </SectionErrorBoundary>
   );
 }

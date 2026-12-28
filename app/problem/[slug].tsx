@@ -6,11 +6,12 @@ import * as Haptics from "expo-haptics";
 import * as Linking from "expo-linking";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useState } from "react";
-import { Platform, Pressable, ScrollView, TextInput, View } from "react-native";
+import { Platform, Pressable, ScrollView, View } from "react-native";
 
 import { BackBar, Button, Card, Chip, ErrorView, LoadingView, Screen, Segmented, Txt } from "@/components/kit";
 import { AiCoach } from "@/components/ai-coach";
 import { Markdown } from "@/components/markdown";
+import { CodeEditor } from "@/components/code-editor";
 import { F, RADIUS } from "@/constants/design";
 import { useAuth } from "@/hooks/use-auth";
 import { timeAgo } from "@/lib/format";
@@ -212,18 +213,16 @@ export default function ProblemScreen() {
                   <Txt variant="monoSm" color={C.muted}>RESET</Txt>
                 </Pressable>
               </View>
-              <TextInput
+              <CodeEditor
                 value={code}
-                onChangeText={setCode}
-                multiline
-                autoCapitalize="none"
-                autoCorrect={false}
-                spellCheck={false}
-                textAlignVertical="top"
-                style={styles.editorInput}
+                onChange={setCode}
+                showLineNumbers={false}
+                minHeight={280}
+                context="practice"
                 selectionColor={C.lime}
                 placeholder="Write your solution here"
-                placeholderTextColor={C.muted}
+                containerStyle={{ borderWidth: 0, backgroundColor: C.code, borderRadius: RADIUS.md }}
+                inputStyle={{ color: C.codeText, fontFamily: F.mono, fontSize: 12.5, lineHeight: 20 }}
               />
             </View>
 

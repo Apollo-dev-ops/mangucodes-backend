@@ -13,6 +13,8 @@ import { registerSlackRoutes } from "./slack";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { handleCoachAssistStream } from "./coachStream";
+import { handleEditorComplete } from "./editorComplete";
+import { handleEditorAssistStream } from "./editorAssist";
 import { handleMikoChatStream } from "./mikoStream";
 import { createCorsMiddleware } from "./cors";
 import { createCsrfGuard, csrfTokenMatchesHash } from "./csrf";
@@ -196,6 +198,22 @@ async function startServer() {
     void handleCoachAssistStream(req, res).catch((error) => {
       console.error("[coach] stream failed", error instanceof Error ? error.message : error);
       if (!res.headersSent) res.status(500).json({ error: "The AI coach could not finish an answer this time. Please try again." });
+      else if (!res.writableEnded) res.end();
+    });
+  });
+
+  app.post("/api/editor/complete", (req, res) => {
+    void handleEditorComplete(req, res).catch((error) => {
+      console.error("[editor] complete failed", error instanceof Error ? error.message : error);
+      if (!res.headersSent) res.status(500).json({ error: "The completion service could not finish. Please try again." });
+      else if (!res.writableEnded) res.end();
+    });
+  });
+
+  app.post("/api/editor/assist", (req, res) => {
+    void handleEditorAssistStream(req, res).catch((error) => {
+      console.error("[editor] assist failed", error instanceof Error ? error.message : error);
+      if (!res.headersSent) res.status(500).json({ error: "The AI assistant could not finish. Please try again." });
       else if (!res.writableEnded) res.end();
     });
   });

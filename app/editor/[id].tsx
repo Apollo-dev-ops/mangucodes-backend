@@ -1,9 +1,10 @@
 import { Stack, useLocalSearchParams } from "expo-router";
-import { ActivityIndicator, Keyboard, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { useResponsive } from "@/hooks/use-responsive";
+import { CodeEditor } from "@/components/code-editor";
 
 const LANGUAGES = ["javascript", "typescript", "python", "cpp", "markdown"] as const;
 type Language = (typeof LANGUAGES)[number];
@@ -33,7 +34,7 @@ function versionsKey(id: string) {
 export default function EditorScreen() {
   const C = useDesignColors();
   const responsive = useResponsive();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, code: prefillCode, language: prefillLanguage } = useLocalSearchParams<{ id: string; code?: string; language?: string }>();
   const snippetId = (id ?? "").toString();
 
   const [loading, setLoading] = useState(true);
@@ -61,7 +62,11 @@ export default function EditorScreen() {
         setSavedAt(parsed.updatedAt ?? null);
         setVersion(parsed.version ?? 0);
       } else {
-        setCode("");
+        const seededCode = typeof prefillCode === "string" ? prefillCode : "";
+        const seededLang = typeof prefillLanguage === "string" && (LANGUAGES as readonly string[]).includes(prefillLanguage) ? (prefillLanguage as Language) : "javascript";
+        setCode(seededCode);
+        setLanguage(seededLang);
+        codeRef.current = seededCode;
         setSavedAt(null);
         setVersion(0);
       }
@@ -124,63 +129,7 @@ export default function EditorScreen() {
     setShowHistory(false);
   }, []);
 
-  // Keyboard shortcuts (web): Ctrl/Cmd+S save, Ctrl/Cmd+Enter format, Tab indent, Enter auto-indent.
-  useEffect(() => {
-    if (Platform.OS !== "web") return;
-    const handler = (e: KeyboardEvent) => {
-      const target = e.target as HTMLTextAreaElement | null;
-      if (!target || target.tagName !== "TEXTAREA") return;
-      if ((e.ctrlKey || e.metaKey) && (e.key === "s" || e.key === "S")) {
-        e.preventDefault();
-        void save();
-        return;
-      }
-      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
-        e.preventDefault();
-        format();
-        return;
-      }
-      if (e.key === "Tab") {
-        e.preventDefault();
-        const start = target.selectionStart ?? 0;
-        const end = target.selectionEnd ?? 0;
-        const value = target.value;
-        const next = value.slice(0, start) + "  " + value.slice(end);
-        setCode(next);
-        codeRef.current = next;
-        requestAnimationFrame(() => {
-          target.selectionStart = target.selectionEnd = start + 2;
-        });
-        return;
-      }
-      if (e.key === "Enter") {
-        e.preventDefault();
-        const start = target.selectionStart ?? 0;
-        const value = target.value;
-        const before = value.slice(0, start);
-        const after = value.slice(start);
-        const lineStart = before.lastIndexOf("\n") + 1;
-        const currentLine = before.slice(lineStart);
-        const indentMatch = currentLine.match(/^(\s*)/);
-        const indent = indentMatch ? indentMatch[1] : "";
-        const extra = /^\s*(if|for|while|function|class|\{)/.test(currentLine.trim()) ? "  " : "";
-        const insertion = "\n" + indent + extra;
-        const next = before + insertion + after;
-        setCode(next);
-        codeRef.current = next;
-        requestAnimationFrame(() => {
-          const pos = start + insertion.length;
-          target.selectionStart = target.selectionEnd = pos;
-        });
-        return;
-      }
-    };
-    (globalThis as any).document?.addEventListener("keydown", handler);
-    return () => (globalThis as any).document?.removeEventListener("keydown", handler);
-  }, [save, format]);
-
-  const lineCount = code === "" ? 1 : code.split("\n").length;
-  const lineNumbers = Array.from({ length: lineCount }, (_, i) => i + 1).join("\n");
+  // Shortcuts now live in CodeEditor (Ctrl/Cmd+S save, Ctrl/Cmd+Enter format, Tab/Enter indent).
 
   // Encode snippet as base64 so it cannot break out of the <script> tag in the sandboxed preview.
   const _btoa = (globalThis as any).btoa;
@@ -239,44 +188,18 @@ export default function EditorScreen() {
           ))}
         </View>
 
-        <View style={{ flexDirection: "row", borderWidth: 1, borderColor: C.line, borderRadius: 10, overflow: "hidden", backgroundColor: C.cream }}>
-          <Text
-            selectable={false}
-            style={{
-              paddingVertical: 12,
-              paddingHorizontal: 8,
-              fontFamily: Platform.OS === "web" ? "monospace" : undefined,
-              fontSize: 14,
-              lineHeight: 20,
-              color: C.faint,
-              textAlign: "right",
-              minWidth: 36,
-              backgroundColor: C.paper,
-            }}
-          >
-            {lineNumbers}
-          </Text>
-          <TextInput
-            value={code}
-            onChangeText={(v) => { setCode(v); codeRef.current = v; }}
-            multiline
-            scrollEnabled={false}
-            autoCapitalize="none"
-            autoCorrect={false}
-            spellCheck={false}
-            placeholder="// write your code here"
-            style={{
-              flex: 1,
-              minHeight: 240,
-              padding: 12,
-              fontFamily: Platform.OS === "web" ? "monospace" : undefined,
-              fontSize: 14,
-              lineHeight: 20,
-              color: C.ink,
-              textAlignVertical: "top",
-            }}
-          />
-        </View>
+        <CodeEditor
+          value={code}
+          onChange={(v) => { setCode(v); codeRef.current = v; }}
+          minHeight={240}
+          scrollEnabled={false}
+          onSave={() => void save()}
+          onRun={format}
+          placeholder="// write your code here"
+          containerStyle={{ borderColor: C.line, backgroundColor: C.cream }}
+          gutterStyle={{ color: C.faint, backgroundColor: C.paper }}
+          inputStyle={{ color: C.ink }}
+        />
 
         <View style={{ flexDirection: "row", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
           <Pressable

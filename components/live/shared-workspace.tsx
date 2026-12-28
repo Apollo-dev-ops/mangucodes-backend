@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { Linking, Pressable, ScrollView, TextInput, View } from "react-native";
 
 import { Button, Txt } from "@/components/kit";
+import { CodeEditor } from "@/components/code-editor";
 import { RADIUS } from "@/constants/design";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { trpc } from "@/lib/trpc";
@@ -93,24 +94,17 @@ export function SharedWorkspace({
   const editors = participants.filter((p) => p.role !== "audience").slice(0, 4);
 
   const codeEditor = (
-    <View style={{ flex: 1, minHeight: tall ? 320 : 120, flexDirection: "row", backgroundColor: C.code, borderRadius: RADIUS.md, overflow: "hidden" }}>
-      <ScrollView style={{ maxWidth: 46 }} contentContainerStyle={{ paddingVertical: 10, paddingHorizontal: 8, alignItems: "flex-end" }}>
-        {Array.from({ length: Math.max(lines, 1) }, (_, index) => (
-          <Txt key={index} variant="caption" color={C.faint} style={{ lineHeight: 22, fontFamily: "JetBrainsMono_400Regular" }}>{index + 1}</Txt>
-        ))}
-      </ScrollView>
-      <TextInput
-        value={draft}
-        onChangeText={setDraft}
-        editable={!readOnly}
-        multiline
-        textAlignVertical="top"
-        accessibilityLabel="Shared room editor"
-        placeholder={readOnly ? "Audience members can view this document." : "Write shared notes or code here…"}
-        placeholderTextColor={C.faint}
-        style={{ flex: 1, padding: 10, color: C.codeText, fontFamily: "JetBrainsMono_400Regular", fontSize: 13, lineHeight: 22, minHeight: 120 }}
-      />
-    </View>
+    <CodeEditor
+      value={draft}
+      onChange={setDraft}
+      readOnly={readOnly}
+      minHeight={tall ? 320 : 120}
+      accessibilityLabel="Shared room editor"
+      placeholder={readOnly ? "Audience members can view this document." : "Write shared notes or code here…"}
+      containerStyle={{ flex: 1, minHeight: tall ? 320 : 120, borderWidth: 0, backgroundColor: C.code, borderRadius: RADIUS.md }}
+      gutterStyle={{ color: C.faint, backgroundColor: C.code, fontFamily: "JetBrainsMono_400Regular", fontSize: 13, lineHeight: 22 }}
+      inputStyle={{ color: C.codeText, fontFamily: "JetBrainsMono_400Regular", fontSize: 13, lineHeight: 22 }}
+    />
   );
 
   const statusLine = status === "saving" ? "Saving…" : status === "saved" ? "Saved" : status === "conflict" ? "Newer changes exist" : status === "error" ? "Save failed" : "Autosave on";

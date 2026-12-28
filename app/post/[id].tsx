@@ -8,6 +8,7 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View 
 
 import { Avatar, BackBar, Card, Chip, ErrorView, LoadingView, Screen, Txt } from "@/components/kit";
 import { Markdown } from "@/components/markdown";
+import { CodeEditor } from "@/components/code-editor";
 import { F, RADIUS } from "@/constants/design";
 import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/components/toast-provider";
@@ -95,11 +96,24 @@ export default function PostScreen() {
           </View>
 
           {post.code ? (
-            <View style={styles.code}>
-              <Txt variant="monoSm" color={C.lime} style={{ marginBottom: 6 }}>{post.language ?? "code"}</Txt>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                <Txt variant="mono" color={C.codeText}>{post.code}</Txt>
-              </ScrollView>
+            <View style={{ marginTop: 14, gap: 8 }}>
+              <Txt variant="monoSm" color={C.lime}>{post.language ?? "code"}</Txt>
+              <CodeEditor
+                value={post.code}
+                readOnly
+                language={post.language ?? "javascript"}
+                context="commons"
+                showLineNumbers={false}
+                minHeight={120}
+                containerStyle={{ borderWidth: 0, backgroundColor: C.code, borderRadius: RADIUS.md }}
+                inputStyle={{ color: C.codeText, fontFamily: F.mono, fontSize: 12.5, lineHeight: 20 }}
+              />
+              <Pressable
+                onPress={() => router.push({ pathname: "/editor/[id]", params: { id: "new", code: post.code, language: post.language ?? "javascript" } })}
+                style={{ alignSelf: "flex-start", paddingHorizontal: 12, paddingVertical: 8, backgroundColor: C.cream, borderRadius: 8, borderWidth: 1, borderColor: C.line }}
+              >
+                <Txt variant="caption" color={C.ink} style={{ fontWeight: "600" }}>Open in editor</Txt>
+              </Pressable>
             </View>
           ) : null}
 

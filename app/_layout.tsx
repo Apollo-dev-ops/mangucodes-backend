@@ -95,7 +95,7 @@ function AppShell() {
               </Pressable>
             ) : null}
             <MobileHamburger />
-            <View nativeID="main-content" style={{ flex: 1 }}>
+            <View nativeID="main-content" tabIndex={-1 as any} style={{ flex: 1 }}>
             <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background }, animation: reduceMotion ? "none" : "slide_from_right" }}>
               <Stack.Screen name="(tabs)" />
             </Stack>

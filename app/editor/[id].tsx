@@ -182,6 +182,13 @@ export default function EditorScreen() {
   const lineCount = code === "" ? 1 : code.split("\n").length;
   const lineNumbers = Array.from({ length: lineCount }, (_, i) => i + 1).join("\n");
 
+  // Encode snippet as base64 so it cannot break out of the <script> tag in the sandboxed preview.
+  const _btoa = (globalThis as any).btoa;
+  const previewCodeB64 =
+    typeof _btoa === "function"
+      ? _btoa(unescape(encodeURIComponent(code)))
+      : "";
+
   if (loading) {
     return (
       <>
@@ -331,7 +338,7 @@ export default function EditorScreen() {
             <iframe
               title="sandboxed-preview"
               sandbox="allow-scripts"
-              srcDoc={`<!DOCTYPE html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline';"><style>body{font-family:monospace;margin:8px;color:#111;}</style></head><body><pre id="out"></pre><script>try { ${language === "javascript" ? code : `document.getElementById('out').textContent = ${JSON.stringify(code)}`}; } catch (e) { document.getElementById('out').textContent = String(e); }<\/script></body></html>`}
+              srcDoc={`<!DOCTYPE html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline';"><style>body{font-family:monospace;margin:8px;color:#111;}</style></head><body><pre id="out"></pre><script>try { var __code = atob("${previewCodeB64}"); if (${JSON.stringify(language)} === "javascript") { (0,eval)(__code); } else { document.getElementById('out').textContent = __code; } } catch (e) { document.getElementById('out').textContent = String(e); }<\/script></body></html>`}
               style={{ width: "100%", height: "100%", border: "none" } as any}
             />
           </View>

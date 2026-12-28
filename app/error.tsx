@@ -1,4 +1,4 @@
-import { Link, Stack, useLocalSearchParams } from "expo-router";
+import { Link, Stack } from "expo-router";
 import { Pressable, Text, View } from "react-native";
 import { useDesignColors } from "@/hooks/use-design-colors";
 

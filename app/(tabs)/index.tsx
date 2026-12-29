@@ -192,9 +192,9 @@ export default function HomeScreen() {
             <View style={{ width: 34, height: 34, borderRadius: 8, backgroundColor: C.cobaltSoft, alignItems: "center", justifyContent: "center" }}>
               <Feather name={item.icon} size={16} color={C.cobalt} />
             </View>
-            <View>
-              <Txt variant="bodyBold">{item.label}</Txt>
-              <Txt variant="caption" color={C.muted}>{item.hint}</Txt>
+            <View style={{ flexShrink: 1 }}>
+              <Txt variant="bodyBold" numberOfLines={1}>{item.label}</Txt>
+              <Txt variant="caption" color={C.muted} numberOfLines={1}>{item.hint}</Txt>
             </View>
           </Pressable>
         ))}

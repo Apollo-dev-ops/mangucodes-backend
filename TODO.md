@@ -28,7 +28,7 @@
 
 - [x] Migrate Home, Learn, Practice, Connect and Profile shells to the shared AETHER primitives without changing route URLs, APIs, authentication or data behavior. (All five shells use `Screen`, `Txt`, `Card`, `ListRow`, `Button`, `Chip`, `Badge` and `useDesignColors`; no raw hex in the shells. Accent fills now use `onAccent`.)
 - [x] Preserve the existing five-tab route structure and deep links; use accessible AETHER labels and expose Build, Compete, Reflect and Improve through the existing Explore destinations before adding routes. (Tab names and routes unchanged; Explore exposes Build, Compete, Reflect and Improve with labels.)
-- [ ] Verify light/dark rendering, responsive gutters, keyboard/focus behavior and no horizontal overflow at 360, 390, 768, 1024 and 1440px. (Static checks pass: typecheck and web build. Live breakpoint and dark-mode checks still need a signed-in browser session.)
+- [ ] Verify light/dark rendering, responsive gutters, keyboard/focus behavior and no horizontal overflow at 360, 390, 768, 1024 and 1440px. (Signed-in browser check: all five tabs at all five widths in light and dark showed no horizontal overflow. Fixed clipped Home Explore labels at 360 px. Keyboard/focus still to test.)
 
 ### Accessibility, performance and validation
 

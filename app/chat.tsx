@@ -7,6 +7,7 @@ import { Pressable, ScrollView, TextInput, View } from "react-native";
 
 import { Avatar, BackBar, Button, Dialog, EmptyState, ErrorView, LoadingView, Screen, SearchField, Txt } from "@/components/kit";
 import { Markdown } from "@/components/markdown";
+import { MessageComposer } from "@/components/message-composer";
 import { F, RADIUS } from "@/constants/design";
 import { useAuth } from "@/hooks/use-auth";
 import { useDesignColors } from "@/hooks/use-design-colors";
@@ -319,35 +320,17 @@ export default function ChatScreen() {
               </View>
             ) : null}
 
-            <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-end", maxWidth: 820, width: "100%", alignSelf: "center" }}>
-              <Pressable accessibilityRole="button" accessibilityLabel="Attach file" onPress={pickAttachment} style={({ pressed }) => [{ width: 44, height: 44, borderRadius: RADIUS.md, backgroundColor: C.subtle, alignItems: "center", justifyContent: "center" }, pressed && { backgroundColor: C.hover }]}>
-                <Feather name="paperclip" size={18} color={C.muted} />
-              </Pressable>
-              <TextInput
-                value={text}
-                onChangeText={setText}
-                placeholder="Write a message…"
-                placeholderTextColor={C.muted}
-                accessibilityLabel="Message"
-                style={{
-                  flex: 1,
-                  minHeight: 44,
-                  maxHeight: 120,
-                  borderWidth: 1,
-                  borderColor: C.line,
-                  borderRadius: RADIUS.md,
-                  paddingHorizontal: 12,
-                  paddingVertical: 10,
-                  color: C.foreground,
-                  backgroundColor: C.surface,
-                  fontFamily: F.sansRegular,
-                  fontSize: 14,
-                  lineHeight: 22,
-                }}
-                multiline
-              />
-              <Button title="Send" small icon="send" onPress={handleSend} loading={send.isPending || uploadAtt.isPending} />
-            </View>
+            <MessageComposer
+              value={text}
+              onChangeText={setText}
+              onSend={handleSend}
+              placeholder="Write a message…"
+              accessibilityLabel="Message"
+              busy={send.isPending || uploadAtt.isPending}
+              onAttach={pickAttachment}
+              disabled={declinedByOther}
+              style={{ maxWidth: 820, width: "100%", alignSelf: "center" }}
+            />
           </View>
         )}
       </View>

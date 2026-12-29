@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, TextInput, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
 
 import { Avatar, Txt } from "@/components/kit";
+import { MessageComposer } from "@/components/message-composer";
 import { RADIUS } from "@/constants/design";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { trpc } from "@/lib/trpc";
@@ -100,36 +101,18 @@ export function RoomChat({
 
       <View style={{ padding: 10, borderTopWidth: 1, borderTopColor: C.line }}>
         {error ? <Txt variant="caption" color={C.red} style={{ marginBottom: 6 }}>{error}</Txt> : null}
-        <TextInput
+        <MessageComposer
           value={text}
           onChangeText={setText}
-          placeholder="Message everyone in the room…"
-          placeholderTextColor={C.faint}
-          accessibilityLabel="Write a room message"
-          multiline
-          onSubmitEditing={() => {
+          onSend={() => {
             const content = text.trim();
             if (!content || send.isPending) return;
             send.mutate({ conversationId, content, contentFormat: "plain" });
           }}
-          style={{ minHeight: 44, maxHeight: 120, borderWidth: 1, borderColor: C.line, borderRadius: RADIUS.md, paddingHorizontal: 10, paddingVertical: 8, color: C.ink, backgroundColor: C.subtle }}
+          placeholder="Message everyone in the room…"
+          accessibilityLabel="Write a room message"
+          busy={send.isPending}
         />
-        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 7 }}>
-          <Txt variant="caption" color={C.faint}>Enter sends · Shift + Enter adds a line</Txt>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Send message"
-            disabled={send.isPending || !text.trim()}
-            onPress={() => {
-              const content = text.trim();
-              if (!content || send.isPending) return;
-              send.mutate({ conversationId, content, contentFormat: "plain" });
-            }}
-            style={{ paddingHorizontal: 13, paddingVertical: 7, borderRadius: RADIUS.sm, backgroundColor: text.trim() ? C.cobalt : C.line }}
-          >
-            <Txt variant="caption" color={text.trim() ? C.onAccent : C.muted}>{send.isPending ? "Sending…" : "Send"}</Txt>
-          </Pressable>
-        </View>
       </View>
     </View>
   );

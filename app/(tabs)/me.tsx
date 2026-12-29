@@ -70,6 +70,7 @@ export default function MeScreen() {
   const profile = trpc.profile.me.useQuery(undefined, { enabled: Boolean(user) });
   const learning = trpc.learn.myLearning.useQuery(undefined, { enabled: Boolean(user) });
   const notifications = trpc.notifications.list.useQuery(undefined, { enabled: Boolean(user) });
+  const session = trpc.auth.me.useQuery(undefined, { enabled: Boolean(user) });
   const utils = trpc.useUtils();
   const gutter = responsive.isMobile ? 16 : 24;
 
@@ -237,9 +238,12 @@ export default function MeScreen() {
     </>
   );
 
+  const canOpenAdmin = session.data?.role === "admin" || (me.staffRole !== undefined && me.staffRole !== "none");
+  const groups = MENU_GROUPS.filter((group) => group.label !== "Admin & access" || canOpenAdmin);
+
   const menu = (
     <>
-      {MENU_GROUPS.map((group) => (
+      {groups.map((group) => (
         <View key={group.label} style={{ marginTop: 18 }}>
           <Txt variant="label" color={C.muted} style={{ marginBottom: 8 }}>{group.label}</Txt>
           <Card padded={false}>
@@ -271,7 +275,7 @@ export default function MeScreen() {
 
   return (
     <Screen responsive={responsive}>
-      <BrandHeader right={<IconButton icon="settings" accessibilityLabel="Open settings" tone="ghost" onPress={() => router.push("/settings")} />} />
+      <BrandHeader />
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: 40 }}
         showsVerticalScrollIndicator={false}

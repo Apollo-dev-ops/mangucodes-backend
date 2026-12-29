@@ -14,6 +14,7 @@ import {
   Text,
   TextInput,
   TextInputProps,
+  useWindowDimensions,
   TextProps,
   TextStyle,
   View,
@@ -192,6 +193,7 @@ export function AssistantButton() {
 
 export function BackBar({ right, onBack, transparent }: { right?: React.ReactNode; onBack?: () => void; transparent?: boolean }) {
   const router = useRouter();
+  const { width } = useWindowDimensions();
   return (
     <View style={[styles.backBar, transparent && { backgroundColor: "transparent" }]}>
       <IconButton
@@ -199,115 +201,81 @@ export function BackBar({ right, onBack, transparent }: { right?: React.ReactNod
         accessibilityLabel="Go back"
         onPress={onBack ?? (() => (router.canGoBack() ? router.back() : router.replace("/(tabs)")))}
       />
-      <View style={{ flex: 1 }} />
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>{right}<AssistantButton /></View>
+      <BrandLockup size={22} />
+      <View style={{ flex: 1, minWidth: 0 }} />
+      {right && width >= 720 ? <View style={{ flexShrink: 0 }}>{right}</View> : null}
+      <HeaderActions compact={width < 600} />
     </View>
   );
 }
 
-/** Soft tile colours for the header shortcuts, so each button reads as its own chip. */
-const NAV_TINTS = ["tealSurface", "warningSurface", "successSurface", "errorSurface", "surfaceSecondary", "accentSurface"] as const;
-
-export function BrandHeader({ right }: { right?: React.ReactNode }) {
+export function HeaderActions({ compact }: { compact?: boolean }) {
   const colors = useColors();
   const router = useRouter();
-  const pathname = usePathname();
-  const { isMobile } = useResponsive();
   const { user } = useAuth();
   const authed = Boolean(user);
   const dashboard = trpc.home.dashboard.useQuery(undefined, { enabled: authed });
   const unread = dashboard.data?.unread ?? 0;
   const firstName = (dashboard.data?.profile?.displayName ?? user?.name ?? "friend").split(" ")[0];
   const avatar = dashboard.data?.profile?.avatar;
-  const [menuPath, setMenuPath] = useState<string | null>(null);
-  const menuOpen = isMobile && menuPath === pathname;
-
-  // A screen may pass one button or a fragment of buttons. Flatten it, then put
-  // each button on its own colour tile like the account and Copilot buttons.
-  const headerItems = React.Children.toArray(right).flatMap((child) => {
-    if (React.isValidElement(child) && child.type === React.Fragment) {
-      return React.Children.toArray((child.props as { children?: React.ReactNode }).children);
-    }
-    return [child];
-  });
-
-  // Standard right-hand contents, identical on every page (home baseline).
-  const standardItems: React.ReactNode[] = [
-    <IconButton key="search" icon="search" accessibilityLabel="Search" tone="ghost" onPress={() => router.push("/search")} />,
-    <IconButton key="messages" icon="message-square" accessibilityLabel="Messages" tone="ghost" onPress={() => router.push("/messages")} />,
-    <View key="notifications">
-      <IconButton icon="bell" accessibilityLabel={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"} tone="ghost" onPress={() => router.push("/notifications")} />
-      {unread > 0 ? (
-        <View style={{ position: "absolute", top: 6, right: 6, minWidth: 14, height: 14, borderRadius: 7, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center", paddingHorizontal: 3, borderWidth: 1.5, borderColor: colors.surface }}>
-          <Txt style={{ fontFamily: F.sansBold, fontSize: 8, lineHeight: 10, color: colors.onPrimary }}>{unread > 9 ? "9+" : unread}</Txt>
-        </View>
-      ) : null}
-    </View>,
-  ];
-
-  const avatarItem = (
-    <Pressable
-      key="account"
-      accessibilityRole="button"
-      accessibilityLabel={authed ? "Open profile" : "Sign in"}
-      onPress={() => router.push(authed ? "/(tabs)/me" : "/welcome")}
-      style={{ marginLeft: 4 }}
-    >
-      <Avatar avatar={avatar} name={firstName} size={36} />
-    </Pressable>
-  );
-
-  const items = [...headerItems, ...standardItems, avatarItem];
-
-  const tintedItems = items.map((item, index) => (
-    <View key={index} style={{ borderRadius: 22, backgroundColor: colors[NAV_TINTS[index % NAV_TINTS.length]] }}>
-      {React.isValidElement(item)
-        ? React.cloneElement(item as React.ReactElement<{ style?: StyleProp<ViewStyle> }>, {
-            style: { backgroundColor: "transparent", borderWidth: 0 },
-          })
-        : item}
-    </View>
-  ));
-
-  useEffect(() => {
-    if (!menuOpen || Platform.OS !== "web") return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setMenuPath(null);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [menuOpen]);
-
+  const size = compact ? 34 : 40;
   return (
-    <View style={[styles.brandHeader, { zIndex: 20 }]}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-        <BrandMark size={26} />
+    <View style={{ flexDirection: "row", alignItems: "center", gap: compact ? 0 : 4 }}>
+      <IconButton icon="search" accessibilityLabel="Search" tone="ghost" size={size} onPress={() => router.push("/search")} />
+      <IconButton icon="message-square" accessibilityLabel="Messages" tone="ghost" size={size} onPress={() => router.push("/messages")} />
+      <View>
+        <IconButton
+          icon="bell"
+          accessibilityLabel={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}
+          tone="ghost"
+          size={size}
+          onPress={() => router.push("/notifications")}
+        />
+        {unread > 0 ? (
+          <View style={{ position: "absolute", top: 2, right: 2, minWidth: 14, height: 14, borderRadius: 7, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center", paddingHorizontal: 3, borderWidth: 1.5, borderColor: colors.surface }}>
+            <Txt style={{ fontFamily: F.sansBold, fontSize: 8, lineHeight: 10, color: colors.onPrimary }}>{unread > 9 ? "9+" : unread}</Txt>
+          </View>
+        ) : null}
+      </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={authed ? "Open profile" : "Sign in"}
+        onPress={() => router.push(authed ? "/(tabs)/me" : "/welcome")}
+        hitSlop={4}
+        style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}
+      >
+        <Avatar avatar={avatar} name={firstName} size={compact ? 28 : 32} />
+      </Pressable>
+      <AssistantButton />
+    </View>
+  );
+}
+
+/** The brand block: the same mark and wordmark on every page. The wordmark is
+ *  dropped on narrow screens so the icon set never overlaps it. */
+export function BrandLockup({ size = 26 }: { size?: number }) {
+  const colors = useColors();
+  const { width } = useWindowDimensions();
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 0 }}>
+      <BrandMark size={size} />
+      {width >= 480 ? (
         <Txt variant="label" color={colors.foreground} style={{ fontFamily: F.display, fontSize: 13, lineHeight: 18, letterSpacing: 1.2 }}>
           MANGUCODES
         </Txt>
+      ) : null}
+    </View>
+  );
+}
+
+export function BrandHeader() {
+  const { width } = useWindowDimensions();
+  return (
+    <View style={[styles.brandHeader, { zIndex: 20 }]}>
+      <BrandLockup />
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 2, flexShrink: 1 }}>
+        <HeaderActions compact={width < 600} />
       </View>
-      {isMobile ? (
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <IconButton
-            icon={menuOpen ? "x" : "menu"}
-            accessibilityLabel={menuOpen ? "Close navigation menu" : "Open navigation menu"}
-            tone="ghost"
-            onPress={() => setMenuPath(menuOpen ? null : pathname)}
-            style={{ zIndex: 3 }}
-          />
-          {menuOpen ? (
-            <>
-              <Pressable accessibilityLabel="Close navigation menu" style={styles.navBackdrop} onPress={() => setMenuPath(null)} />
-              <View accessibilityLabel="Navigation menu" style={[styles.navMenu, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                {tintedItems}
-                <AssistantButton />
-              </View>
-            </>
-          ) : null}
-        </View>
-      ) : (
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>{tintedItems}<AssistantButton /></View>
-      )}
     </View>
   );
 }
@@ -1260,10 +1228,8 @@ export function Skeleton({ height = 16, width = "100%", style }: { height?: numb
 
 const styles = StyleSheet.create({
   screen: { flex: 1, width: "100%" },
-  backBar: { flexDirection: "row", alignItems: "center", paddingHorizontal: SPACE.md, paddingTop: SPACE.xs, paddingBottom: SPACE.xs, gap: SPACE.xs, minHeight: 52 },
-  brandHeader: { position: "relative", flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: SPACE.md, paddingTop: SPACE.xs, paddingBottom: SPACE.xs, minHeight: 56 },
-  navBackdrop: { position: "absolute", top: -100, left: -2000, right: -2000, bottom: -2000, zIndex: 1 },
-  navMenu: { position: "absolute", top: 52, right: 0, zIndex: 2, width: 260, flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 4, padding: 8, borderWidth: 1, borderRadius: RADIUS.lg, elevation: 6 },
+  backBar: { flexDirection: "row", alignItems: "center", paddingHorizontal: SPACE.sm, paddingTop: SPACE.xs, paddingBottom: SPACE.xs, gap: 4, minHeight: 52 },
+  brandHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: SPACE.xs, paddingHorizontal: SPACE.md, paddingTop: SPACE.xs, paddingBottom: SPACE.xs, minHeight: 56 },
   iconButton: { alignItems: "center", justifyContent: "center" },
   assistantButton: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   button: { minHeight: 44, borderRadius: RADIUS.md, paddingHorizontal: SPACE.md, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },

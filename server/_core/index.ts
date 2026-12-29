@@ -133,6 +133,22 @@ async function startServer() {
   // sign-in popup need their own headers (Cross-Origin-Opener-Policy and
   // X-Frame-Options break the popup), so the page routes stay untouched.
   app.use(createRequestIdMiddleware());
+  // A slow API call leaves a trace. Any call above one second logs its method,
+  // route, status and duration, with the request id, so a slow screen can be
+  // traced from the server log. The query string is dropped: it can carry
+  // personal data.
+  const SLOW_REQUEST_MS = 1000;
+  app.use("/api", (req, res, next) => {
+    const startedAt = Date.now();
+    res.on("finish", () => {
+      const duration = Date.now() - startedAt;
+      if (duration < SLOW_REQUEST_MS) return;
+      const pathOnly = (req.originalUrl || req.path || "").split("?")[0];
+      const requestId = (req as express.Request & { requestId?: string }).requestId;
+      console.warn(`[timing] slow ${req.method} ${pathOnly} ${res.statusCode} ${duration}ms${requestId ? ` request=${requestId}` : ""}`);
+    });
+    next();
+  });
   // Phase 2: one shared limit for every API route. Health checks stay free.
   app.use("/api", createApiRateLimitMiddleware());
   app.use("/api", createSecurityHeaders(process.env.NODE_ENV === "production"));

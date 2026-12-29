@@ -849,16 +849,60 @@ export const appRouter = router({
   home: router({
     dashboard: protectedProcedure.query(async ({ ctx }) => {
       const db = await requireDb();
+      // The dashboard used to run its reads one after another, so the remote
+      // database latency added up to about 5 seconds. Reads that do not depend
+      // on each other now run together.
       const profile = await getProfileFor(db, ctx.user.id);
-      const engagement = profile ? await engagementFor(db, ctx.user.id, profile.dailyGoal) : null;
-
-      const enrollmentRows = await db
-        .select({ enrollment: enrollments, path: learningPaths })
-        .from(enrollments)
-        .innerJoin(learningPaths, eq(enrollments.pathId, learningPaths.id))
-        .where(eq(enrollments.userId, ctx.user.id))
-        .orderBy(desc(enrollments.createdAt))
-        .limit(1);
+      const now = new Date();
+      const [
+        engagement,
+        enrollmentRows,
+        contestRows,
+        eventRows,
+        feedRows,
+        unreadRows,
+        announcementRows,
+        followingRows,
+      ] = await Promise.all([
+        profile ? engagementFor(db, ctx.user.id, profile.dailyGoal) : Promise.resolve(null),
+        db
+          .select({ enrollment: enrollments, path: learningPaths })
+          .from(enrollments)
+          .innerJoin(learningPaths, eq(enrollments.pathId, learningPaths.id))
+          .where(eq(enrollments.userId, ctx.user.id))
+          .orderBy(desc(enrollments.createdAt))
+          .limit(1),
+        db
+          .select()
+          .from(contests)
+          .where(and(eq(contests.status, "scheduled"), gte(contests.startsAt, now)))
+          .orderBy(asc(contests.startsAt))
+          .limit(1),
+        db
+          .select()
+          .from(clubEvents)
+          .where(and(eq(clubEvents.status, "scheduled"), gte(clubEvents.startsAt, now)))
+          .orderBy(asc(clubEvents.startsAt))
+          .limit(2),
+        db
+          .select({ post: posts, author: publicAuthor })
+          .from(posts)
+          .innerJoin(profiles, eq(posts.userId, profiles.userId))
+          .orderBy(desc(posts.createdAt))
+          .limit(8),
+        db.select({ c: count() }).from(notifications).where(and(eq(notifications.userId, ctx.user.id), eq(notifications.read, false))),
+        db
+          .select({ post: posts, author: publicAuthor })
+          .from(posts)
+          .innerJoin(profiles, eq(posts.userId, profiles.userId))
+          .where(eq(posts.kind, "announcement"))
+          .orderBy(desc(posts.createdAt))
+          .limit(2),
+        db
+          .select({ c: count() })
+          .from(userFollows)
+          .where(and(eq(userFollows.followerId, ctx.user.id), eq(userFollows.status, "accepted"))),
+      ]);
 
       let continuePath = null;
       if (enrollmentRows[0]) {
@@ -879,46 +923,11 @@ export const appRouter = router({
         };
       }
 
-      const now = new Date();
-      const contestRows = await db
-        .select()
-        .from(contests)
-        .where(and(eq(contests.status, "scheduled"), gte(contests.startsAt, now)))
-        .orderBy(asc(contests.startsAt))
-        .limit(1);
-      const eventRows = await db
-        .select()
-        .from(clubEvents)
-        .where(and(eq(clubEvents.status, "scheduled"), gte(clubEvents.startsAt, now)))
-        .orderBy(asc(clubEvents.startsAt))
-        .limit(2);
-
-      const feedRows = await db
-        .select({ post: posts, author: publicAuthor })
-        .from(posts)
-        .innerJoin(profiles, eq(posts.userId, profiles.userId))
-        .orderBy(desc(posts.createdAt))
-        .limit(8);
       const counts = await countsForPosts(db, feedRows.map((row) => row.post.id), ctx.user.id);
       const trending = feedRows
         .map((row) => ({ ...row, score: hotScore(row.post, counts.votes.get(row.post.id) ?? 0, counts.comments.get(row.post.id) ?? 0) }))
         .sort((a, b) => b.score - a.score)
         .slice(0, 3);
-
-      const [unreadRows, announcementRows, followingRows] = await Promise.all([
-        db.select({ c: count() }).from(notifications).where(and(eq(notifications.userId, ctx.user.id), eq(notifications.read, false))),
-        db
-          .select({ post: posts, author: publicAuthor })
-          .from(posts)
-          .innerJoin(profiles, eq(posts.userId, profiles.userId))
-          .where(eq(posts.kind, "announcement"))
-          .orderBy(desc(posts.createdAt))
-          .limit(2),
-        db
-          .select({ c: count() })
-          .from(userFollows)
-          .where(and(eq(userFollows.followerId, ctx.user.id), eq(userFollows.status, "accepted"))),
-      ]);
 
       return {
         profile: profile ? profileDto(profile) : null,
@@ -1122,10 +1131,11 @@ export const appRouter = router({
         if (input?.difficulty) conditions.push(eq(problems.difficulty, input.difficulty));
         if (input?.q) conditions.push(or(ilike(problems.title, `%${input.q}%`), ilike(problems.topic, `%${input.q}%`), ilike(problems.categories, `%${input.q}%`), ilike(problems.externalId, `%${input.q}%`))!);
         const where = and(...conditions);
-        const [totalRow] = await db.select({ total: count() }).from(problems).where(where);
         const page = input?.page ?? 1;
         const pageSize = input?.limit ?? 30;
-        const rows = await db
+        const [totalRows, rows, subs, topicRows] = await Promise.all([
+          db.select({ total: count() }).from(problems).where(where),
+          db
           .select({
             id: problems.id,
             title: problems.title,
@@ -1142,18 +1152,22 @@ export const appRouter = router({
           .where(where)
           .orderBy(asc(problems.id))
           .limit(pageSize)
-          .offset((page - 1) * pageSize);
-        let solved = new Set<number>();
-        let attempted = new Set<number>();
-        if (ctx.user) {
-          const subs = await db
-            .select({ problemId: practiceSubmissions.problemId, status: practiceSubmissions.status })
-            .from(practiceSubmissions)
-            .where(eq(practiceSubmissions.userId, ctx.user.id));
-          solved = new Set(subs.filter((s) => s.status === "reviewed").map((s) => s.problemId));
-          attempted = new Set(subs.map((s) => s.problemId));
-        }
-        const topicRows = await db.select({ topic: problems.topic, categories: problems.categories }).from(problems).where(and(eq(problems.status, "published"), ...(input?.platform && input.platform !== "all" ? [eq(problems.platform, input.platform)] : []))).orderBy(asc(problems.topic));
+          .offset((page - 1) * pageSize),
+          ctx.user
+            ? db
+                .select({ problemId: practiceSubmissions.problemId, status: practiceSubmissions.status })
+                .from(practiceSubmissions)
+                .where(eq(practiceSubmissions.userId, ctx.user.id))
+            : Promise.resolve([] as { problemId: number; status: string }[]),
+          db
+            .select({ topic: problems.topic, categories: problems.categories })
+            .from(problems)
+            .where(and(eq(problems.status, "published"), ...(input?.platform && input.platform !== "all" ? [eq(problems.platform, input.platform)] : [])))
+            .orderBy(asc(problems.topic)),
+        ]);
+        const totalRow = totalRows[0];
+        const solved = new Set(subs.filter((s) => s.status === "reviewed").map((s) => s.problemId));
+        const attempted = new Set(subs.map((s) => s.problemId));
         const topics = Array.from(new Set(topicRows.flatMap((row) => {
           try { return [row.topic, ...JSON.parse(row.categories ?? "[]") as string[]]; } catch { return [row.topic]; }
         }))).sort((a, b) => a.localeCompare(b));

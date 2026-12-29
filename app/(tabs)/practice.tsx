@@ -47,7 +47,7 @@ export default function PracticeScreen() {
 
   return (
     <Screen responsive={responsive}>
-      <BrandHeader right={<IconButton icon="award" accessibilityLabel="Open leaderboard" tone="ghost" onPress={() => router.push("/leaderboard")} />} />
+      <BrandHeader />
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: 40 }}
         showsVerticalScrollIndicator={false}

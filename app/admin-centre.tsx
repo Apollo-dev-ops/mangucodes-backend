@@ -54,6 +54,8 @@ export default function AdminCentreScreen() {
   const responsive = useResponsive();
   const { user } = useAuth();
   const me = trpc.auth.me.useQuery(undefined, { enabled: Boolean(user) });
+  const isAdmin = me.data?.role === "admin";
+  const canUseAdmin = isAdmin;
   const router = useRouter();
   const gutter = responsive.horizontalGutter;
 
@@ -69,6 +71,20 @@ export default function AdminCentreScreen() {
     );
   }
 
+  if (!me.isLoading && !canUseAdmin) {
+    return (
+      <Screen responsive={responsive}>
+        <BackBar />
+        <View style={{ padding: 24 }}>
+          <Txt variant="heading">You do not have access.</Txt>
+          <Txt variant="body" color={C.muted} style={{ marginTop: 6 }}>
+            Admin tools are for platform administrators and staff only. Ask a club organiser if you need access.
+          </Txt>
+        </View>
+      </Screen>
+    );
+  }
+
   return (
     <Screen responsive={responsive}>
       <BackBar />
@@ -79,7 +95,7 @@ export default function AdminCentreScreen() {
           Roles, approvals, expiry and history. Each screen checks your permissions.
         </Txt>
 
-        {([me.data?.role === "admin" ? AI_PLATFORM : null, me.data?.role === "admin" ? OPERATIONAL : null, ...SECTIONS].filter(Boolean) as Section[]).map((section) => (
+        {([isAdmin ? AI_PLATFORM : null, isAdmin ? OPERATIONAL : null, ...(isAdmin ? SECTIONS : SECTIONS.map((section) => ({ ...section, items: section.items.filter((item) => item.route !== "/platform-staff" && item.route !== "/scope-access" && item.route !== "/audit-centre") })))].filter(Boolean) as Section[]).map((section) => (
           <View key={section.label} style={{ marginTop: 18 }}>
             <Txt variant="label" color={C.muted} style={{ marginBottom: 8 }}>{section.label}</Txt>
             <Card padded={false}>

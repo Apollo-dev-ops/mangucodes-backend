@@ -7,6 +7,7 @@ import React, { useState } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from "react-native";
 
 import { Avatar, BackBar, Card, Chip, ErrorView, LoadingView, Screen, Txt } from "@/components/kit";
+import { MessageComposer } from "@/components/message-composer";
 import { Markdown } from "@/components/markdown";
 import { CodeEditor } from "@/components/code-editor";
 import { F, RADIUS } from "@/constants/design";
@@ -189,29 +190,19 @@ export default function PostScreen() {
           </View>
         </ScrollView>
 
-        <View style={styles.composer}>
-          <TextInput
+        <View style={{ paddingHorizontal: 16, paddingTop: 8 }}>
+          <MessageComposer
             value={comment}
             onChangeText={setComment}
-            placeholder={user ? "Write a reply…" : "Sign in to reply"}
-            placeholderTextColor={C.faint}
-            editable={Boolean(user)}
-            multiline
-            style={styles.input}
-            onFocus={() => {
-              if (!user) router.push("/welcome");
-            }}
-          />
-          <Pressable
-            accessibilityLabel="Send reply"
-            onPress={() => {
-              if (!user) return router.push("/welcome");
+            onSend={() => {
+              if (!user) return void router.push("/welcome");
               if (comment.trim().length) addComment.mutate({ postId, body: comment.trim() });
             }}
-            style={({ pressed }) => [styles.send, (!comment.trim() || addComment.isPending) && { opacity: 0.4 }, pressed && { opacity: 0.7 }]}
-          >
-            <Feather name="arrow-up" size={19} color={C.onAccent} />
-          </Pressable>
+            placeholder={user ? "Write a reply…" : "Sign in to reply"}
+            accessibilityLabel="Write a reply"
+            disabled={!user}
+            busy={addComment.isPending}
+          />
         </View>
       </KeyboardAvoidingView>
     </Screen>

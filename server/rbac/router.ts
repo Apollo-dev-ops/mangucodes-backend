@@ -152,6 +152,17 @@ export const rbacRouter = router({
       .input(z.object({ scopeType: z.string(), scopeId: z.number().int().optional(), principalId: z.number().int().optional() }))
       .query(async ({ ctx, input }) => {
         const db = await requireDb();
+        // A member may read their own assignments. Anything wider needs a
+        // platform administrator or a manager of that community.
+        const own = input.principalId !== undefined && input.principalId === ctx.user.id;
+        if (!own && ctx.user.role !== "admin") {
+          const manager =
+            input.scopeType === "community" && input.scopeId !== undefined
+              ? await getCommunityMembership(db, input.scopeId, ctx.user.id)
+              : null;
+          const isManager = !!manager && manager.status === "active" && (manager.role === "owner" || manager.role === "admin");
+          if (!isManager) throw new TRPCError({ code: "FORBIDDEN", message: "You do not have permission to view role assignments." });
+        }
         const conditions = [eq(roleAssignments.scopeType, input.scopeType as any)];
         if (input.scopeId !== undefined) conditions.push(eq(roleAssignments.scopeId, input.scopeId));
         if (input.principalId !== undefined) conditions.push(eq(roleAssignments.principalId, input.principalId));
@@ -371,6 +382,16 @@ export const rbacRouter = router({
       .input(z.object({ scopeType: z.string().optional(), scopeId: z.number().int().optional(), limit: z.number().int().min(1).max(200).default(50) }))
       .query(async ({ ctx, input }) => {
         const db = await requireDb();
+        // The role audit log is staff material. Platform administrators see all
+        // of it. A community owner or admin sees only their own community.
+        if (ctx.user.role !== "admin") {
+          if (input.scopeType !== "community" || input.scopeId === undefined) {
+            throw new TRPCError({ code: "FORBIDDEN", message: "Administrators only." });
+          }
+          const membership = await getCommunityMembership(db, input.scopeId, ctx.user.id);
+          const isManager = !!membership && membership.status === "active" && (membership.role === "owner" || membership.role === "admin");
+          if (!isManager) throw new TRPCError({ code: "FORBIDDEN", message: "You do not have permission to view this audit log." });
+        }
         const conditions: any[] = [];
         if (input.scopeType) conditions.push(eq(roleAuditLog.scopeType, input.scopeType as any));
         if (input.scopeId !== undefined) conditions.push(eq(roleAuditLog.scopeId, input.scopeId));

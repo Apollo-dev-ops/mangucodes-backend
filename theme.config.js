@@ -44,6 +44,11 @@ const themeColors = {
   codeBackground: { light: "#15161D", dark: "#0E0F14" },
   codeForeground: { light: "#F1F4FA", dark: "#E6E8F2" },
 
+  // Media overlays stay dark in both themes so labels stay readable on video
+  scrim: { light: "rgba(8,8,11,0.69)", dark: "rgba(8,8,11,0.69)" },
+  scrimSoft: { light: "rgba(8,8,11,0.40)", dark: "rgba(8,8,11,0.40)" },
+  onScrim: { light: "#FFFFFF", dark: "#FFFFFF" },
+
   // Aliases kept for existing consumers
   warmAccent: { light: "#135E71", dark: "#4C9EAA" },
   ochre: { light: "#A66A19", dark: "#E7B65F" },

@@ -3,11 +3,12 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, Share, TextInput, View } from "react-native";
 
-import { BackBar, Button, EmptyState, ErrorView, LoadingView, Screen, Txt } from "@/components/kit";
+import { BackBar, Button, EmptyState, ErrorView, Field, LoadingView, Screen, Txt } from "@/components/kit";
 import { SharedWorkspace, type WorkspaceTab } from "@/components/live/shared-workspace";
 import { RoomChat } from "@/components/live/room-chat";
 import { RADIUS } from "@/constants/design";
 import { useAuth } from "@/hooks/use-auth";
+import { useColors } from "@/hooks/use-colors";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { useResponsive } from "@/hooks/use-responsive";
 import { trpc } from "@/lib/trpc";
@@ -70,8 +71,8 @@ function CardButton({ label, icon, active, danger, onPress, disabled, accessibil
         opacity: disabled ? 0.5 : 1,
       })}
     >
-      <Feather name={icon} size={18} color={danger ? "#fff" : active ? C.cobalt : C.ink} />
-      <Txt variant="caption" color={danger ? "#fff" : active ? C.cobalt : C.ink}>{label}</Txt>
+      <Feather name={icon} size={18} color={danger ? C.onPrimary : active ? C.cobalt : C.ink} />
+      <Txt variant="caption" color={danger ? C.onPrimary : active ? C.cobalt : C.ink}>{label}</Txt>
     </Pressable>
   );
 }
@@ -90,6 +91,7 @@ function Lobby({
   onJoin: (options: { muted: boolean; cameraOn: boolean; passcode?: string; cameraId?: string; microphoneId?: string }) => void;
 }) {
   const C = useDesignColors();
+  const dark = useColors("dark");
   const responsive = useResponsive();
   const [micOn, setMicOn] = useState(true);
   const [camOn, setCamOn] = useState(Platform.OS === "web");
@@ -217,11 +219,11 @@ function Lobby({
           <View style={{ marginTop: 16, gap: 16 }}>
             <View style={{ aspectRatio: 16 / 10, borderRadius: RADIUS.lg, overflow: "hidden", backgroundColor: C.code, borderWidth: 1, borderColor: C.line }}>
               {preview}
-              <View style={{ position: "absolute", left: 9, bottom: 9, backgroundColor: "#000000b0", paddingHorizontal: 7, paddingVertical: 4, borderRadius: 6 }}>
-                <Txt variant="caption" color="#fff">You</Txt>
+              <View style={{ position: "absolute", left: 9, bottom: 9, backgroundColor: C.scrim, paddingHorizontal: 7, paddingVertical: 4, borderRadius: RADIUS.sm }}>
+                <Txt variant="caption" color={C.onScrim}>You</Txt>
               </View>
-              <View style={{ position: "absolute", left: 9, top: 9, backgroundColor: "#000000b0", paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6 }}>
-                <Txt variant="caption" color="#7ee2bb">{camOn ? "CAMERA PREVIEW" : "CAMERA OFF"}</Txt>
+              <View style={{ position: "absolute", left: 9, top: 9, backgroundColor: C.scrim, paddingHorizontal: 7, paddingVertical: 3, borderRadius: RADIUS.sm }}>
+                <Txt variant="caption" color={dark.success}>{camOn ? "CAMERA PREVIEW" : "CAMERA OFF"}</Txt>
               </View>
             </View>
 
@@ -271,18 +273,13 @@ function Lobby({
             ) : null}
 
             {needsPasscode ? (
-              <View style={{ gap: 5 }}>
-                <Txt variant="caption" color={C.muted}>ROOM PASSCODE</Txt>
-                <TextInput
-                  value={passcode}
-                  onChangeText={setPasscode}
-                  secureTextEntry
-                  accessibilityLabel="Room passcode"
-                  placeholder="Enter the room passcode"
-                  placeholderTextColor={C.faint}
-                  style={{ borderWidth: 1, borderColor: C.line, borderRadius: RADIUS.sm, paddingHorizontal: 10, paddingVertical: 9, color: C.ink, backgroundColor: C.subtle }}
-                />
-              </View>
+              <Field
+                label="Room passcode"
+                value={passcode}
+                onChangeText={setPasscode}
+                secureTextEntry
+                placeholder="Enter the room passcode"
+              />
             ) : null}
 
             {permissionError ? <Txt variant="caption" color={C.amber}>{permissionError}</Txt> : null}
@@ -503,6 +500,7 @@ type ShellProps = {
 
 function RoomShell(props: ShellProps) {
   const C = useDesignColors();
+  const dark = useColors("dark");
   const responsive = useResponsive();
   const router = useRouter();
   const {
@@ -574,11 +572,11 @@ function RoomShell(props: ShellProps) {
             </View>
           </View>
         )}
-        <View style={{ position: "absolute", left: 7, bottom: 7, flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: "#000000b0", paddingHorizontal: 6, paddingVertical: 3, borderRadius: 6, maxWidth: "85%" }}>
-          <Txt variant="caption" color="#fff" numberOfLines={1}>{participant.userId === meId ? "You" : participant.name ?? `Member #${participant.userId}`}</Txt>
-          {participant.role === "host" ? <Txt variant="caption" color="#ffd27a">HOST</Txt> : null}
-          {participant.handRaised ? <Txt variant="caption" color="#ffd27a">✋</Txt> : null}
-          <Feather name={participant.muted ? "mic-off" : "mic"} size={11} color={participant.muted ? "#ff9aa2" : "#8be3bf"} />
+        <View style={{ position: "absolute", left: 7, bottom: 7, flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: C.scrim, paddingHorizontal: 6, paddingVertical: 3, borderRadius: RADIUS.sm, maxWidth: "85%" }}>
+          <Txt variant="caption" color={C.onScrim} numberOfLines={1}>{participant.userId === meId ? "You" : participant.name ?? `Member #${participant.userId}`}</Txt>
+          {participant.role === "host" ? <Txt variant="caption" color={dark.warning}>HOST</Txt> : null}
+          {participant.handRaised ? <Txt variant="caption" color={dark.warning}>✋</Txt> : null}
+          <Feather name={participant.muted ? "mic-off" : "mic"} size={11} color={participant.muted ? dark.error : dark.success} />
         </View>
       </View>
     );
@@ -796,7 +794,7 @@ function RoomShell(props: ShellProps) {
           accessibilityRole="button"
           accessibilityLabel="Close room menu"
           onPress={() => setSidebarOpen(false)}
-          style={{ position: "absolute", inset: 0, zIndex: 55, elevation: 11, backgroundColor: "#00000066" }}
+          style={{ position: "absolute", inset: 0, zIndex: 55, elevation: 11, backgroundColor: C.scrimSoft }}
         >
           <View style={{ width: 270, height: "100%", backgroundColor: C.surface, padding: 12 }}>{sidebar}</View>
         </Pressable>

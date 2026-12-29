@@ -54,5 +54,8 @@ export function useDesignColors() {
     errorSurface: colors.errorSurface,
     info: colors.info,
     infoSurface: colors.infoSurface,
+    scrim: colors.scrim,
+    scrimSoft: colors.scrimSoft,
+    onScrim: colors.onScrim,
   } as const;
 }

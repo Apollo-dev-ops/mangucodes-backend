@@ -1,9 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 
-import { Avatar, Txt } from "@/components/kit";
+import { Avatar, Button, Txt } from "@/components/kit";
 import { MessageComposer } from "@/components/message-composer";
-import { RADIUS } from "@/constants/design";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { trpc } from "@/lib/trpc";
 
@@ -71,7 +70,7 @@ export function RoomChat({
         {messages.isError ? (
           <View style={{ gap: 6 }}>
             <Txt variant="caption" color={C.red}>Could not load messages.</Txt>
-            <Pressable accessibilityRole="button" onPress={() => messages.refetch()}><Txt variant="caption" color={C.cobalt}>Retry</Txt></Pressable>
+            <Button title="Retry" variant="outline" small onPress={() => messages.refetch()} style={{ alignSelf: "flex-start" }} />
           </View>
         ) : null}
         {!messages.isLoading && !messages.isError && (messages.data ?? []).length === 0 ? (

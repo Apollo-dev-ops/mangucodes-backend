@@ -26,6 +26,9 @@ export const themeColors: {
   tealSurface: { light: string; dark: string };
   codeBackground: { light: string; dark: string };
   codeForeground: { light: string; dark: string };
+  scrim: { light: string; dark: string };
+  scrimSoft: { light: string; dark: string };
+  onScrim: { light: string; dark: string };
   warmAccent: { light: string; dark: string };
   ochre: { light: string; dark: string };
 };

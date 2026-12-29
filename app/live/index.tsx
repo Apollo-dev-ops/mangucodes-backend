@@ -1,8 +1,8 @@
 import { useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
-import { Pressable, ScrollView, TextInput, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
 
-import { BackBar, Button, Card, EmptyState, ErrorView, LoadingView, Screen, Txt } from "@/components/kit";
+import { BackBar, Badge, Button, Card, EmptyState, ErrorView, Field, LoadingView, Screen, Segmented, Txt } from "@/components/kit";
 import { CommonsRail } from "@/components/commons-rail";
 import { useAuth } from "@/hooks/use-auth";
 import { useDesignColors } from "@/hooks/use-design-colors";
@@ -36,9 +36,7 @@ function RoomRow({ room, onOpen }: { room: RoomSummary; onOpen: () => void }) {
     >
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
         <Txt variant="bodyBold" style={{ flex: 1 }} numberOfLines={1}>{room.name}</Txt>
-        <Txt variant="caption" color={room.visibility === "private" ? C.amber : C.green}>
-          {room.visibility === "private" ? "Private" : "Open"}
-        </Txt>
+        <Badge label={room.visibility === "private" ? "Private" : "Open"} tone={room.visibility === "private" ? "warning" : "success"} />
       </View>
       {room.topic ? <Txt variant="caption" color={C.muted} numberOfLines={1}>{room.topic}</Txt> : null}
     </Pressable>
@@ -124,45 +122,19 @@ export default function LiveRoomsHub() {
 
       <Card style={{ padding: 14, gap: 8 }}>
         <Txt variant="bodyBold">Start a room</Txt>
-        <TextInput
-          value={name}
-          onChangeText={setName}
-          placeholder="Room name, for example System Design Jam"
-          placeholderTextColor={C.faint}
-          accessibilityLabel="Room name"
-          style={{ borderWidth: 1, borderColor: C.line, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 9, color: C.ink, backgroundColor: C.subtle }}
+        <Field value={name} onChangeText={setName} placeholder="Room name, for example System Design Jam" accessibilityLabel="Room name" />
+        <Field value={topic} onChangeText={setTopic} placeholder="Topic (optional)" accessibilityLabel="Room topic" />
+        <Segmented
+          options={[
+            { value: "public", label: "Public" },
+            { value: "private", label: "Private (passcode)" },
+          ]}
+          value={visibility}
+          onChange={(value) => setVisibility(value as "public" | "private")}
+          style={{ alignSelf: "stretch" }}
         />
-        <TextInput
-          value={topic}
-          onChangeText={setTopic}
-          placeholder="Topic (optional)"
-          placeholderTextColor={C.faint}
-          accessibilityLabel="Room topic"
-          style={{ borderWidth: 1, borderColor: C.line, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 9, color: C.ink, backgroundColor: C.subtle }}
-        />
-        <View style={{ flexDirection: "row", gap: 8 }}>
-          {(["public", "private"] as const).map((option) => (
-            <Pressable
-              key={option}
-              accessibilityRole="radio"
-              accessibilityState={{ selected: visibility === option }}
-              onPress={() => setVisibility(option)}
-              style={{ flex: 1, padding: 9, borderRadius: 10, borderWidth: 1, alignItems: "center", borderColor: visibility === option ? C.cobalt : C.line, backgroundColor: visibility === option ? C.cobaltSoft : C.surface }}
-            >
-              <Txt variant="caption" color={visibility === option ? C.cobalt : C.ink}>{option === "public" ? "Public" : "Private (passcode)"}</Txt>
-            </Pressable>
-          ))}
-        </View>
         {visibility === "private" ? (
-          <TextInput
-            value={passcode}
-            onChangeText={setPasscode}
-            placeholder="Room passcode (at least 4 characters)"
-            placeholderTextColor={C.faint}
-            secureTextEntry
-            accessibilityLabel="Room passcode"
-            style={{ borderWidth: 1, borderColor: C.line, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 9, color: C.ink, backgroundColor: C.subtle }}
-          />
+          <Field value={passcode} onChangeText={setPasscode} placeholder="Room passcode (at least 4 characters)" accessibilityLabel="Room passcode" secureTextEntry />
         ) : null}
         {formError ? <Txt variant="caption" color={C.red}>{formError}</Txt> : null}
         <Button title="Create and open room" onPress={onCreate} loading={create.isPending} />

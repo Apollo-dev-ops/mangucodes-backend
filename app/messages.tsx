@@ -1,9 +1,9 @@
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useMemo, useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { ScrollView, View } from "react-native";
 
-import { BackBar, Badge, Button, Card, EmptyState, ErrorView, ListRow, LoadingView, Screen, SearchField, Segmented, Txt } from "@/components/kit";
+import { BackBar, Badge, Button, Card, EmptyState, ErrorView, IconButton, ListRow, LoadingView, Screen, SearchField, Segmented, Txt } from "@/components/kit";
 import { CommonsRail } from "@/components/commons-rail";
 import { useAuth } from "@/hooks/use-auth";
 import { useDesignColors } from "@/hooks/use-design-colors";
@@ -121,20 +121,12 @@ export default function MessagesScreen() {
                         {(conv as any).unreadCount > 0 ? <Badge label={String((conv as any).unreadCount)} tone="info" /> : null}
                         {isRequestConv(conv) ? (
                           <>
-                            <Pressable accessibilityRole="button" accessibilityLabel="Accept request" onPress={() => acceptRequest(conv.id, () => { if (responsive.isTablet || responsive.isDesktop) setSelectedId(conv.id); else router.push(`/chat?id=${conv.id}`); })} hitSlop={6}>
-                              <Feather name="check" size={14} color={C.green ?? C.cobalt} />
-                            </Pressable>
-                            <Pressable accessibilityRole="button" accessibilityLabel="Decline request" onPress={() => declineRequest(conv.id)} hitSlop={6}>
-                              <Feather name="x" size={14} color={C.muted} />
-                            </Pressable>
+                            <IconButton icon="check" accessibilityLabel="Accept request" size={32} tone="ghost" onPress={() => acceptRequest(conv.id, () => { if (responsive.isTablet || responsive.isDesktop) setSelectedId(conv.id); else router.push(`/chat?id=${conv.id}`); })} />
+                            <IconButton icon="x" accessibilityLabel="Decline request" size={32} tone="ghost" onPress={() => declineRequest(conv.id)} />
                           </>
                         ) : null}
-                        <Pressable accessibilityRole="button" accessibilityLabel={conv.muted ? "Unmute" : "Mute"} onPress={() => toggleMute(conv.id, Boolean(conv.muted))} hitSlop={6}>
-                          <Feather name={conv.muted ? "volume-x" : "volume-2"} size={14} color={C.muted} />
-                        </Pressable>
-                        <Pressable accessibilityRole="button" accessibilityLabel={conv.archived ? "Unarchive" : "Archive"} onPress={() => toggleArchive(conv.id, Boolean(conv.archived))} hitSlop={6}>
-                          <Feather name="archive" size={14} color={conv.archived ? C.cobalt : C.muted} />
-                        </Pressable>
+                        <IconButton icon={conv.muted ? "volume-x" : "volume-2"} accessibilityLabel={conv.muted ? "Unmute" : "Mute"} size={32} tone="ghost" onPress={() => toggleMute(conv.id, Boolean(conv.muted))} />
+                        <IconButton icon="archive" accessibilityLabel={conv.archived ? "Unarchive" : "Archive"} size={32} tone={conv.archived ? "accent" : "ghost"} onPress={() => toggleArchive(conv.id, Boolean(conv.archived))} />
                         <Badge label={conv.kind} tone={conv.kind === "group" ? "info" : "default"} />
                       </View>
                     }

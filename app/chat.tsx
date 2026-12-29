@@ -3,9 +3,9 @@ import * as DocumentPicker from "expo-document-picker";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, { useCallback, useEffect, useState } from "react";
-import { Pressable, ScrollView, TextInput, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
 
-import { Avatar, BackBar, Button, Dialog, EmptyState, ErrorView, LoadingView, Screen, SearchField, Txt } from "@/components/kit";
+import { Avatar, BackBar, Button, Chip, Dialog, EmptyState, ErrorView, Field, LoadingView, Screen, SearchField, Txt } from "@/components/kit";
 import { Markdown } from "@/components/markdown";
 import { MessageComposer } from "@/components/message-composer";
 import { F, RADIUS } from "@/constants/design";
@@ -189,9 +189,7 @@ export default function ChatScreen() {
               )}
 
               <View style={{ flexDirection: "row", gap: 4, marginTop: 6, alignItems: "center", flexWrap: "wrap" }}>
-                <Pressable accessibilityRole="button" accessibilityLabel="React with thumbs up" onPress={() => react.mutate({ messageId: m.id, emoji: "👍" })} style={({ pressed }) => [{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: RADIUS.sm, backgroundColor: C.subtle }, pressed && { backgroundColor: C.hover }]}>
-                  <Txt variant="caption" color={C.ink}>👍 React</Txt>
-                </Pressable>
+                <Chip label="👍 React" onPress={() => react.mutate({ messageId: m.id, emoji: "👍" })} />
                 <MessageAction label="Reply" onPress={() => setReplyTo(m.id)} active={replyTo === m.id} />
                 <MessageAction label="Thread" onPress={() => setThreadOpen(threadOpen === m.id ? null : m.id)} active={threadOpen === m.id} />
                 <MessageAction label={isPinned(m) ? "Unpin" : "Pin"} onPress={() => pinMut.mutate({ id: m.id, pinned: !isPinned(m) })} active={isPinned(m)} />
@@ -306,13 +304,9 @@ export default function ChatScreen() {
                 { label: "quote", insert: "> quote" },
                 { label: "link", insert: "[text](url)" },
               ].map((tool) => (
-                <Pressable key={tool.label} accessibilityRole="button" accessibilityLabel={`Insert ${tool.label}`} onPress={() => setText((prev) => (prev ? `${prev}\n${tool.insert}` : tool.insert))} style={({ pressed }) => [{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: C.subtle }, pressed && { backgroundColor: C.hover }]}>
-                  <Txt variant="caption" color={C.ink} style={{ fontFamily: F.mono }}>{tool.label}</Txt>
-                </Pressable>
+                <Chip key={tool.label} label={tool.label} onPress={() => setText((prev) => (prev ? `${prev}\n${tool.insert}` : tool.insert))} />
               ))}
-              <Pressable accessibilityRole="button" accessibilityLabel={preview ? "Hide preview" : "Show preview"} onPress={() => setPreview((v) => !v)} style={({ pressed }) => [{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: preview ? C.accentSurface : C.subtle }, pressed && { backgroundColor: C.hover }]}>
-                <Txt variant="caption" color={preview ? C.cobalt : C.ink}>{preview ? "Preview on" : "Preview"}</Txt>
-              </Pressable>
+              <Chip label={preview ? "Preview on" : "Preview"} active={preview} onPress={() => setPreview((v) => !v)} />
             </View>
             {preview ? (
               <View style={{ maxWidth: 820, width: "100%", alignSelf: "center", padding: 10, backgroundColor: C.subtle, borderRadius: 8, marginBottom: 6 }}>
@@ -356,27 +350,12 @@ export default function ChatScreen() {
           </>
         }
       >
-        <TextInput
+        <Field
           value={editText}
           onChangeText={setEditText}
           multiline
           placeholder="Message"
           accessibilityLabel="Edit message"
-          placeholderTextColor={C.muted}
-          style={{
-            borderWidth: 1,
-            borderColor: C.line,
-            borderRadius: RADIUS.md,
-            paddingHorizontal: 12,
-            paddingVertical: 10,
-            color: C.foreground,
-            backgroundColor: C.surface,
-            fontFamily: F.sansRegular,
-            fontSize: 14,
-            lineHeight: 22,
-            minHeight: 90,
-            textAlignVertical: "top",
-          }}
         />
       </Dialog>
     </Screen>

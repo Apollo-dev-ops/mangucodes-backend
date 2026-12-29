@@ -23,9 +23,11 @@ import {
   bracketMatching,
   foldGutter,
   indentOnInput,
+  indentUnit,
   syntaxHighlighting,
   defaultHighlightStyle,
 } from "@codemirror/language";
+import { indentUnitFor } from "@/lib/editor/indent";
 import { closeBrackets, closeBracketsKeymap, completionKeymap } from "@codemirror/autocomplete";
 import { search, searchKeymap, highlightSelectionMatches } from "@codemirror/search";
 import { javascript } from "@codemirror/lang-javascript";
@@ -147,6 +149,8 @@ export function CodeMirrorEditor(props: CodeEditorProps) {
     selectionColor,
     testId,
     toolbarExtra,
+    onExpand,
+    expandLabel = "Full editor",
   } = props;
 
   const derivedAi = aiEnabledProp ?? context !== "practice";
@@ -219,6 +223,7 @@ export function CodeMirrorEditor(props: CodeEditorProps) {
   const editableComp = useRef(new Compartment());
   const themeComp = useRef(new Compartment());
   const wrapComp = useRef(new Compartment());
+  const indentComp = useRef(new Compartment());
   const highlightComp = useRef(new Compartment());
 
   useEffect(() => {
@@ -309,6 +314,9 @@ export function CodeMirrorEditor(props: CodeEditorProps) {
       languageComp.current.of(
         (value ?? "").split("\n").length > 5000 ? [] : languageExtension(language),
       ),
+      // Each language gets its own indent step: four spaces for Python and the
+      // C family, two spaces for JavaScript, TypeScript and Markdown.
+      indentComp.current.of(indentUnit.of(indentUnitFor(language))),
       readOnlyComp.current.of(EditorState.readOnly.of(!!readOnly)),
       editableComp.current.of(EditorView.editable.of(!readOnly)),
       wrapComp.current.of(wrap ? EditorView.lineWrapping : []),
@@ -389,7 +397,12 @@ export function CodeMirrorEditor(props: CodeEditorProps) {
     const view = viewRef.current;
     if (!view) return;
     const large = (value ?? "").split("\n").length > 5000;
-    view.dispatch({ effects: languageComp.current.reconfigure(large ? [] : languageExtension(language)) });
+    view.dispatch({
+      effects: [
+        languageComp.current.reconfigure(large ? [] : languageExtension(language)),
+        indentComp.current.reconfigure(indentUnit.of(indentUnitFor(language))),
+      ],
+    });
   }, [language, value]);
 
   useEffect(() => {
@@ -504,6 +517,16 @@ export function CodeMirrorEditor(props: CodeEditorProps) {
             <Text style={{ color: wrap ? "#fff" : C.foreground, fontSize: 12, fontWeight: "600" }}>Wrap {wrap ? "on" : "off"}</Text>
           </Pressable>
           {toolbarExtra}
+          {onExpand ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={expandLabel}
+              onPress={onExpand}
+              style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6, backgroundColor: C.surface, borderWidth: 1, borderColor: C.border }}
+            >
+              <Text style={{ color: C.foreground, fontSize: 12, fontWeight: "600" }}>⤢ {expandLabel}</Text>
+            </Pressable>
+          ) : null}
         </View>
       ) : null}
       {showAsk ? (

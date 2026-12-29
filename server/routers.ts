@@ -341,18 +341,28 @@ async function engagementFor(db: Db, userId: number, dailyGoal = 1) {
 
 async function countsForPosts(db: Db, postIds: number[], userId?: number) {
   if (postIds.length === 0) return { votes: new Map<number, number>(), comments: new Map<number, number>(), mine: new Map<number, number>() };
-  const [voteRows, commentRows] = await Promise.all([
-    withServiceAccess(() => db.select({ postId: postVotes.postId, value: postVotes.value, userId: postVotes.userId }).from(postVotes).where(inArray(postVotes.postId, postIds))),
-    db.select({ postId: comments.postId, c: count() }).from(comments).where(inArray(comments.postId, postIds)).groupBy(comments.postId),
-  ]);
+  // Votes and comment counts in one statement.
+  const result = (await withServiceAccess(() =>
+    db.execute(sql`
+      select 'vote' as kind, "postId", coalesce(sum(value), 0)::int as total,
+             coalesce(sum(case when "userId" = ${userId ?? -1} then value else 0 end), 0)::int as mine
+        from post_votes where "postId" = any(${postIds}) group by "postId"
+      union all
+      select 'comment' as kind, "postId", count(*)::int as total, 0 as mine
+        from comments where "postId" = any(${postIds}) group by "postId"
+    `),
+  )) as unknown as { rows?: Array<{ kind: string; postId: number; total: number; mine: number }> };
   const votes = new Map<number, number>();
   const mine = new Map<number, number>();
-  for (const row of voteRows) {
-    votes.set(row.postId, (votes.get(row.postId) ?? 0) + row.value);
-    if (userId && row.userId === userId) mine.set(row.postId, row.value);
-  }
   const commentCounts = new Map<number, number>();
-  for (const row of commentRows) commentCounts.set(row.postId, Number(row.c));
+  for (const row of result.rows ?? []) {
+    if (row.kind === "vote") {
+      votes.set(row.postId, Number(row.total));
+      if (userId && Number(row.mine) !== 0) mine.set(row.postId, Number(row.mine));
+    } else {
+      commentCounts.set(row.postId, Number(row.total));
+    }
+  }
   return { votes, comments: commentCounts, mine };
 }
 
@@ -879,6 +889,10 @@ export const appRouter = router({
 
   home: router({
     dashboard: protectedProcedure.query(async ({ ctx }) => {
+      // One service window for the whole dashboard: opening and closing a
+      // window costs two round trips, and every read here is the member's own
+      // data or public data.
+      return withServiceAccess(async () => {
       const db = await requireDb();
       // The database is about 150 ms away and the statements of a request run
       // one after another on one connection, so the dashboard keeps its own
@@ -1012,6 +1026,7 @@ export const appRouter = router({
         unread: Number(unreadRows[0]?.c ?? 0),
         followingCount: Number(followingRows[0]?.c ?? 0),
       };
+      });
     }),
   }),
 

@@ -1,11 +1,11 @@
 import { useLocalSearchParams } from "expo-router";
-import { ActivityIndicator, Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, Platform, Pressable, ScrollView, View } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useCallback, useEffect, useState } from "react";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { useResponsive } from "@/hooks/use-responsive";
 import { CodeEditor } from "@/components/code-editor";
-import { BackBar } from "@/components/kit";
+import { BackBar, Screen, Txt } from "@/components/kit";
 
 const LANGUAGES = ["javascript", "typescript", "python", "cpp", "markdown"] as const;
 type Language = (typeof LANGUAGES)[number];
@@ -132,36 +132,36 @@ export default function EditorScreen() {
 
   if (loading) {
     return (
-      <View style={{ flex: 1 }}>
+      <Screen responsive={responsive}>
         <BackBar />
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
           <ActivityIndicator color={C.cobalt} />
-          <Text style={{ marginTop: 8, color: C.muted }}>Loading snippet…</Text>
+          <Txt style={{ marginTop: 8, color: C.muted }}>Loading snippet…</Txt>
         </View>
-      </View>
+      </Screen>
     );
   }
 
   if (error) {
     return (
-      <View style={{ flex: 1 }}>
+      <Screen responsive={responsive}>
         <BackBar />
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 12 }}>
-          <Text style={{ color: C.red, textAlign: "center" }}>{error}</Text>
+          <Txt style={{ color: C.red, textAlign: "center" }}>{error}</Txt>
           <Pressable onPress={() => { setLoading(true); setError(null); void load(); }} style={{ paddingHorizontal: 16, paddingVertical: 10, backgroundColor: C.cobalt, borderRadius: 8 }}>
-            <Text style={{ color: "#fff", fontWeight: "600" }}>Retry</Text>
+            <Txt style={{ color: "#fff", fontWeight: "600" }}>Retry</Txt>
           </Pressable>
         </View>
-      </View>
+      </Screen>
     );
   }
 
   return (
-    <View style={{ flex: 1 }}>
+    <Screen responsive={responsive}>
       <BackBar />
       <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
-          <Text style={{ fontWeight: "700", color: C.ink, fontSize: 18 }}>Snippet {snippetId}</Text>
+          <Txt style={{ fontWeight: "700", color: C.ink, fontSize: 18 }}>Snippet {snippetId}</Txt>
           {LANGUAGES.map((lang) => (
             <Pressable
               key={lang}
@@ -175,7 +175,7 @@ export default function EditorScreen() {
                 borderColor: C.line,
               }}
             >
-              <Text style={{ color: language === lang ? "#fff" : C.ink, fontSize: 12, fontWeight: "600" }}>{lang}</Text>
+              <Txt style={{ color: language === lang ? "#fff" : C.ink, fontSize: 12, fontWeight: "600" }}>{lang}</Txt>
             </Pressable>
           ))}
         </View>
@@ -200,48 +200,48 @@ export default function EditorScreen() {
             disabled={saving}
             style={{ paddingHorizontal: 16, paddingVertical: 10, backgroundColor: C.cobalt, borderRadius: 8, opacity: saving ? 0.6 : 1 }}
           >
-            <Text style={{ color: "#fff", fontWeight: "600" }}>{saving ? "Saving…" : "Save"}</Text>
+            <Txt style={{ color: "#fff", fontWeight: "600" }}>{saving ? "Saving…" : "Save"}</Txt>
           </Pressable>
           <Pressable
             onPress={format}
             style={{ paddingHorizontal: 16, paddingVertical: 10, backgroundColor: C.cream, borderRadius: 8, borderWidth: 1, borderColor: C.line }}
           >
-            <Text style={{ color: C.ink, fontWeight: "600" }}>Format</Text>
+            <Txt style={{ color: C.ink, fontWeight: "600" }}>Format</Txt>
           </Pressable>
           {Platform.OS === "web" ? (
             <Pressable
               onPress={() => setShowPreview((v) => !v)}
               style={{ paddingHorizontal: 16, paddingVertical: 10, backgroundColor: C.cream, borderRadius: 8, borderWidth: 1, borderColor: C.line }}
             >
-              <Text style={{ color: C.ink, fontWeight: "600" }}>{showPreview ? "Hide preview" : "Run preview"}</Text>
+              <Txt style={{ color: C.ink, fontWeight: "600" }}>{showPreview ? "Hide preview" : "Run preview"}</Txt>
             </Pressable>
           ) : null}
           <Pressable
             onPress={() => setShowHistory((v) => !v)}
             style={{ paddingHorizontal: 16, paddingVertical: 10, backgroundColor: C.cream, borderRadius: 8, borderWidth: 1, borderColor: C.line }}
           >
-            <Text style={{ color: C.ink, fontWeight: "600" }}>History ({versions.length})</Text>
+            <Txt style={{ color: C.ink, fontWeight: "600" }}>History ({versions.length})</Txt>
           </Pressable>
           {savedAt ? (
-            <Text style={{ color: C.muted, fontSize: 12 }}>v{version} · Saved {new Date(savedAt).toLocaleTimeString()}</Text>
+            <Txt style={{ color: C.muted, fontSize: 12 }}>v{version} · Saved {new Date(savedAt).toLocaleTimeString()}</Txt>
           ) : null}
-          <Text style={{ color: C.faint, fontSize: 12 }}>Ctrl/Cmd+S save · Tab indent · Enter auto-indent</Text>
+          <Txt style={{ color: C.faint, fontSize: 12 }}>Ctrl/Cmd+S save · Tab indent · Enter auto-indent</Txt>
         </View>
 
         {showHistory ? (
           <View style={{ borderWidth: 1, borderColor: C.line, borderRadius: 10, padding: 12, gap: 8, backgroundColor: C.cream }}>
-            <Text style={{ fontWeight: "600", color: C.ink }}>Version history</Text>
+            <Txt style={{ fontWeight: "600", color: C.ink }}>Version history</Txt>
             {versions.length === 0 ? (
-              <Text style={{ color: C.muted, fontSize: 13 }}>No saved versions yet.</Text>
+              <Txt style={{ color: C.muted, fontSize: 13 }}>No saved versions yet.</Txt>
             ) : (
               versions.map((entry) => (
                 <View key={entry.version} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                  <Text style={{ color: C.ink, fontSize: 13 }}>v{entry.version} · {new Date(entry.savedAt).toLocaleString()}</Text>
+                  <Txt style={{ color: C.ink, fontSize: 13 }}>v{entry.version} · {new Date(entry.savedAt).toLocaleString()}</Txt>
                   <Pressable
                     onPress={() => void restoreVersion(entry)}
                     style={{ paddingHorizontal: 10, paddingVertical: 6, backgroundColor: C.cobalt, borderRadius: 6 }}
                   >
-                    <Text style={{ color: "#fff", fontSize: 12, fontWeight: "600" }}>Restore</Text>
+                    <Txt style={{ color: "#fff", fontSize: 12, fontWeight: "600" }}>Restore</Txt>
                   </Pressable>
                 </View>
               ))
@@ -260,6 +260,6 @@ export default function EditorScreen() {
           </View>
         ) : null}
       </ScrollView>
-    </View>
+    </Screen>
   );
 }

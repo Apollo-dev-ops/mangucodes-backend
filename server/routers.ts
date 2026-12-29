@@ -304,11 +304,13 @@ async function getProfileFor(db: Db, userId: number) {
   return rows[0] ?? null;
 }
 
-async function engagementFor(db: Db, userId: number, dailyGoal = 1) {
+async function engagementFor(db: Db, userId: number, dailyGoal = 1, service = true) {
   // One UNION read replaces six separate reads. The dashboard runs inside a
   // request transaction, whose statements share one connection, so each extra
-  // read costs a full round trip to the database.
-  const result = (await withServiceAccess(() =>
+  // read costs a full round trip to the database. A caller that reads its own
+  // rows inside its own user transaction passes service = false to save the
+  // two statements that the service flag costs.
+  const run = () =>
     db.execute(sql`
       select 'lesson' as source, "createdAt", null::text as status from lesson_progress where "userId" = ${userId}
       union all
@@ -322,8 +324,10 @@ async function engagementFor(db: Db, userId: number, dailyGoal = 1) {
       union all
       select 'accepted' as source, c."createdAt", null::text as status
         from comments c join posts p on p."acceptedCommentId" = c.id where c."userId" = ${userId}
-    `),
-  )) as unknown as { rows?: Array<{ source: string; createdAt: Date | string; status: string | null }> };
+    `);
+  const result = (await (service ? withServiceAccess(run) : run())) as unknown as {
+    rows?: Array<{ source: string; createdAt: Date | string; status: string | null }>;
+  };
 
   const rows = result.rows ?? [];
   const pick = (source: string) => rows.filter((row) => row.source === source);
@@ -892,29 +896,23 @@ export const appRouter = router({
 
   home: router({
     dashboard: protectedProcedure.query(async ({ ctx }) => {
-      // One service window for the whole dashboard: opening and closing a
-      // window costs two round trips, and every read here is the member's own
-      // data or public data.
-      return withServiceAccess(async () => {
       const db = await requireDb();
-      // The database is about 150 ms away and the statements of a request run
-      // one after another on one connection, so the dashboard keeps its own
-      // reads to a few statements and caches the public ones for a minute.
+      // One database round trip costs about 150 ms and the statements of one
+      // transaction share one connection, so the call is kept to a handful of
+      // statements. Every table read here is public data or the member's own
+      // rows, so the call opens no service window.
       const now = new Date();
-      const [
-        profile,
-        engagementRaw,
-        continueResult,
-        contestRows,
-        eventRows,
-        feedRows,
-        countResult,
-        announcementRows,
-      ] = await Promise.all([
-        getProfileFor(db, ctx.user.id),
+      const [profileResult, engagementRaw, continueResult, publicHome] = await Promise.all([
+        // Profile, unread badge and following count in one statement.
+        db.execute(sql`
+          select p.*,
+            (select count(*)::int from notifications n where n."userId" = ${ctx.user.id} and n."read" = false) as "__unread",
+            (select count(*)::int from social_follows f where f."followerId" = ${ctx.user.id} and f.status = 'accepted') as "__following"
+          from profiles p where p."userId" = ${ctx.user.id} limit 1
+        `),
         // The goal is filled in from the profile below, so the read can start
         // at the same time as the profile read.
-        engagementFor(db, ctx.user.id, 1),
+        engagementFor(db, ctx.user.id, 1, false),
         // The latest enrolment and its lessons with a done flag, in one read.
         db.execute(sql`
           select p.slug as "pathSlug", p.title as "pathTitle", p.subject as "subject",
@@ -928,55 +926,73 @@ export const appRouter = router({
             and e."pathId" = (select e2."pathId" from enrollments e2 where e2."userId" = ${ctx.user.id} order by e2."createdAt" desc limit 1)
           order by l."sortOrder"
         `),
-        cachedAggregate("home:next-contest", () =>
-          db
-            .select()
-            .from(contests)
-            .where(and(eq(contests.status, "scheduled"), gte(contests.startsAt, now)))
-            .orderBy(asc(contests.startsAt))
-            .limit(1),
-        ),
-        cachedAggregate("home:upcoming-events", () =>
-          db
-            .select()
-            .from(clubEvents)
-            .where(and(eq(clubEvents.status, "scheduled"), gte(clubEvents.startsAt, now)))
-            .orderBy(asc(clubEvents.startsAt))
-            .limit(2),
-        ),
-        cachedAggregate("home:latest-posts", () =>
-          db
-            .select({ post: posts, author: publicAuthor })
-            .from(posts)
-            .innerJoin(profiles, eq(posts.userId, profiles.userId))
-            .orderBy(desc(posts.createdAt))
-            .limit(8),
-        ),
-        // Unread badge and following count in one statement.
-        db.execute(sql`
-          select
-            (select count(*)::int from notifications where "userId" = ${ctx.user.id} and "read" = false) as unread,
-            (select count(*)::int from social_follows where "followerId" = ${ctx.user.id} and status = 'accepted') as following
-        `),
-        cachedAggregate("home:announcements", () =>
-          db
-            .select({ post: posts, author: publicAuthor })
-            .from(posts)
-            .innerJoin(profiles, eq(posts.userId, profiles.userId))
-            .where(eq(posts.kind, "announcement"))
-            .orderBy(desc(posts.createdAt))
-            .limit(2),
-        ),
+        // The parts every member sees. They are cached for a minute, so most
+        // loads read nothing for them.
+        cachedAggregate("home:public", async () => {
+          const [contestRows, eventRows, feedRows, announcementRows] = await Promise.all([
+            db
+              .select()
+              .from(contests)
+              .where(and(eq(contests.status, "scheduled"), gte(contests.startsAt, now)))
+              .orderBy(asc(contests.startsAt))
+              .limit(1),
+            db
+              .select()
+              .from(clubEvents)
+              .where(and(eq(clubEvents.status, "scheduled"), gte(clubEvents.startsAt, now)))
+              .orderBy(asc(clubEvents.startsAt))
+              .limit(2),
+            db
+              .select({ post: posts, author: publicAuthor })
+              .from(posts)
+              .innerJoin(profiles, eq(posts.userId, profiles.userId))
+              .orderBy(desc(posts.createdAt))
+              .limit(8),
+            db
+              .select({ post: posts, author: publicAuthor })
+              .from(posts)
+              .innerJoin(profiles, eq(posts.userId, profiles.userId))
+              .where(eq(posts.kind, "announcement"))
+              .orderBy(desc(posts.createdAt))
+              .limit(2),
+          ]);
+          const ids = feedRows.map((row) => row.post.id);
+          let counts: Array<{ kind: string; postId: number; total: number }> = [];
+          if (ids.length) {
+            const voteIds = sql.join(ids.map((id) => sql`${id}`), sql`, `);
+            const commentIds = sql.join(ids.map((id) => sql`${id}`), sql`, `);
+            const countResult = (await withServiceAccess(() =>
+              db.execute(sql`
+                select 'vote' as kind, "postId", coalesce(sum(value), 0)::int as total
+                  from post_votes where "postId" in (${voteIds}) group by "postId"
+                union all
+                select 'comment' as kind, "postId", count(*)::int as total
+                  from comments where "postId" in (${commentIds}) group by "postId"
+              `),
+            )) as unknown as { rows?: Array<{ kind: string; postId: number; total: number }> };
+            counts = countResult.rows ?? [];
+          }
+          return {
+            contest: contestRows[0] ?? null,
+            events: eventRows,
+            feed: feedRows,
+            announcements: announcementRows,
+            counts,
+          };
+        }),
       ]);
+
+      const rawProfile =
+        ((profileResult as unknown as { rows?: Array<Record<string, unknown>> }).rows ?? [])[0] ?? null;
+      const profile = rawProfile ? (rawProfile as unknown as typeof profiles.$inferSelect) : null;
+      const unread = Number(rawProfile?.__unread ?? 0);
+      const followingCount = Number(rawProfile?.__following ?? 0);
 
       const engagement = engagementRaw ? { ...engagementRaw } : null;
       if (engagement && profile) {
         engagement.goal = profile.dailyGoal;
         engagement.goalMet = engagement.todayCount >= engagement.goal;
       }
-      const counts_of = (countResult as unknown as { rows?: Array<{ unread: number; following: number }> }).rows?.[0];
-      const unreadRows = [{ c: counts_of?.unread ?? 0 }];
-      const followingRows = [{ c: counts_of?.following ?? 0 }];
 
       const continueRows =
         (continueResult as unknown as {
@@ -1004,9 +1020,17 @@ export const appRouter = router({
         };
       }
 
-      const counts = await countsForPosts(db, feedRows.map((row) => row.post.id), ctx.user.id);
-      const trending = feedRows
-        .map((row) => ({ ...row, score: hotScore(row.post, counts.votes.get(row.post.id) ?? 0, counts.comments.get(row.post.id) ?? 0) }))
+      const votes = new Map<number, number>();
+      const commentCounts = new Map<number, number>();
+      for (const row of publicHome.counts) {
+        if (row.kind === "vote") votes.set(row.postId, Number(row.total));
+        else commentCounts.set(row.postId, Number(row.total));
+      }
+      const trending = publicHome.feed
+        .map((row) => ({
+          ...row,
+          score: hotScore(row.post, votes.get(row.post.id) ?? 0, commentCounts.get(row.post.id) ?? 0),
+        }))
         .sort((a, b) => b.score - a.score)
         .slice(0, 3);
 
@@ -1014,22 +1038,26 @@ export const appRouter = router({
         profile: profile ? profileDto(profile) : null,
         engagement,
         continuePath,
-        contest: contestRows[0] ?? null,
-        events: eventRows,
+        contest: publicHome.contest,
+        events: publicHome.events,
         trending: trending.map((row) => ({
           id: row.post.id,
           title: row.post.title,
           kind: row.post.kind,
           createdAt: row.post.createdAt,
           author: row.author,
-          voteCount: counts.votes.get(row.post.id) ?? 0,
-          commentCount: counts.comments.get(row.post.id) ?? 0,
+          voteCount: votes.get(row.post.id) ?? 0,
+          commentCount: commentCounts.get(row.post.id) ?? 0,
         })),
-        announcements: announcementRows.map((row) => ({ id: row.post.id, title: row.post.title, author: row.author, createdAt: row.post.createdAt })),
-        unread: Number(unreadRows[0]?.c ?? 0),
-        followingCount: Number(followingRows[0]?.c ?? 0),
+        announcements: publicHome.announcements.map((row) => ({
+          id: row.post.id,
+          title: row.post.title,
+          author: row.author,
+          createdAt: row.post.createdAt,
+        })),
+        unread,
+        followingCount,
       };
-      });
     }),
   }),
 

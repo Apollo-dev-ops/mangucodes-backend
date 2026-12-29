@@ -6,6 +6,7 @@ import { Pressable, ScrollView, View } from "react-native";
 
 import { BackBar, Card, EmptyState, ErrorView, LoadingView, Screen, Txt } from "@/components/kit";
 import { CommonsRail } from "@/components/commons-rail";
+import { presenceColor } from "@/constants/presence";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { useResponsive } from "@/hooks/use-responsive";
 import { trpc } from "@/lib/trpc";
@@ -79,7 +80,7 @@ export default function CommunityHomeScreen() {
                     <Card key={m.userId} style={{ padding: 10, flexDirection: "row", alignItems: "center", gap: 8 }}>
                       <View style={{ position: "relative" }}>
                         <Feather name="user" size={14} color={C.cobalt} />
-                        <View style={{ position: "absolute", right: -2, bottom: -2, width: 8, height: 8, borderRadius: 4, backgroundColor: (profile?.presence === "online" ? "#22c55e" : profile?.presence === "away" ? "#f59e0b" : profile?.presence === "busy" || profile?.presence === "dnd" ? "#ef4444" : "#9ca3af"), borderWidth: 1, borderColor: C.surface }} />
+                        <View style={{ position: "absolute", right: -2, bottom: -2, width: 8, height: 8, borderRadius: 4, backgroundColor: presenceColor(profile?.presence, C), borderWidth: 1, borderColor: C.surface }} />
                       </View>
                       <Txt variant="body" numberOfLines={1} style={{ flex: 1 }}>
                         {profile?.displayName ?? profile?.username ?? `Member #${m.userId}`}

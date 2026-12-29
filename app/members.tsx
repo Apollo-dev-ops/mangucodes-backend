@@ -6,6 +6,7 @@ import { Pressable, ScrollView, TextInput, View } from "react-native";
 
 import { BackBar, Card, EmptyState, ErrorView, LoadingView, Screen, Txt } from "@/components/kit";
 import { CommonsRail } from "@/components/commons-rail";
+import { presenceColor } from "@/constants/presence";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { useResponsive } from "@/hooks/use-responsive";
 import { trpc } from "@/lib/trpc";
@@ -55,7 +56,7 @@ export default function MembersScreen() {
               <Card style={{ padding: 12, flexDirection: "row", alignItems: "center", gap: 10 }}>
                 <View style={{ width: 36, height: 36, borderRadius: 8, backgroundColor: C.cobaltSoft, alignItems: "center", justifyContent: "center", position: "relative" }}>
                   <Feather name="user" size={16} color={C.cobalt} />
-                  <View style={{ position: "absolute", right: -2, bottom: -2, width: 10, height: 10, borderRadius: 5, backgroundColor: (p.presence === "online" ? "#22c55e" : p.presence === "away" ? "#f59e0b" : p.presence === "busy" || p.presence === "dnd" ? "#ef4444" : "#9ca3af"), borderWidth: 2, borderColor: C.surface }} />
+                  <View style={{ position: "absolute", right: -2, bottom: -2, width: 10, height: 10, borderRadius: 5, backgroundColor: presenceColor(p.presence, C), borderWidth: 2, borderColor: C.surface }} />
                 </View>
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Txt variant="bodyBold" numberOfLines={1}>{p.displayName ?? p.username ?? `Member #${p.userId}`}</Txt>

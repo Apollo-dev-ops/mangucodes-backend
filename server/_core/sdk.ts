@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
-import { and, eq, gt, isNull } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { AXIOS_TIMEOUT_MS, ONE_YEAR_MS } from "../../shared/const.js";
-import { authSessions, users } from "../../drizzle/schema";
 import { ForbiddenError } from "../../shared/_core/errors.js";
 import axios, { type AxiosInstance } from "axios";
 import type { Request } from "express";
@@ -9,8 +8,6 @@ import { SignJWT, jwtVerify } from "jose";
 import type { User } from "../../drizzle/schema";
 import * as db from "../db";
 import { ENV } from "./env";
-// service: the caller's session row is looked up before the caller is known.
-import { withServiceAccess } from "./userScope";
 import { currentSessionCookie } from "./cookies";
 import type {
   ExchangeTokenRequest,
@@ -247,16 +244,15 @@ class SDKServer {
     const database = await db.getDb();
     if (!database) throw ForbiddenError("Database unavailable");
     const tokenHash = createHash("sha256").update(token).digest("hex");
-    const rows = await withServiceAccess(() =>
-      database
-        .select({ user: users })
-        .from(authSessions)
-        .innerJoin(users, eq(authSessions.userId, users.id))
-        .where(and(eq(authSessions.tokenHash, tokenHash), isNull(authSessions.revokedAt), gt(authSessions.expiresAt, new Date()), isNull(users.deletedAt), isNull(users.compromisedAt), eq(users.accountLocked, false)))
-        .limit(1),
-    );
-    if (!rows[0]) throw ForbiddenError("Invalid application session");
-    return rows[0].user;
+    // One statement through the auth_session_user function (migration 0047).
+    // The owner policy on auth_sessions needs a service transaction otherwise,
+    // which costs three extra round trips on every signed-in request.
+    const result = (await database.execute(
+      sql`select * from public.auth_session_user(${tokenHash})`,
+    )) as unknown as { rows?: Array<Record<string, unknown>> };
+    const user = result.rows?.[0];
+    if (!user) throw ForbiddenError("Invalid application session");
+    return user as unknown as AuthenticatedUser;
   }
 
 }

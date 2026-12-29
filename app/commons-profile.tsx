@@ -6,17 +6,9 @@ import React, { useState } from "react";
 import { Pressable, ScrollView, TextInput, View } from "react-native";
 import { BackBar, Button, Card, LoadingView, Screen, Segmented, Txt } from "@/components/kit";
 import { useAuth } from "@/hooks/use-auth";
+import { presenceColor } from "@/constants/presence";
 import { trpc } from "@/lib/trpc";
 
-function presenceColor(p: string | undefined, C: any): string {
-  switch (p) {
-    case "online": return C.green ?? "#168B69";
-    case "away": return C.amber ?? "#B77932";
-    case "busy": return C.red ?? "#D34F5C";
-    case "dnd": return C.red ?? "#D34F5C";
-    default: return C.muted ?? "#8490A3";
-  }
-}
 
 export default function CommonsProfileScreen() {
   const C = useDesignColors();

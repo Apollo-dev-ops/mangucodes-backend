@@ -1543,14 +1543,21 @@ export const appRouter = router({
   contests: router({
     list: publicProcedure.query(async ({ ctx }) => {
       const db = await requireDb();
-      const rows = await db.select().from(contests).orderBy(asc(contests.startsAt));
-      const counts = await withServiceAccess(() => db.select({ contestId: contestRegistrations.contestId, c: count() }).from(contestRegistrations).groupBy(contestRegistrations.contestId));
-      const countMap = new Map(counts.map((row) => [row.contestId, Number(row.c)]));
-      let registered = new Set<number>();
-      if (ctx.user) {
-        const mine = await db.select().from(contestRegistrations).where(eq(contestRegistrations.userId, ctx.user.id));
-        registered = new Set(mine.map((row) => row.contestId));
-      }
+      // One read gives every registration count and marks the caller's own
+      // rows, in the same round trip.
+      const [rows, registrationResult] = await Promise.all([
+        db.select().from(contests).orderBy(asc(contests.startsAt)),
+        withServiceAccess(() =>
+          db.execute(sql`
+            select "contestId", count(*)::int as c, bool_or("userId" = ${ctx.user?.id ?? -1}) as mine
+            from contest_registrations group by "contestId"
+          `),
+        ),
+      ]);
+      const registrationRows =
+        (registrationResult as unknown as { rows?: Array<{ contestId: number; c: number | string; mine: boolean | null }> }).rows ?? [];
+      const countMap = new Map(registrationRows.map((row) => [row.contestId, Number(row.c)]));
+      const registered = new Set(registrationRows.filter((row) => row.mine === true).map((row) => row.contestId));
       return rows.map((contest) => ({
         ...contest,
         registeredCount: countMap.get(contest.id) ?? 0,
@@ -2039,7 +2046,10 @@ export const appRouter = router({
       return { accepted: !alreadyAccepted };
     }),
 
-    leaderboard: publicProcedure.input(z.object({ period: z.enum(["week", "all"]).default("week") }).optional()).query(async ({ input }) => {
+    leaderboard: publicProcedure.input(z.object({ period: z.enum(["week", "all"]).default("week") }).optional()).query(({ input }) =>
+      // The public board is the same for every visitor and only moves when
+      // someone earns XP, so a one-minute cache saves most of its round trips.
+      cachedAggregate(`community:leaderboard:${input?.period ?? "week"}`, async () => {
       const db = await requireDb();
       const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
       const period = input?.period ?? "week";
@@ -2087,7 +2097,8 @@ export const appRouter = router({
         .sort((a, b) => b.xp - a.xp)
         .map((row, index) => ({ ...row, rank: index + 1 }))
         .slice(0, 30);
-    }),
+      }),
+    ),
 
     member: publicProcedure.input(z.object({ username: z.string() })).query(async ({ ctx, input }) => {
       const db = await requireDb();

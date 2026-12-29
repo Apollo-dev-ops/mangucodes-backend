@@ -216,6 +216,14 @@ export default function ProblemScreen() {
               <CodeEditor
                 value={code}
                 onChange={setCode}
+                language={language}
+                onExpand={() =>
+                  router.push({
+                    pathname: "/editor/[id]",
+                    params: { id: `practice-${problem.slug}`, code, language },
+                  })
+                }
+                expandLabel="Open full editor"
                 showLineNumbers={false}
                 minHeight={280}
                 context="practice"

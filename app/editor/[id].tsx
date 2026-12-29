@@ -183,6 +183,7 @@ export default function EditorScreen() {
         <CodeEditor
           value={code}
           onChange={setCode}
+          language={language}
           minHeight={240}
           scrollEnabled={false}
           onSave={() => void save()}

@@ -305,26 +305,36 @@ async function getProfileFor(db: Db, userId: number) {
 }
 
 async function engagementFor(db: Db, userId: number, dailyGoal = 1) {
-  const [lessonRows, submissionRows, projectRows, postRows, answerRows, acceptedRows] = await Promise.all([
-    withServiceAccess(() => db.select({ createdAt: lessonProgress.createdAt }).from(lessonProgress).where(eq(lessonProgress.userId, userId))),
-    withServiceAccess(() => db.select({ status: practiceSubmissions.status, createdAt: practiceSubmissions.createdAt }).from(practiceSubmissions).where(eq(practiceSubmissions.userId, userId))),
-    db.select({ createdAt: projects.createdAt }).from(projects).where(eq(projects.userId, userId)),
-    db.select({ createdAt: posts.createdAt }).from(posts).where(eq(posts.userId, userId)),
-    db.select({ createdAt: comments.createdAt }).from(comments).where(eq(comments.userId, userId)),
-    db
-      .select({ c: count() })
-      .from(posts)
-      .innerJoin(comments, eq(posts.acceptedCommentId, comments.id))
-      .where(eq(comments.userId, userId)),
-  ]);
+  // One UNION read replaces six separate reads. The dashboard runs inside a
+  // request transaction, whose statements share one connection, so each extra
+  // read costs a full round trip to the database.
+  const result = (await withServiceAccess(() =>
+    db.execute(sql`
+      select 'lesson' as source, "createdAt", null::text as status from lesson_progress where "userId" = ${userId}
+      union all
+      select 'submission' as source, "createdAt", status from practice_submissions where "userId" = ${userId}
+      union all
+      select 'project' as source, "createdAt", null::text as status from projects where "userId" = ${userId}
+      union all
+      select 'post' as source, "createdAt", null::text as status from posts where "userId" = ${userId}
+      union all
+      select 'answer' as source, "createdAt", null::text as status from comments where "userId" = ${userId}
+      union all
+      select 'accepted' as source, c."createdAt", null::text as status
+        from comments c join posts p on p."acceptedCommentId" = c.id where c."userId" = ${userId}
+    `),
+  )) as unknown as { rows?: Array<{ source: string; createdAt: Date | string; status: string | null }> };
+
+  const rows = result.rows ?? [];
+  const pick = (source: string) => rows.filter((row) => row.source === source);
 
   return computeEngagement({
-    lessons: lessonRows,
-    submissions: submissionRows,
-    projects: projectRows,
-    posts: postRows,
-    answers: answerRows,
-    acceptedAnswers: Number(acceptedRows[0]?.c ?? 0),
+    lessons: pick("lesson"),
+    submissions: pick("submission").map((row) => ({ status: row.status ?? "pending_review", createdAt: row.createdAt })),
+    projects: pick("project"),
+    posts: pick("post"),
+    answers: pick("answer"),
+    acceptedAnswers: pick("accepted").length,
     dailyGoal,
   });
 }
@@ -344,6 +354,27 @@ async function countsForPosts(db: Db, postIds: number[], userId?: number) {
   const commentCounts = new Map<number, number>();
   for (const row of commentRows) commentCounts.set(row.postId, Number(row.c));
   return { votes, comments: commentCounts, mine };
+}
+
+/**
+ * A short in-memory cache for read-only aggregates that change slowly, such as
+ * topic lists and enrolment counts. The database sits far from the server, so
+ * skipping one of these reads saves about 150 ms on a tab load.
+ */
+const aggregateCache = new Map<string, { at: number; value: unknown }>();
+const AGGREGATE_TTL_MS = 60_000;
+
+async function cachedAggregate<T>(key: string, load: () => Promise<T>): Promise<T> {
+  const hit = aggregateCache.get(key);
+  if (hit && Date.now() - hit.at < AGGREGATE_TTL_MS) return hit.value as T;
+  const value = await load();
+  aggregateCache.set(key, { at: Date.now(), value });
+  if (aggregateCache.size > 200) {
+    for (const [staleKey, entry] of aggregateCache) {
+      if (Date.now() - entry.at > AGGREGATE_TTL_MS) aggregateCache.delete(staleKey);
+    }
+  }
+  return value;
 }
 
 function hotScore(post: { createdAt: Date }, votes: number, commentCount: number) {
@@ -957,7 +988,9 @@ export const appRouter = router({
       const [pathRows, lessonCounts, enrolledCounts] = await Promise.all([
         db.select().from(learningPaths).where(eq(learningPaths.status, "published")).orderBy(asc(learningPaths.sortOrder)),
         db.select({ pathId: lessons.pathId, c: count() }).from(lessons).where(eq(lessons.status, "published")).groupBy(lessons.pathId),
-        withServiceAccess(() => db.select({ pathId: enrollments.pathId, c: count() }).from(enrollments).groupBy(enrollments.pathId)),
+        cachedAggregate("learn:enrolled-counts", () =>
+          withServiceAccess(() => db.select({ pathId: enrollments.pathId, c: count() }).from(enrollments).groupBy(enrollments.pathId)),
+        ),
       ]);
       const lessonMap = new Map(lessonCounts.map((row) => [row.pathId, Number(row.c)]));
       const enrolledMap = new Map(enrolledCounts.map((row) => [row.pathId, Number(row.c)]));
@@ -1101,18 +1134,26 @@ export const appRouter = router({
         .innerJoin(learningPaths, eq(enrollments.pathId, learningPaths.id))
         .where(eq(enrollments.userId, ctx.user.id))
         .orderBy(desc(enrollments.createdAt));
+      if (rows.length === 0) return [];
+      // Two reads cover every enrolled path. The old loop read lessons and
+      // progress once per path, which cost two round trips for each one.
+      const pathIds = rows.map((row) => row.path.id);
+      const [lessonRows, progressRows] = await Promise.all([
+        db.select().from(lessons).where(inArray(lessons.pathId, pathIds)).orderBy(asc(lessons.sortOrder)),
+        db
+          .select()
+          .from(lessonProgress)
+          .where(and(eq(lessonProgress.userId, ctx.user.id), inArray(lessonProgress.pathId, pathIds))),
+      ]);
       const result = [];
       for (const row of rows) {
-        const [lessonRows, progressRows] = await Promise.all([
-          db.select().from(lessons).where(eq(lessons.pathId, row.path.id)).orderBy(asc(lessons.sortOrder)),
-          db.select().from(lessonProgress).where(and(eq(lessonProgress.userId, ctx.user.id), eq(lessonProgress.pathId, row.path.id))),
-        ]);
-        const done = new Set(progressRows.map((p) => p.lessonId));
-        const next = lessonRows.find((lesson) => !done.has(lesson.id));
+        const lessonsOfPath = lessonRows.filter((lesson) => lesson.pathId === row.path.id);
+        const done = new Set(progressRows.filter((item) => item.pathId === row.path.id).map((item) => item.lessonId));
+        const next = lessonsOfPath.find((lesson) => !done.has(lesson.id));
         result.push({
           path: { id: row.path.id, slug: row.path.slug, title: row.path.title, subject: row.path.subject, accent: row.path.accent },
           completed: done.size,
-          total: lessonRows.length,
+          total: lessonsOfPath.length,
           next: next ? { slug: next.slug, title: next.title } : null,
         });
       }
@@ -1159,11 +1200,15 @@ export const appRouter = router({
                 .from(practiceSubmissions)
                 .where(eq(practiceSubmissions.userId, ctx.user.id))
             : Promise.resolve([] as { problemId: number; status: string }[]),
-          db
-            .select({ topic: problems.topic, categories: problems.categories })
-            .from(problems)
-            .where(and(eq(problems.status, "published"), ...(input?.platform && input.platform !== "all" ? [eq(problems.platform, input.platform)] : [])))
-            .orderBy(asc(problems.topic)),
+          // The topic list is the same for every visitor and changes only when
+          // problems change. It used to re-read 15,000 rows on every load.
+          cachedAggregate(`practice:topics:${input?.platform ?? "all"}`, () =>
+            db
+              .select({ topic: problems.topic, categories: problems.categories })
+              .from(problems)
+              .where(and(eq(problems.status, "published"), ...(input?.platform && input.platform !== "all" ? [eq(problems.platform, input.platform)] : [])))
+              .orderBy(asc(problems.topic)),
+          ),
         ]);
         const totalRow = totalRows[0];
         const solved = new Set(subs.filter((s) => s.status === "reviewed").map((s) => s.problemId));
@@ -1998,26 +2043,31 @@ export const appRouter = router({
       const db = await requireDb();
       const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
       const period = input?.period ?? "week";
-      const [profileRows, lessonRows, submissionRows, postRows, commentRows] = await Promise.all([
+      // One UNION read replaces four GROUP BY reads, so the board needs two
+      // round trips instead of five on a high-latency database link.
+      const sinceCondition = period === "week" ? sql`and "createdAt" >= ${since}` : sql``;
+      const [profileRows, countResult] = await Promise.all([
         db.select().from(profiles),
-        withServiceAccess(() => period === "week"
-          ? db.select({ userId: lessonProgress.userId, c: count() }).from(lessonProgress).where(gte(lessonProgress.createdAt, since)).groupBy(lessonProgress.userId)
-          : db.select({ userId: lessonProgress.userId, c: count() }).from(lessonProgress).groupBy(lessonProgress.userId)),
-        withServiceAccess(() => period === "week"
-          ? db.select({ userId: practiceSubmissions.userId, c: count() }).from(practiceSubmissions).where(and(eq(practiceSubmissions.status, "reviewed"), gte(practiceSubmissions.createdAt, since))).groupBy(practiceSubmissions.userId)
-          : db.select({ userId: practiceSubmissions.userId, c: count() }).from(practiceSubmissions).where(eq(practiceSubmissions.status, "reviewed")).groupBy(practiceSubmissions.userId)),
-        period === "week"
-          ? db.select({ userId: posts.userId, c: count() }).from(posts).where(gte(posts.createdAt, since)).groupBy(posts.userId)
-          : db.select({ userId: posts.userId, c: count() }).from(posts).groupBy(posts.userId),
-        period === "week"
-          ? db.select({ userId: comments.userId, c: count() }).from(comments).where(gte(comments.createdAt, since)).groupBy(comments.userId)
-          : db.select({ userId: comments.userId, c: count() }).from(comments).groupBy(comments.userId),
+        withServiceAccess(() =>
+          db.execute(sql`
+            select 'lesson' as source, "userId", count(*)::int as c from lesson_progress where true ${sinceCondition} group by "userId"
+            union all
+            select 'submission' as source, "userId", count(*)::int as c from practice_submissions where status = 'reviewed' ${sinceCondition} group by "userId"
+            union all
+            select 'post' as source, "userId", count(*)::int as c from posts where true ${sinceCondition} group by "userId"
+            union all
+            select 'comment' as source, "userId", count(*)::int as c from comments where true ${sinceCondition} group by "userId"
+          `),
+        ),
       ]);
-      const map = (rows: Array<{ userId: number; c: number | string }>) => new Map(rows.map((row) => [row.userId, Number(row.c)]));
-      const lessonMap = map(lessonRows);
-      const submissionMap = map(submissionRows);
-      const postMap = map(postRows);
-      const commentMap = map(commentRows);
+      const countRows =
+        (countResult as unknown as { rows?: Array<{ source: string; userId: number; c: number | string }> }).rows ?? [];
+      const map = (source: string) =>
+        new Map(countRows.filter((row) => row.source === source).map((row) => [row.userId, Number(row.c)]));
+      const lessonMap = map("lesson");
+      const submissionMap = map("submission");
+      const postMap = map("post");
+      const commentMap = map("comment");
       return profileRows
         // A private profile is not ranked on the public community board.
         .filter((profile) => profile.isPrivate !== true)

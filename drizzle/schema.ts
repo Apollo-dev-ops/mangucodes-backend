@@ -155,14 +155,18 @@ export const lessons = pgTable("lessons", {
       status: text("status", { enum: ["draft", "published"] }).default("published").notNull()
     }, (table) => [
       uniqueIndex("lessons_path_slug_unique").on(table.pathId, table.slug),
-      index("lessons_path_idx").on(table.pathId)
+      index("lessons_path_idx").on(table.pathId),
+      index("lessons_path_status_sort_idx").on(table.pathId, table.status, table.sortOrder)
     ]);
 export const enrollments = pgTable("enrollments", {
       id: serial("id").primaryKey(),
       userId: integer("userId").notNull(),
       pathId: integer("pathId").notNull(),
       createdAt: timestamp("createdAt").defaultNow().notNull()
-    }, (table) => [uniqueIndex("enrollments_user_path_unique").on(table.userId, table.pathId)]);
+    }, (table) => [
+      uniqueIndex("enrollments_user_path_unique").on(table.userId, table.pathId),
+      index("enrollments_path_idx").on(table.pathId)
+    ]);
 export const lessonProgress = pgTable("lesson_progress", {
       id: serial("id").primaryKey(),
       userId: integer("userId").notNull(),
@@ -171,7 +175,8 @@ export const lessonProgress = pgTable("lesson_progress", {
       createdAt: timestamp("createdAt").defaultNow().notNull()
     }, (table) => [
       uniqueIndex("progress_user_lesson_unique").on(table.userId, table.lessonId),
-      index("progress_user_idx").on(table.userId)
+      index("progress_user_idx").on(table.userId),
+      index("progress_user_path_idx").on(table.userId, table.pathId)
     ]);
 export const problems = pgTable("problems", {
       id: serial("id").primaryKey(),
@@ -197,7 +202,10 @@ export const problems = pgTable("problems", {
     }, (table) => [
       uniqueIndex("problems_slug_unique").on(table.slug),
       uniqueIndex("problems_platform_external_unique").on(table.platform, table.externalId),
-      index("problems_platform_idx").on(table.platform)
+      index("problems_platform_idx").on(table.platform),
+      index("problems_status_platform_id_idx").on(table.status, table.platform, table.id),
+      index("problems_status_difficulty_id_idx").on(table.status, table.difficulty, table.id),
+      index("problems_status_topic_idx").on(table.status, table.topic)
     ]);
 export const practiceSubmissions = pgTable("practice_submissions", {
       id: serial("id").primaryKey(),
@@ -216,7 +224,9 @@ export const practiceSubmissions = pgTable("practice_submissions", {
       createdAt: timestamp("createdAt").defaultNow().notNull()
     }, (table) => [
       index("subs_user_idx").on(table.userId),
-      index("subs_problem_idx").on(table.problemId)
+      index("subs_problem_idx").on(table.problemId),
+      index("subs_user_status_idx").on(table.userId, table.status),
+      index("subs_user_problem_idx").on(table.userId, table.problemId)
     ]);
 export const contests = pgTable("contests", {
       id: serial("id").primaryKey(),
@@ -227,7 +237,10 @@ export const contests = pgTable("contests", {
       startsAt: timestamp("startsAt").notNull(),
       endsAt: timestamp("endsAt").notNull(),
       status: text("status", { enum: ["scheduled", "running", "ended", "cancelled"] }).default("scheduled").notNull()
-    }, (table) => [uniqueIndex("contests_slug_unique").on(table.slug)]);
+    }, (table) => [
+      uniqueIndex("contests_slug_unique").on(table.slug),
+      index("contests_status_starts_idx").on(table.status, table.startsAt)
+    ]);
 export const contestRegistrations = pgTable("contest_registrations", {
       id: serial("id").primaryKey(),
       userId: integer("userId").notNull(),
@@ -282,7 +295,10 @@ export const clubEvents = pgTable("club_events", {
       capacity: integer("capacity"),
       communityId: integer("communityId"),
       status: text("status", { enum: ["scheduled", "done", "cancelled"] }).default("scheduled").notNull()
-    }, (table) => [uniqueIndex("events_slug_unique").on(table.slug)]);
+    }, (table) => [
+      uniqueIndex("events_slug_unique").on(table.slug),
+      index("events_status_starts_idx").on(table.status, table.startsAt)
+    ]);
 export const eventRegistrations = pgTable("event_registrations", {
       id: serial("id").primaryKey(),
       userId: integer("userId").notNull(),
@@ -318,7 +334,11 @@ export const posts = pgTable("posts", {
       pinned: boolean("pinned").default(false).notNull(),
       acceptedCommentId: integer("acceptedCommentId"),
       createdAt: timestamp("createdAt").defaultNow().notNull()
-    }, (table) => [index("posts_created_idx").on(table.createdAt)]);
+    }, (table) => [
+      index("posts_created_idx").on(table.createdAt),
+      index("posts_kind_created_idx").on(table.kind, table.createdAt),
+      index("posts_user_idx").on(table.userId)
+    ]);
 export const comments = pgTable("comments", {
       id: serial("id").primaryKey(),
       postId: integer("postId").notNull(),
@@ -326,7 +346,10 @@ export const comments = pgTable("comments", {
       parentId: integer("parentId"),
       body: text("body").notNull(),
       createdAt: timestamp("createdAt").defaultNow().notNull()
-    }, (table) => [index("comments_post_idx").on(table.postId)]);
+    }, (table) => [
+      index("comments_post_idx").on(table.postId),
+      index("comments_user_idx").on(table.userId)
+    ]);
 export const postVotes = pgTable("post_votes", {
       id: serial("id").primaryKey(),
       postId: integer("postId").notNull(),
@@ -346,7 +369,11 @@ export const notifications = pgTable("notifications", {
       archived: boolean("archived").default(false).notNull(),
       dismissedAt: timestamp("dismissedAt"),
       createdAt: timestamp("createdAt").defaultNow().notNull()
-    }, (table) => [index("notifications_user_idx").on(table.userId), index("notifications_user_created_idx").on(table.userId, table.createdAt)]);
+    }, (table) => [
+      index("notifications_user_idx").on(table.userId),
+      index("notifications_user_created_idx").on(table.userId, table.createdAt),
+      index("notifications_user_read_idx").on(table.userId, table.read)
+    ]);
 export const supportTickets = pgTable("support_tickets", {
       id: serial("id").primaryKey(),
       userId: integer("userId").notNull(),

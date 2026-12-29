@@ -103,6 +103,10 @@ export default function PostScreen() {
                 value={post.code}
                 readOnly
                 language={post.language ?? "javascript"}
+                onExpand={() =>
+                  router.push({ pathname: "/editor/[id]", params: { id: "new", code: post.code ?? "", language: post.language ?? "javascript" } })
+                }
+                expandLabel="Open full editor"
                 context="commons"
                 showLineNumbers={false}
                 minHeight={120}

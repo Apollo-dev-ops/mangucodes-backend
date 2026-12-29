@@ -39,18 +39,22 @@ export default function HomeScreen() {
   const { user } = useAuth();
   const authed = Boolean(user);
   const dashboard = trpc.home.dashboard.useQuery(undefined, { enabled: authed });
-  const contests = trpc.contests.list.useQuery();
-  const events = trpc.events.list.useQuery();
+  // The dashboard already returns the next contest and the coming events, so a
+  // signed-in visitor does not pay for two more requests.
+  const contests = trpc.contests.list.useQuery(undefined, { enabled: !authed });
+  const events = trpc.events.list.useQuery(undefined, { enabled: !authed });
   const feed = trpc.community.feed.useQuery({ sort: "hot" }, { enabled: !authed });
   const socialFeed = trpc.social.feed.useQuery(undefined, { enabled: authed });
 
   const refreshing = dashboard.isRefetching || contests.isRefetching || events.isRefetching || feed.isRefetching || socialFeed.isRefetching;
   const onRefresh = () => {
     dashboard.refetch();
-    contests.refetch();
-    events.refetch();
     socialFeed.refetch();
-    if (!authed) feed.refetch();
+    if (!authed) {
+      contests.refetch();
+      events.refetch();
+      feed.refetch();
+    }
   };
 
   const data = dashboard.data;

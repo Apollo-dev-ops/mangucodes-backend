@@ -341,15 +341,18 @@ async function engagementFor(db: Db, userId: number, dailyGoal = 1) {
 
 async function countsForPosts(db: Db, postIds: number[], userId?: number) {
   if (postIds.length === 0) return { votes: new Map<number, number>(), comments: new Map<number, number>(), mine: new Map<number, number>() };
-  // Votes and comment counts in one statement.
+  // Votes and comment counts in one statement. Drizzle expands a JS array into
+  // a tuple, so the id list is built with sql.join for the IN clause.
+  const voteIds = sql.join(postIds.map((id) => sql`${id}`), sql`, `);
+  const commentIds = sql.join(postIds.map((id) => sql`${id}`), sql`, `);
   const result = (await withServiceAccess(() =>
     db.execute(sql`
       select 'vote' as kind, "postId", coalesce(sum(value), 0)::int as total,
              coalesce(sum(case when "userId" = ${userId ?? -1} then value else 0 end), 0)::int as mine
-        from post_votes where "postId" = any(${postIds}) group by "postId"
+        from post_votes where "postId" in (${voteIds}) group by "postId"
       union all
       select 'comment' as kind, "postId", count(*)::int as total, 0 as mine
-        from comments where "postId" = any(${postIds}) group by "postId"
+        from comments where "postId" in (${commentIds}) group by "postId"
     `),
   )) as unknown as { rows?: Array<{ kind: string; postId: number; total: number; mine: number }> };
   const votes = new Map<number, number>();

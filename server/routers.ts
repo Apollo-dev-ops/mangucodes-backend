@@ -880,77 +880,110 @@ export const appRouter = router({
   home: router({
     dashboard: protectedProcedure.query(async ({ ctx }) => {
       const db = await requireDb();
-      // The dashboard used to run its reads one after another, so the remote
-      // database latency added up to about 5 seconds. Reads that do not depend
-      // on each other now run together.
-      const profile = await getProfileFor(db, ctx.user.id);
+      // The database is about 150 ms away and the statements of a request run
+      // one after another on one connection, so the dashboard keeps its own
+      // reads to a few statements and caches the public ones for a minute.
       const now = new Date();
       const [
-        engagement,
-        enrollmentRows,
+        profile,
+        engagementRaw,
+        continueResult,
         contestRows,
         eventRows,
         feedRows,
-        unreadRows,
+        countResult,
         announcementRows,
-        followingRows,
       ] = await Promise.all([
-        profile ? engagementFor(db, ctx.user.id, profile.dailyGoal) : Promise.resolve(null),
-        db
-          .select({ enrollment: enrollments, path: learningPaths })
-          .from(enrollments)
-          .innerJoin(learningPaths, eq(enrollments.pathId, learningPaths.id))
-          .where(eq(enrollments.userId, ctx.user.id))
-          .orderBy(desc(enrollments.createdAt))
-          .limit(1),
-        db
-          .select()
-          .from(contests)
-          .where(and(eq(contests.status, "scheduled"), gte(contests.startsAt, now)))
-          .orderBy(asc(contests.startsAt))
-          .limit(1),
-        db
-          .select()
-          .from(clubEvents)
-          .where(and(eq(clubEvents.status, "scheduled"), gte(clubEvents.startsAt, now)))
-          .orderBy(asc(clubEvents.startsAt))
-          .limit(2),
-        db
-          .select({ post: posts, author: publicAuthor })
-          .from(posts)
-          .innerJoin(profiles, eq(posts.userId, profiles.userId))
-          .orderBy(desc(posts.createdAt))
-          .limit(8),
-        db.select({ c: count() }).from(notifications).where(and(eq(notifications.userId, ctx.user.id), eq(notifications.read, false))),
-        db
-          .select({ post: posts, author: publicAuthor })
-          .from(posts)
-          .innerJoin(profiles, eq(posts.userId, profiles.userId))
-          .where(eq(posts.kind, "announcement"))
-          .orderBy(desc(posts.createdAt))
-          .limit(2),
-        db
-          .select({ c: count() })
-          .from(userFollows)
-          .where(and(eq(userFollows.followerId, ctx.user.id), eq(userFollows.status, "accepted"))),
+        getProfileFor(db, ctx.user.id),
+        // The goal is filled in from the profile below, so the read can start
+        // at the same time as the profile read.
+        engagementFor(db, ctx.user.id, 1),
+        // The latest enrolment and its lessons with a done flag, in one read.
+        db.execute(sql`
+          select p.slug as "pathSlug", p.title as "pathTitle", p.subject as "subject",
+                 l.slug as "lessonSlug", l.title as "lessonTitle", l."estMinutes" as "estMinutes",
+                 (lp.id is not null) as done
+          from enrollments e
+          join learning_paths p on p.id = e."pathId"
+          left join lessons l on l."pathId" = e."pathId"
+          left join lesson_progress lp on lp."lessonId" = l.id and lp."userId" = e."userId"
+          where e."userId" = ${ctx.user.id}
+            and e."pathId" = (select e2."pathId" from enrollments e2 where e2."userId" = ${ctx.user.id} order by e2."createdAt" desc limit 1)
+          order by l."sortOrder"
+        `),
+        cachedAggregate("home:next-contest", () =>
+          db
+            .select()
+            .from(contests)
+            .where(and(eq(contests.status, "scheduled"), gte(contests.startsAt, now)))
+            .orderBy(asc(contests.startsAt))
+            .limit(1),
+        ),
+        cachedAggregate("home:upcoming-events", () =>
+          db
+            .select()
+            .from(clubEvents)
+            .where(and(eq(clubEvents.status, "scheduled"), gte(clubEvents.startsAt, now)))
+            .orderBy(asc(clubEvents.startsAt))
+            .limit(2),
+        ),
+        cachedAggregate("home:latest-posts", () =>
+          db
+            .select({ post: posts, author: publicAuthor })
+            .from(posts)
+            .innerJoin(profiles, eq(posts.userId, profiles.userId))
+            .orderBy(desc(posts.createdAt))
+            .limit(8),
+        ),
+        // Unread badge and following count in one statement.
+        db.execute(sql`
+          select
+            (select count(*)::int from notifications where "userId" = ${ctx.user.id} and "read" = false) as unread,
+            (select count(*)::int from social_follows where "followerId" = ${ctx.user.id} and status = 'accepted') as following
+        `),
+        cachedAggregate("home:announcements", () =>
+          db
+            .select({ post: posts, author: publicAuthor })
+            .from(posts)
+            .innerJoin(profiles, eq(posts.userId, profiles.userId))
+            .where(eq(posts.kind, "announcement"))
+            .orderBy(desc(posts.createdAt))
+            .limit(2),
+        ),
       ]);
 
+      const engagement = engagementRaw ? { ...engagementRaw } : null;
+      if (engagement && profile) {
+        engagement.goal = profile.dailyGoal;
+        engagement.goalMet = engagement.todayCount >= engagement.goal;
+      }
+      const counts_of = (countResult as unknown as { rows?: Array<{ unread: number; following: number }> }).rows?.[0];
+      const unreadRows = [{ c: counts_of?.unread ?? 0 }];
+      const followingRows = [{ c: counts_of?.following ?? 0 }];
+
+      const continueRows =
+        (continueResult as unknown as {
+          rows?: Array<{
+            pathSlug: string;
+            pathTitle: string;
+            subject: string;
+            lessonSlug: string | null;
+            lessonTitle: string | null;
+            estMinutes: number | null;
+            done: boolean;
+          }>;
+        }).rows ?? [];
       let continuePath = null;
-      if (enrollmentRows[0]) {
-        const path = enrollmentRows[0].path;
-        const [lessonRows, completedRows] = await Promise.all([
-          db.select().from(lessons).where(eq(lessons.pathId, path.id)).orderBy(asc(lessons.sortOrder)),
-          db.select().from(lessonProgress).where(and(eq(lessonProgress.userId, ctx.user.id), eq(lessonProgress.pathId, path.id))),
-        ]);
-        const done = new Set(completedRows.map((row) => row.lessonId));
-        const next = lessonRows.find((lesson) => !done.has(lesson.id));
+      if (continueRows[0]) {
+        const first = continueRows[0];
+        const next = continueRows.find((row) => row.lessonSlug && !row.done);
         continuePath = {
-          slug: path.slug,
-          title: path.title,
-          subject: path.subject,
-          completed: done.size,
-          total: lessonRows.length,
-          nextLesson: next ? { slug: next.slug, title: next.title, estMinutes: next.estMinutes } : null,
+          slug: first.pathSlug,
+          title: first.pathTitle,
+          subject: first.subject,
+          completed: continueRows.filter((row) => row.lessonSlug && row.done).length,
+          total: continueRows.filter((row) => row.lessonSlug).length,
+          nextLesson: next ? { slug: next.lessonSlug as string, title: next.lessonTitle as string, estMinutes: next.estMinutes ?? 0 } : null,
         };
       }
 

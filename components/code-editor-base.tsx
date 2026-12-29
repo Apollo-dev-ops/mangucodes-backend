@@ -54,8 +54,6 @@ export function CodeEditor({
   testId,
 }: CodeEditorProps) {
   const colors = useColors();
-  const codeRef = useRef(value);
-  codeRef.current = value;
 
   const onSaveRef = useRef(onSave);
   const onRunRef = useRef(onRun);
@@ -96,7 +94,6 @@ export function CodeEditor({
         const current = target.value;
         const next = current.slice(0, start) + "  " + current.slice(end);
         onChangeRef.current?.(next);
-        codeRef.current = next;
         requestAnimationFrame(() => {
           target.selectionStart = target.selectionEnd = start + 2;
         });
@@ -116,7 +113,6 @@ export function CodeEditor({
         const insertion = "\n" + indent + extra;
         const next = before + insertion + after;
         onChangeRef.current?.(next);
-        codeRef.current = next;
         requestAnimationFrame(() => {
           const pos = start + insertion.length;
           target.selectionStart = target.selectionEnd = pos;
@@ -170,10 +166,7 @@ export function CodeEditor({
       ) : null}
       <TextInput
         value={value}
-        onChangeText={(v) => {
-          codeRef.current = v;
-          onChange?.(v);
-        }}
+        onChangeText={onChange}
         multiline
         scrollEnabled={scrollEnabled}
         editable={!readOnly}

@@ -3,14 +3,14 @@ import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 
-import { Chip, Screen, Skeleton, Txt } from "@/components/kit";
+import { BackBar, Chip, Screen, Skeleton, Txt } from "@/components/kit";
 import { SearchHeader, SearchSectionHeading } from "@/components/search/parts";
 import { RADIUS } from "@/constants/design";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { useReducedMotion } from "@/hooks/use-reduced-motion";
 import { useResponsive } from "@/hooks/use-responsive";
 import { clearSearchHistory, loadSearchHistory, normalizeQuery, recordSearch, type SearchHistoryEntry } from "@/lib/search-history";
-import { buildResultsHref, CONTENT_TYPES, SEARCH_LANDING } from "@/lib/search-config";
+import { buildResultsHref, CONTENT_TYPES } from "@/lib/search-config";
 import { formatCount } from "@/server/search/taxonomy";
 import { trpc } from "@/lib/trpc";
 
@@ -38,11 +38,6 @@ export default function SearchQueryScreen() {
     }, []),
   );
 
-  const goBack = () => {
-    if (router.canGoBack()) router.back();
-    else router.replace(SEARCH_LANDING);
-  };
-
   const submit = (raw?: string) => {
     const query = normalizeQuery(raw ?? text);
     if (!query) {
@@ -67,8 +62,9 @@ export default function SearchQueryScreen() {
 
   return (
     <Screen responsive={responsive}>
+      <BackBar />
       <View style={contentWidth}>
-        <SearchHeader value={text} onChangeText={(value) => { setText(value); if (error) setError(""); }} onSubmit={() => submit()} onBack={goBack} autoFocus />
+        <SearchHeader value={text} onChangeText={(value) => { setText(value); if (error) setError(""); }} onSubmit={() => submit()} autoFocus />
       </View>
       <ScrollView contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: 48 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <View style={contentWidth}>

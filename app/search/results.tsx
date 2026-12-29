@@ -3,7 +3,7 @@ import { getUserMessage } from "@/lib/userError";
 import React, { useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, View } from "react-native";
 
-import { Button, Card, EmptyState, ErrorView, Pagination, Screen, Skeleton, Toast, Txt } from "@/components/kit";
+import { BackBar, Button, Card, EmptyState, ErrorView, Pagination, Screen, Skeleton, Toast, Txt } from "@/components/kit";
 import { CategoryFilterChips, ResultRow, RowDivider, SearchHeader, SelectedTagChip } from "@/components/search/parts";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { useReducedMotion } from "@/hooks/use-reduced-motion";
@@ -64,11 +64,6 @@ export default function SearchResultsScreen() {
 
   const scrollTop = () => {
     scrollRef.current?.scrollTo({ y: 0, animated: !reduceMotion });
-  };
-
-  const goBack = () => {
-    if (router.canGoBack()) router.back();
-    else router.replace(SEARCH_PAGE);
   };
 
   const submit = () => {
@@ -261,12 +256,12 @@ export default function SearchResultsScreen() {
 
   return (
     <Screen responsive={responsive}>
+      <BackBar />
       <View style={contentWidth}>
         <SearchHeader
           value={text}
           onChangeText={setText}
           onSubmit={submit}
-          onBack={goBack}
           loading={fetching && hasCriteria}
           placeholder="Search ManguCodes..."
         />

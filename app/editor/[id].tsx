@@ -1,10 +1,11 @@
-import { Stack, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
 import { ActivityIndicator, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { useResponsive } from "@/hooks/use-responsive";
 import { CodeEditor } from "@/components/code-editor";
+import { BackBar } from "@/components/kit";
 
 const LANGUAGES = ["javascript", "typescript", "python", "cpp", "markdown"] as const;
 type Language = (typeof LANGUAGES)[number];
@@ -37,8 +38,8 @@ export default function EditorScreen() {
   const { id, code: prefillCode, language: prefillLanguage } = useLocalSearchParams<{ id: string; code?: string; language?: string }>();
   const snippetId = (id ?? "").toString();
 
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(() => snippetId !== "");
+  const [error, setError] = useState<string | null>(() => (snippetId === "" ? "Missing snippet id." : null));
   const [code, setCode] = useState("");
   const [language, setLanguage] = useState<Language>("javascript");
   const [saving, setSaving] = useState(false);
@@ -47,12 +48,8 @@ export default function EditorScreen() {
   const [versions, setVersions] = useState<VersionEntry[]>([]);
   const [showHistory, setShowHistory] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
-  const codeRef = useRef(code);
-  codeRef.current = code;
 
   const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
     try {
       const raw = await AsyncStorage.getItem(storageKey(snippetId));
       if (raw) {
@@ -66,7 +63,6 @@ export default function EditorScreen() {
         const seededLang = typeof prefillLanguage === "string" && (LANGUAGES as readonly string[]).includes(prefillLanguage) ? (prefillLanguage as Language) : "javascript";
         setCode(seededCode);
         setLanguage(seededLang);
-        codeRef.current = seededCode;
         setSavedAt(null);
         setVersion(0);
       }
@@ -85,12 +81,9 @@ export default function EditorScreen() {
   }, [snippetId]);
 
   useEffect(() => {
-    if (!snippetId) {
-      setError("Missing snippet id.");
-      setLoading(false);
-      return;
-    }
-    void load();
+    // The snippet lives in AsyncStorage, so the first state write comes from that read.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (snippetId) void load();
   }, [snippetId, load]);
 
   const format = useCallback(() => {
@@ -108,9 +101,9 @@ export default function EditorScreen() {
     setError(null);
     try {
       const nextVersion = version + 1;
-      const payload: Snippet = { code: codeRef.current, language, updatedAt: new Date().toISOString(), version: nextVersion };
+      const payload: Snippet = { code, language, updatedAt: new Date().toISOString(), version: nextVersion };
       await AsyncStorage.setItem(storageKey(snippetId), JSON.stringify(payload));
-      const entry: VersionEntry = { version: nextVersion, code: codeRef.current, savedAt: payload.updatedAt };
+      const entry: VersionEntry = { version: nextVersion, code, savedAt: payload.updatedAt };
       const nextVersions = [entry, ...versions].slice(0, VERSION_LIMIT);
       await AsyncStorage.setItem(versionsKey(snippetId), JSON.stringify(nextVersions));
       setVersions(nextVersions);
@@ -121,11 +114,10 @@ export default function EditorScreen() {
     } finally {
       setSaving(false);
     }
-  }, [snippetId, language, version, versions]);
+  }, [snippetId, code, language, version, versions]);
 
   const restoreVersion = useCallback(async (entry: VersionEntry) => {
     setCode(entry.code);
-    codeRef.current = entry.code;
     setShowHistory(false);
   }, []);
 
@@ -140,33 +132,33 @@ export default function EditorScreen() {
 
   if (loading) {
     return (
-      <>
-        <Stack.Screen options={{ title: `Snippet ${snippetId}` }} />
+      <View style={{ flex: 1 }}>
+        <BackBar />
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
           <ActivityIndicator color={C.cobalt} />
           <Text style={{ marginTop: 8, color: C.muted }}>Loading snippet…</Text>
         </View>
-      </>
+      </View>
     );
   }
 
   if (error) {
     return (
-      <>
-        <Stack.Screen options={{ title: `Snippet ${snippetId}` }} />
+      <View style={{ flex: 1 }}>
+        <BackBar />
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 12 }}>
           <Text style={{ color: C.red, textAlign: "center" }}>{error}</Text>
-          <Pressable onPress={() => void load()} style={{ paddingHorizontal: 16, paddingVertical: 10, backgroundColor: C.cobalt, borderRadius: 8 }}>
+          <Pressable onPress={() => { setLoading(true); setError(null); void load(); }} style={{ paddingHorizontal: 16, paddingVertical: 10, backgroundColor: C.cobalt, borderRadius: 8 }}>
             <Text style={{ color: "#fff", fontWeight: "600" }}>Retry</Text>
           </Pressable>
         </View>
-      </>
+      </View>
     );
   }
 
   return (
-    <>
-      <Stack.Screen options={{ title: `Snippet ${snippetId}` }} />
+    <View style={{ flex: 1 }}>
+      <BackBar />
       <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
           <Text style={{ fontWeight: "700", color: C.ink, fontSize: 18 }}>Snippet {snippetId}</Text>
@@ -190,7 +182,7 @@ export default function EditorScreen() {
 
         <CodeEditor
           value={code}
-          onChange={(v) => { setCode(v); codeRef.current = v; }}
+          onChange={setCode}
           minHeight={240}
           scrollEnabled={false}
           onSave={() => void save()}
@@ -267,6 +259,6 @@ export default function EditorScreen() {
           </View>
         ) : null}
       </ScrollView>
-    </>
+    </View>
   );
 }

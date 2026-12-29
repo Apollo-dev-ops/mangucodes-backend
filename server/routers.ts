@@ -1543,21 +1543,27 @@ export const appRouter = router({
   contests: router({
     list: publicProcedure.query(async ({ ctx }) => {
       const db = await requireDb();
-      // One read gives every registration count and marks the caller's own
-      // rows, in the same round trip.
-      const [rows, registrationResult] = await Promise.all([
+      // The public counts are cached, and the caller's own rows are read
+      // without a service window, so the list costs one round trip.
+      const [rows, countRows, mineRows] = await Promise.all([
         db.select().from(contests).orderBy(asc(contests.startsAt)),
-        withServiceAccess(() =>
-          db.execute(sql`
-            select "contestId", count(*)::int as c, bool_or("userId" = ${ctx.user?.id ?? -1}) as mine
-            from contest_registrations group by "contestId"
-          `),
+        cachedAggregate("contests:registration-counts", () =>
+          withServiceAccess(() =>
+            db
+              .select({ contestId: contestRegistrations.contestId, c: count() })
+              .from(contestRegistrations)
+              .groupBy(contestRegistrations.contestId),
+          ),
         ),
+        ctx.user
+          ? db
+              .select({ contestId: contestRegistrations.contestId })
+              .from(contestRegistrations)
+              .where(eq(contestRegistrations.userId, ctx.user.id))
+          : Promise.resolve([] as Array<{ contestId: number }>),
       ]);
-      const registrationRows =
-        (registrationResult as unknown as { rows?: Array<{ contestId: number; c: number | string; mine: boolean | null }> }).rows ?? [];
-      const countMap = new Map(registrationRows.map((row) => [row.contestId, Number(row.c)]));
-      const registered = new Set(registrationRows.filter((row) => row.mine === true).map((row) => row.contestId));
+      const countMap = new Map(countRows.map((row) => [row.contestId, Number(row.c)]));
+      const registered = new Set(mineRows.map((row) => row.contestId));
       return rows.map((contest) => ({
         ...contest,
         registeredCount: countMap.get(contest.id) ?? 0,

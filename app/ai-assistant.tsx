@@ -19,6 +19,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CopilotIcon } from "@/components/copilot-icon";
 import { BackBar, Button, Dialog, EmptyState, IconButton, Screen, Txt } from "@/components/kit";
 import { Markdown } from "@/components/markdown";
+import { MessageComposer } from "@/components/message-composer";
 import { MikoActivityPanel, storedActivityEvents } from "@/components/miko-activity";
 import { F, RADIUS } from "@/constants/design";
 import { useAuth } from "@/hooks/use-auth";
@@ -70,8 +71,6 @@ const FILE_TYPE_HINT =
 const SIDEBAR_KEY = "miko:sidebarCollapsed:v1";
 const CONVERSATION_COLUMN = 768;
 const COMPOSER_MAX_WIDTH = CONVERSATION_COLUMN;
-const INPUT_MIN_HEIGHT = 44;
-const INPUT_MAX_HEIGHT = 200;
 /** A pasted block longer than this becomes one removable "Pasted text" chip. */
 const PASTE_INLINE_LIMIT = 1000;
 const PASTE_LINE_LIMIT = 10;
@@ -158,8 +157,6 @@ export default function MikoScreen() {
   const [activeId, setActiveId] = useState<number | null>(null);
   const [search, setSearch] = useState("");
   const [input, setInput] = useState("");
-  const [inputHeight, setInputHeight] = useState(24);
-  const [focused, setFocused] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [renaming, setRenaming] = useState<ConversationRow | null>(null);
@@ -189,7 +186,6 @@ export default function MikoScreen() {
   const [memoryText, setMemoryText] = useState("");
 
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  const inputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const pasteSeq = useRef(0);
   const controllerRef = useRef<AbortController | null>(null);
   const conversationRef = useRef<number | null>(null);
@@ -280,29 +276,6 @@ export default function MikoScreen() {
       .then((value) => setSidebarCollapsed(value === "true"))
       .catch(() => {});
   }, []);
-
-  // A long paste becomes a chip, the way a chat app keeps the box readable.
-  // React Native Web does not pass the paste event through the TextInput props,
-  // so the listener goes on the element itself.
-  useEffect(() => {
-    if (Platform.OS !== "web" || !user) return;
-    const target = inputRef.current as unknown as
-      | (HTMLElement & { getScrollableNode?: () => HTMLElement | null })
-      | null;
-    const node = typeof target?.addEventListener === "function" ? target : target?.getScrollableNode?.() ?? null;
-    if (!node) return;
-    const onPaste = (event: Event) => {
-      const text = (event as ClipboardEvent).clipboardData?.getData("text/plain") ?? "";
-      if (!pasteIsLong(text)) return;
-      event.preventDefault();
-      pasteSeq.current += 1;
-      const id = pasteSeq.current;
-      setPasted((current) => [...current, { id, text }]);
-      setFocused(true);
-    };
-    node.addEventListener("paste", onPaste);
-    return () => node.removeEventListener("paste", onPaste);
-  }, [user]);
 
   useEffect(() => {
     conversationRef.current = activeId;
@@ -442,7 +415,6 @@ export default function MikoScreen() {
       setPendingUser(text);
       if (request.mode === "chat") {
         setInput("");
-        setInputHeight(INPUT_MIN_HEIGHT);
       }
       try {
         await streamMiko(
@@ -585,9 +557,8 @@ export default function MikoScreen() {
     }
     if (editing) {
       void runStream({ mode: "edit", message: body, editMessageId: editing.id });
-    setEditing(null);
+      setEditing(null);
       setInput("");
-      setInputHeight(INPUT_MIN_HEIGHT);
       setPasted([]);
       return;
     }
@@ -599,6 +570,15 @@ export default function MikoScreen() {
     controllerRef.current?.abort();
   }, []);
 
+  // A long paste becomes a chip, the way a chat app keeps the box readable.
+  const handlePaste = useCallback((text: string) => {
+    if (!pasteIsLong(text)) return false;
+    pasteSeq.current += 1;
+    const id = pasteSeq.current;
+    setPasted((current) => [...current, { id, text }]);
+    return true;
+  }, []);
+
   const startNewChat = () => {
     controllerRef.current?.abort();
     setStreamText("");
@@ -608,7 +588,6 @@ export default function MikoScreen() {
     setPendingUserId(null);
     setActiveId(null);
     setInput("");
-    setInputHeight(INPUT_MIN_HEIGHT);
     setEditing(null);
     setFiles([]);
     setPasted([]);
@@ -859,249 +838,146 @@ export default function MikoScreen() {
   const showSidebar = responsive.isDesktop && !sidebarCollapsed;
 
   const composer = (
-    <View
+    <MessageComposer
       testID="miko-composer"
-      style={{
-        width: "100%",
-        maxWidth: COMPOSER_MAX_WIDTH,
-        alignSelf: "center",
-        backgroundColor: C.surface,
-        borderWidth: 1,
-        borderColor: focused ? C.cobalt : C.line,
-        borderRadius: 26,
-        paddingHorizontal: 10,
-        paddingVertical: 6,
-        shadowColor: "#101014",
-        shadowOpacity: focused ? 0.1 : 0.05,
-        shadowRadius: focused ? 18 : 10,
-        shadowOffset: { width: 0, height: 4 },
-        elevation: focused ? 3 : 1,
-      }}
-    >
-      {pasted.length > 0 ? (
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, paddingTop: 4 }}>
-          {pasted.map((block) => (
-            <View
-              key={block.id}
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 6,
-                borderWidth: 1,
-                borderColor: C.line,
-                borderRadius: RADIUS.pill,
-                paddingLeft: 10,
-                paddingRight: 4,
-                paddingVertical: 4,
-                backgroundColor: C.subtle,
-                maxWidth: "100%",
-              }}
-            >
-              <Feather name="clipboard" size={12} color={C.muted} />
-              <Txt variant="caption" color={C.ink} numberOfLines={1} style={{ flexShrink: 1 }}>
-                Pasted text · {block.text.length.toLocaleString()} characters
+      inputTestID="miko-input"
+      sendTestID="miko-send"
+      value={input}
+      onChangeText={setInput}
+      onSend={send}
+      placeholder={configured ? "Message Miko" : "Miko is not configured yet"}
+      accessibilityLabel="Message Miko"
+      maxLength={MESSAGE_MAX_CHARS}
+      busy={busy}
+      onStop={stop}
+      onAttach={() => void pickFile()}
+      hasContent={Boolean(input.trim() || files.length > 0 || pasted.length > 0)}
+      onPaste={handlePaste}
+      style={{ width: "100%", maxWidth: COMPOSER_MAX_WIDTH, alignSelf: "center" }}
+      helper={
+        <>
+          {pasted.length > 0 ? (
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, paddingBottom: 6 }}>
+              {pasted.map((block) => (
+                <View
+                  key={block.id}
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 6,
+                    borderWidth: 1,
+                    borderColor: C.line,
+                    borderRadius: RADIUS.pill,
+                    paddingLeft: 10,
+                    paddingRight: 4,
+                    paddingVertical: 4,
+                    backgroundColor: C.subtle,
+                    maxWidth: "100%",
+                  }}
+                >
+                  <Feather name="clipboard" size={12} color={C.muted} />
+                  <Txt variant="caption" color={C.ink} numberOfLines={1} style={{ flexShrink: 1 }}>
+                    Pasted text · {block.text.length.toLocaleString()} characters
+                  </Txt>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Remove pasted text"
+                    onPress={() => setPasted((current) => current.filter((row) => row.id !== block.id))}
+                    hitSlop={6}
+                    style={{ padding: 4 }}
+                  >
+                    <Feather name="x" size={12} color={C.muted} />
+                  </Pressable>
+                </View>
+              ))}
+            </View>
+          ) : null}
+          {uploadingFiles.length > 0 ? (
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 8 }}>
+              {uploadingFiles.map((name) => (
+                <View
+                  key={name}
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 6,
+                    borderWidth: 1,
+                    borderColor: C.line,
+                    borderRadius: RADIUS.pill,
+                    paddingHorizontal: 10,
+                    paddingVertical: 5,
+                    backgroundColor: C.subtle,
+                  }}
+                >
+                  <ActivityIndicator size="small" color={C.cobalt} />
+                  <Txt variant="caption" color={C.muted} numberOfLines={1} style={{ maxWidth: 180 }}>
+                    Uploading {name}
+                  </Txt>
+                </View>
+              ))}
+            </View>
+          ) : null}
+          {files.length > 0 ? (
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 8 }}>
+              {files.map((file) => (
+                <View
+                  key={file.id}
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 6,
+                    borderWidth: 1,
+                    borderColor: C.line,
+                    borderRadius: RADIUS.pill,
+                    paddingLeft: 10,
+                    paddingRight: 4,
+                    paddingVertical: 4,
+                    backgroundColor: C.subtle,
+                  }}
+                >
+                  <Feather name="file-text" size={12} color={C.muted} />
+                  <Txt variant="caption" color={C.ink} numberOfLines={1} style={{ maxWidth: 180 }}>
+                    {file.fileName}
+                  </Txt>
+                  <Txt variant="monoSm" color={C.green}>
+                    READY
+                  </Txt>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Remove ${file.fileName}`}
+                    onPress={() => setFiles((current) => current.filter((row) => row.id !== file.id))}
+                    hitSlop={6}
+                    style={{ padding: 4 }}
+                  >
+                    <Feather name="x" size={12} color={C.muted} />
+                  </Pressable>
+                </View>
+              ))}
+            </View>
+          ) : null}
+          {editing ? (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 6 }}>
+              <Feather name="edit-2" size={12} color={C.cobalt} />
+              <Txt variant="caption" color={C.cobalt} style={{ flex: 1 }}>
+                Editing an earlier message. Send to replace it and the answer.
               </Txt>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Remove pasted text"
-                onPress={() => setPasted((current) => current.filter((row) => row.id !== block.id))}
-                hitSlop={6}
+                accessibilityLabel="Cancel edit"
+                onPress={() => {
+                  setEditing(null);
+                  setInput("");
+                  setPasted([]);
+                }}
                 style={{ padding: 4 }}
               >
-                <Feather name="x" size={12} color={C.muted} />
+                <Txt variant="caption" color={C.muted}>Cancel</Txt>
               </Pressable>
             </View>
-          ))}
-        </View>
-      ) : null}
-      {uploadingFiles.length > 0 ? (
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 8 }}>
-          {uploadingFiles.map((name) => (
-            <View
-              key={name}
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 6,
-                borderWidth: 1,
-                borderColor: C.line,
-                borderRadius: RADIUS.pill,
-                paddingHorizontal: 10,
-                paddingVertical: 5,
-                backgroundColor: C.subtle,
-              }}
-            >
-              <ActivityIndicator size="small" color={C.cobalt} />
-              <Txt variant="caption" color={C.muted} numberOfLines={1} style={{ maxWidth: 180 }}>
-                Uploading {name}
-              </Txt>
-            </View>
-          ))}
-        </View>
-      ) : null}
-      {files.length > 0 ? (
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 8 }}>
-          {files.map((file) => (
-            <View
-              key={file.id}
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 6,
-                borderWidth: 1,
-                borderColor: C.line,
-                borderRadius: RADIUS.pill,
-                paddingLeft: 10,
-                paddingRight: 4,
-                paddingVertical: 4,
-                backgroundColor: C.subtle,
-              }}
-            >
-              <Feather name="file-text" size={12} color={C.muted} />
-              <Txt variant="caption" color={C.ink} numberOfLines={1} style={{ maxWidth: 180 }}>
-                {file.fileName}
-              </Txt>
-              <Txt variant="monoSm" color={C.green}>
-                READY
-              </Txt>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Remove ${file.fileName}`}
-                onPress={() => setFiles((current) => current.filter((row) => row.id !== file.id))}
-                hitSlop={6}
-                style={{ padding: 4 }}
-              >
-                <Feather name="x" size={12} color={C.muted} />
-              </Pressable>
-            </View>
-          ))}
-        </View>
-      ) : null}
-
-      {editing ? (
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 6 }}>
-          <Feather name="edit-2" size={12} color={C.cobalt} />
-          <Txt variant="caption" color={C.cobalt} style={{ flex: 1 }}>
-            Editing an earlier message. Send to replace it and the answer.
-          </Txt>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Cancel edit"
-            onPress={() => {
-    setEditing(null);
-              setInput("");
-              setInputHeight(INPUT_MIN_HEIGHT);
-              setPasted([]);
-            }}
-            style={{ padding: 4 }}
-          >
-            <Txt variant="caption" color={C.muted}>Cancel</Txt>
-          </Pressable>
-        </View>
-      ) : null}
-
-      <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 6 }}>
-        <IconButton
-          icon="paperclip"
-          accessibilityLabel="Attach a file"
-          size={38}
-          tone="ghost"
-          disabled={uploading > 0}
-          onPress={() => void pickFile()}
-          style={{ marginBottom: 1 }}
-        />
-        <TextInput
-          ref={inputRef}
-          testID="miko-input"
-          value={input}
-          onChangeText={setInput}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          onContentSizeChange={(event) => {
-            const next = Math.min(
-              INPUT_MAX_HEIGHT,
-              Math.max(INPUT_MIN_HEIGHT, Math.ceil(event.nativeEvent.contentSize.height)),
-            );
-            setInputHeight(next);
-          }}
-          onKeyPress={(event) => {
-            const native = event.nativeEvent as { key?: string; shiftKey?: boolean; isComposing?: boolean; keyCode?: number };
-            if (Platform.OS !== "web") return;
-            if (native.key !== "Enter" || native.shiftKey) return;
-            // A phone keyboard, or an input method that is still composing,
-            // must be able to start a new line.
-            if (native.isComposing || native.keyCode === 229) return;
-            if (touchFirst()) return;
-            event.preventDefault?.();
-            send();
-          }}
-          placeholder={configured ? "Message Miko" : "Miko is not configured yet"}
-          placeholderTextColor={C.faint}
-          accessibilityLabel="Message Miko"
-          multiline
-          maxLength={MESSAGE_MAX_CHARS}
-          style={{
-            flex: 1,
-            minHeight: INPUT_MIN_HEIGHT,
-            height: inputHeight,
-            maxHeight: INPUT_MAX_HEIGHT,
-            paddingTop: 12,
-            paddingBottom: 12,
-            paddingHorizontal: 4,
-            color: C.ink,
-            backgroundColor: "transparent",
-            fontFamily: F.sansRegular,
-            fontSize: 16,
-            lineHeight: 22,
-            textAlignVertical: "top",
-            // The composer border already shows focus, so the web input has no
-            // second box drawn around it.
-            outlineStyle: "solid",
-            outlineWidth: 0,
-          }}
-        />
-        {busy ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Stop generating"
-            onPress={stop}
-            style={{
-              width: 40,
-              height: 40,
-              borderRadius: 20,
-              alignItems: "center",
-              justifyContent: "center",
-              backgroundColor: C.ink,
-            }}
-          >
-            <Feather name="square" size={14} color={C.surface} />
-          </Pressable>
-        ) : (
-          <Pressable
-            testID="miko-send"
-            accessibilityRole="button"
-            accessibilityLabel="Send message"
-            accessibilityState={{ disabled: (!input.trim() && files.length === 0 && pasted.length === 0) || busy, busy }}
-            onPress={send}
-            disabled={(!input.trim() && files.length === 0 && pasted.length === 0) || busy}
-            style={{
-              width: 40,
-              height: 40,
-              borderRadius: 20,
-              alignItems: "center",
-              justifyContent: "center",
-              backgroundColor: (!input.trim() && files.length === 0 && pasted.length === 0) || busy ? C.line : C.cobalt,
-            }}
-          >
-            {uploading > 0 ? (
-              <ActivityIndicator size="small" color={C.onAccent} />
-            ) : (
-              <Feather name="arrow-up" size={18} color={(!input.trim() && files.length === 0 && pasted.length === 0) || busy ? C.muted : C.onAccent} />
-            )}
-          </Pressable>
-        )}
-      </View>
-    </View>
+          ) : null}
+        </>
+      }
+    />
   );
 
   return (

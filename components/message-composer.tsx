@@ -1,5 +1,5 @@
 import { Feather } from "@expo/vector-icons";
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Platform, Pressable, TextInput, View } from "react-native";
 
 import { IconButton } from "@/components/kit";
@@ -28,6 +28,12 @@ export function MessageComposer({
   attachLabel = "Attach a file",
   helper,
   style,
+  testID,
+  inputTestID,
+  sendTestID,
+  hasContent,
+  onStop,
+  onPaste,
 }: {
   value: string;
   onChangeText: (text: string) => void;
@@ -41,21 +47,48 @@ export function MessageComposer({
   attachLabel?: string;
   helper?: React.ReactNode;
   style?: object;
+  testID?: string;
+  inputTestID?: string;
+  sendTestID?: string;
+  /** When set, the send button can be enabled even with an empty text box. */
+  hasContent?: boolean;
+  /** When set, the busy send button stops the work instead of showing a spinner. */
+  onStop?: () => void;
+  /** Web only: report pasted text. Return true to keep it out of the box. */
+  onPaste?: (text: string) => boolean;
 }) {
   const C = useDesignColors();
   const [focused, setFocused] = useState(false);
   const [height, setHeight] = useState(INPUT_MIN_HEIGHT);
+  const inputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const empty = value.trim().length === 0;
-  const canSend = !empty && !disabled && !busy;
+  const canSendNow = (hasContent ?? !empty) && !disabled && !busy;
+
+  // React Native Web does not pass the paste event through the TextInput props,
+  // so the listener goes on the element itself.
+  useEffect(() => {
+    if (Platform.OS !== "web" || !onPaste) return;
+    const target = inputRef.current as unknown as
+      | (HTMLElement & { getScrollableNode?: () => HTMLElement | null })
+      | null;
+    const node = typeof target?.addEventListener === "function" ? target : target?.getScrollableNode?.() ?? null;
+    if (!node) return;
+    const listener = (event: Event) => {
+      const text = (event as ClipboardEvent).clipboardData?.getData("text/plain") ?? "";
+      if (onPaste(text)) event.preventDefault();
+    };
+    node.addEventListener("paste", listener);
+    return () => node.removeEventListener("paste", listener);
+  }, [onPaste]);
 
   const send = () => {
-    if (!canSend) return;
+    if (!canSendNow) return;
     onSend();
     setHeight(INPUT_MIN_HEIGHT);
   };
 
   return (
-    <View style={style}>
+    <View testID={testID} style={style}>
       {helper}
       <View
         style={{
@@ -79,6 +112,8 @@ export function MessageComposer({
             <IconButton icon="paperclip" accessibilityLabel={attachLabel} size={38} tone="ghost" disabled={disabled || busy} onPress={onAttach} style={{ marginBottom: 1 }} />
           ) : null}
           <TextInput
+            ref={inputRef}
+            testID={inputTestID}
             value={value}
             onChangeText={onChangeText}
             onFocus={() => setFocused(true)}
@@ -124,23 +159,42 @@ export function MessageComposer({
               outlineWidth: 0,
             }}
           />
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Send message"
-            accessibilityState={{ disabled: !canSend, busy: Boolean(busy) }}
-            onPress={send}
-            disabled={!canSend}
-            style={{
-              width: 40,
-              height: 40,
-              borderRadius: 20,
-              alignItems: "center",
-              justifyContent: "center",
-              backgroundColor: canSend ? C.cobalt : C.line,
-            }}
-          >
-            {busy ? <ActivityIndicator size="small" color={C.onAccent} /> : <Feather name="arrow-up" size={18} color={canSend ? C.onAccent : C.muted} />}
-          </Pressable>
+          {busy && onStop ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Stop generating"
+              onPress={onStop}
+              style={{
+                width: 40,
+                height: 40,
+                borderRadius: 20,
+                alignItems: "center",
+                justifyContent: "center",
+                backgroundColor: C.ink,
+              }}
+            >
+              <Feather name="square" size={14} color={C.surface} />
+            </Pressable>
+          ) : (
+            <Pressable
+              testID={sendTestID}
+              accessibilityRole="button"
+              accessibilityLabel="Send message"
+              accessibilityState={{ disabled: !canSendNow, busy: Boolean(busy) }}
+              onPress={send}
+              disabled={!canSendNow}
+              style={{
+                width: 40,
+                height: 40,
+                borderRadius: 20,
+                alignItems: "center",
+                justifyContent: "center",
+                backgroundColor: canSendNow ? C.cobalt : C.line,
+              }}
+            >
+              {busy ? <ActivityIndicator size="small" color={C.onAccent} /> : <Feather name="arrow-up" size={18} color={canSendNow ? C.onAccent : C.muted} />}
+            </Pressable>
+          )}
         </View>
       </View>
     </View>

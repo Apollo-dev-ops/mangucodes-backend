@@ -233,8 +233,8 @@ export function HeaderActions({ compact }: { compact?: boolean }) {
   const firstName = (dashboard.data?.profile?.displayName ?? user?.name ?? "friend").split(" ")[0];
   const avatar = dashboard.data?.profile?.avatar;
   const size = compact ? 34 : 40;
-  // The top bar stays small: the search, messages and notification icons live
-  // behind one toggle so they do not crowd the brand and back button.
+  // The top bar stays small: search and messages live behind one toggle, while
+  // the notification bell with its unread badge stays visible at all times.
   const [expanded, setExpanded] = useState(false);
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: compact ? 2 : 4 }}>

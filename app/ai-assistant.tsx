@@ -187,6 +187,63 @@ export default function MikoScreen() {
 
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const drawerOpenRef = useRef(drawerOpen);
+  useEffect(() => {
+    drawerOpenRef.current = drawerOpen;
+  }, [drawerOpen]);
+
+  const handleSwipeStart = useCallback((e: any) => {
+    const t = e?.nativeEvent?.touches?.[0] ?? e?.nativeEvent;
+    const x = t?.pageX ?? t?.clientX;
+    const y = t?.pageY ?? t?.clientY;
+    touchStartRef.current = typeof x === "number" && typeof y === "number" ? { x, y } : null;
+  }, []);
+
+  const handleSwipeEnd = useCallback((e: any) => {
+    const start = touchStartRef.current;
+    touchStartRef.current = null;
+    if (!start || drawerOpenRef.current) return;
+    const t = e?.nativeEvent?.changedTouches?.[0] ?? e?.nativeEvent;
+    const x = t?.pageX ?? t?.clientX;
+    const y = t?.pageY ?? t?.clientY;
+    if (typeof x !== "number" || typeof y !== "number") return;
+    const dx = x - start.x;
+    const dy = y - start.y;
+    if (dx < -60 && Math.abs(dy) < 50) {
+      setDrawerOpen(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (Platform.OS !== "web" || typeof document === "undefined") return;
+    const onStart = (event: TouchEvent) => {
+      const t = event.touches?.[0];
+      touchStartRef.current = t ? { x: t.clientX, y: t.clientY } : null;
+    };
+    const onEnd = (event: TouchEvent) => {
+      const start = touchStartRef.current;
+      touchStartRef.current = null;
+      if (!start || drawerOpenRef.current) return;
+      const t = event.changedTouches?.[0];
+      if (!t) return;
+      const dx = t.clientX - start.x;
+      const dy = t.clientY - start.y;
+      if (dx < -60 && Math.abs(dy) < 50) {
+        setTimeout(() => setDrawerOpen(true), 0);
+      }
+    };
+    const onCancel = () => {
+      touchStartRef.current = null;
+    };
+    document.addEventListener("touchstart", onStart, { capture: true, passive: true });
+    document.addEventListener("touchend", onEnd, { capture: true, passive: true });
+    document.addEventListener("touchcancel", onCancel, { capture: true, passive: true });
+    return () => {
+      document.removeEventListener("touchstart", onStart, true);
+      document.removeEventListener("touchend", onEnd, true);
+      document.removeEventListener("touchcancel", onCancel, true);
+    };
+  }, []);
   const pasteSeq = useRef(0);
   const controllerRef = useRef<AbortController | null>(null);
   const conversationRef = useRef<number | null>(null);
@@ -987,21 +1044,10 @@ export default function MikoScreen() {
     <Screen responsive={responsive}>
       <View
         style={{ flex: 1 }}
-        onTouchStart={(e: any) => {
-          const t = e?.nativeEvent?.touches?.[0];
-          touchStartRef.current = t ? { x: t.pageX ?? t.clientX ?? 0, y: t.pageY ?? t.clientY ?? 0 } : null;
-        }}
-        onTouchEnd={(e: any) => {
-          const start = touchStartRef.current;
+        onTouchStart={handleSwipeStart}
+        onTouchEnd={handleSwipeEnd}
+        onTouchCancel={() => {
           touchStartRef.current = null;
-          if (!start) return;
-          const t = e?.nativeEvent?.changedTouches?.[0];
-          if (!t) return;
-          const dx = (t.pageX ?? t.clientX ?? 0) - start.x;
-          const dy = (t.pageY ?? t.clientY ?? 0) - start.y;
-          if (dx < -60 && Math.abs(dy) < 50) {
-            setTimeout(() => setDrawerOpen(true), 0);
-          }
         }}
       >
           <BackBar
@@ -1067,6 +1113,11 @@ export default function MikoScreen() {
 
           <ScrollView
             ref={scrollRef}
+            onTouchStart={handleSwipeStart}
+            onTouchEnd={handleSwipeEnd}
+            onTouchCancel={() => {
+              touchStartRef.current = null;
+            }}
             style={{ flex: 1, marginTop: 8 }}
             contentContainerStyle={{
               gap: 18,

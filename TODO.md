@@ -33,7 +33,7 @@
 - [x] Show the Miko model picker and chat list button on every width without overlap (`BackBar` `rightOnNarrow`).
 - [x] Live room page and API responses allow camera and microphone for the same origin; lobby explains how to unblock a denied site permission.
 - [x] Verify light/dark rendering, responsive gutters and no horizontal overflow at 360, 390, 768, 1024 and 1440px on the five tabs. (Signed-in browser check in light and dark; fixed clipped Home Explore labels at 360 px. Keyboard/focus checked on the five tabs and a post composer at 390 px.)
-- [ ] Finish the last raw-colour cleanup: editor screen, error page, not-found page and CodeMirror theme fallbacks.
+- [x] Finish the last raw-colour cleanup: editor screen, error page, not-found page and CodeMirror theme fallbacks now use the shared kit and AETHER tokens. `app/+html.tsx` keeps its first-paint theme values before hydration.
 
 ### Accessibility, performance and validation
 
@@ -46,5 +46,5 @@
 
 - Real device/browser visual verification is still required for native status bars, splash transitions, deep links and live room camera, microphone and speaker. The cloud browser has no camera or microphone.
 - Miko cannot send a real answer until a model is configured on production.
-- Route-by-route AETHER migration is nearly done. The editor screen, error page and not-found page still have raw white text colours.
+- Route-by-route AETHER visual migration is done. No raw hex colours remain in app screens except the first-paint theme values in `app/+html.tsx`.
 - Database performance work (indexes, pool warm-up, query count) is not started.

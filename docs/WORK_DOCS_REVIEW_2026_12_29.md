@@ -15,6 +15,7 @@ Method: read each claim, then check the code and the running app.
 | Miko header controls | Model picker and chat list button were missing on phones | `BackBar` hid its right slot below 720 px. `BackBar` now has `rightOnNarrow`, and Miko uses it. The model pill shrinks and truncates, so it does not overlap the header actions. |
 | Library and Book screens | AETHER route migration pending; raw cover hex colours used | `app/library.tsx` and `app/book/[id].tsx` use the shared kit (`Button`, `IconButton`, `Chip`, `Card`, `ProgressBar`, `Segmented`, `SearchField`) and AETHER spacing, radius and colour tokens. Cover colours come from `lib/book-cover.ts` and follow light and dark mode. |
 | Live room device access | Pressing camera or microphone showed "permission was denied" | The API header sent `Permissions-Policy: camera=()`; it now sends `camera=(self), microphone=(self)`, and page routes send the same header. Media requests run one at a time so two prompts do not race. A blocked microphone now reports the real error. When the site permission is denied, the lobby shows the unblock steps and a Reload page button. |
+| Last raw-colour cleanup | AETHER review listed the editor, error page, not-found page and CodeMirror fallbacks | `app/editor/[id].tsx`, `app/error.tsx` and `app/+not-found.tsx` now use the shared kit and AETHER tokens. The CodeMirror theme uses light token fallbacks and switches its dark flag with the active colour scheme. `app/+html.tsx` keeps its literal theme colours on purpose: it runs before hydration to set the first-paint background and browser theme colour. |
 
 ## 2. Still missing (code does not exist)
 
@@ -30,13 +31,12 @@ Grouped from GAP_SWEEP section 2; all rows were re-checked today.
 
 ## 3. Unfinished AETHER work
 
-- The route-by-route visual migration is almost done. The five tabs, search screens, snippet editor, chat, messages, live rooms, Miko, Library and Book are done. The editor screen, error page and not-found page still have raw white text colours, and the CodeMirror theme has hard-coded colour fallbacks.
+- The route-by-route visual migration is done. The five tabs, search screens, snippet editor, editor screen, error page, not-found page, chat, messages, live rooms, Miko, Library and Book are done. No raw hex colours remain in app screens except the first-paint theme values in `app/+html.tsx`, which must run before hydration.
 - Performance is unchanged. Home loads in about 5 s, Practice in about 3.5 s and Learn in about 2.7 s. The database work (indexes, pool warm-up, query count) is not started.
 - Dark theme and the 768, 1024 and 1440 px widths were checked earlier. Keyboard order was checked at 390 px only.
 
 ## 4. Next order
 
 1. Database performance work, then measure again.
-2. Finish the last AETHER raw-colour cleanup on the editor and error pages.
-3. Account export and deletion, which legal work must clear first.
-4. Real-device check of live room camera, microphone and speaker; and a Miko model on production so a real chat send can be tested.
+2. Account export and deletion, which legal work must clear first.
+3. Real-device check of live room camera, microphone and speaker; and a Miko model on production so a real chat send can be tested.

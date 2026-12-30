@@ -1,11 +1,13 @@
 import { useLocalSearchParams } from "expo-router";
-import { ActivityIndicator, Platform, Pressable, ScrollView, View } from "react-native";
+import { Platform, ScrollView, View } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useCallback, useEffect, useState } from "react";
+
+import { CodeEditor } from "@/components/code-editor";
+import { BackBar, Button, Card, Chip, ErrorView, LoadingView, Screen, Txt } from "@/components/kit";
+import { RADIUS, SPACE } from "@/constants/design";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { useResponsive } from "@/hooks/use-responsive";
-import { CodeEditor } from "@/components/code-editor";
-import { BackBar, Screen, Txt } from "@/components/kit";
 
 const LANGUAGES = ["javascript", "typescript", "python", "cpp", "markdown"] as const;
 type Language = (typeof LANGUAGES)[number];
@@ -116,7 +118,7 @@ export default function EditorScreen() {
     }
   }, [snippetId, code, language, version, versions]);
 
-  const restoreVersion = useCallback(async (entry: VersionEntry) => {
+  const restoreVersion = useCallback((entry: VersionEntry) => {
     setCode(entry.code);
     setShowHistory(false);
   }, []);
@@ -134,10 +136,7 @@ export default function EditorScreen() {
     return (
       <Screen responsive={responsive}>
         <BackBar />
-        <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-          <ActivityIndicator color={C.cobalt} />
-          <Txt style={{ marginTop: 8, color: C.muted }}>Loading snippet…</Txt>
-        </View>
+        <LoadingView label="Loading snippet…" />
       </Screen>
     );
   }
@@ -146,12 +145,11 @@ export default function EditorScreen() {
     return (
       <Screen responsive={responsive}>
         <BackBar />
-        <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 12 }}>
-          <Txt style={{ color: C.red, textAlign: "center" }}>{error}</Txt>
-          <Pressable onPress={() => { setLoading(true); setError(null); void load(); }} style={{ paddingHorizontal: 16, paddingVertical: 10, backgroundColor: C.cobalt, borderRadius: 8 }}>
-            <Txt style={{ color: "#fff", fontWeight: "600" }}>Retry</Txt>
-          </Pressable>
-        </View>
+        <ErrorView
+          title="Could not open this snippet"
+          message={error}
+          onRetry={() => { setLoading(true); setError(null); void load(); }}
+        />
       </Screen>
     );
   }
@@ -159,24 +157,11 @@ export default function EditorScreen() {
   return (
     <Screen responsive={responsive}>
       <BackBar />
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
-          <Txt style={{ fontWeight: "700", color: C.ink, fontSize: 18 }}>Snippet {snippetId}</Txt>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: responsive.horizontalGutter, paddingTop: SPACE.xs, paddingBottom: SPACE.xxl, gap: SPACE.sm }}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: SPACE.xs, alignItems: "center" }}>
+          <Txt variant="heading" level={1}>Snippet {snippetId}</Txt>
           {LANGUAGES.map((lang) => (
-            <Pressable
-              key={lang}
-              onPress={() => setLanguage(lang)}
-              style={{
-                paddingHorizontal: 10,
-                paddingVertical: 6,
-                borderRadius: 6,
-                backgroundColor: language === lang ? C.cobalt : C.cream,
-                borderWidth: 1,
-                borderColor: C.line,
-              }}
-            >
-              <Txt style={{ color: language === lang ? "#fff" : C.ink, fontSize: 12, fontWeight: "600" }}>{lang}</Txt>
-            </Pressable>
+            <Chip key={lang} label={lang} active={language === lang} onPress={() => setLanguage(lang)} />
           ))}
         </View>
 
@@ -189,72 +174,46 @@ export default function EditorScreen() {
           onSave={() => void save()}
           onRun={format}
           placeholder="// write your code here"
-          containerStyle={{ borderColor: C.line, backgroundColor: C.cream }}
+          containerStyle={{ borderColor: C.line, backgroundColor: C.surface }}
           gutterStyle={{ color: C.faint, backgroundColor: C.paper }}
           inputStyle={{ color: C.ink }}
         />
 
-        <View style={{ flexDirection: "row", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
-          <Pressable
-            onPress={() => void save()}
-            disabled={saving}
-            style={{ paddingHorizontal: 16, paddingVertical: 10, backgroundColor: C.cobalt, borderRadius: 8, opacity: saving ? 0.6 : 1 }}
-          >
-            <Txt style={{ color: "#fff", fontWeight: "600" }}>{saving ? "Saving…" : "Save"}</Txt>
-          </Pressable>
-          <Pressable
-            onPress={format}
-            style={{ paddingHorizontal: 16, paddingVertical: 10, backgroundColor: C.cream, borderRadius: 8, borderWidth: 1, borderColor: C.line }}
-          >
-            <Txt style={{ color: C.ink, fontWeight: "600" }}>Format</Txt>
-          </Pressable>
+        <View style={{ flexDirection: "row", gap: SPACE.xs, alignItems: "center", flexWrap: "wrap" }}>
+          <Button title={saving ? "Saving…" : "Save"} small loading={saving} onPress={() => void save()} />
+          <Button title="Format" small variant="outline" onPress={format} />
           {Platform.OS === "web" ? (
-            <Pressable
-              onPress={() => setShowPreview((v) => !v)}
-              style={{ paddingHorizontal: 16, paddingVertical: 10, backgroundColor: C.cream, borderRadius: 8, borderWidth: 1, borderColor: C.line }}
-            >
-              <Txt style={{ color: C.ink, fontWeight: "600" }}>{showPreview ? "Hide preview" : "Run preview"}</Txt>
-            </Pressable>
+            <Button title={showPreview ? "Hide preview" : "Run preview"} small variant="outline" onPress={() => setShowPreview((v) => !v)} />
           ) : null}
-          <Pressable
-            onPress={() => setShowHistory((v) => !v)}
-            style={{ paddingHorizontal: 16, paddingVertical: 10, backgroundColor: C.cream, borderRadius: 8, borderWidth: 1, borderColor: C.line }}
-          >
-            <Txt style={{ color: C.ink, fontWeight: "600" }}>History ({versions.length})</Txt>
-          </Pressable>
+          <Button title={`History (${versions.length})`} small variant="outline" onPress={() => setShowHistory((v) => !v)} />
           {savedAt ? (
-            <Txt style={{ color: C.muted, fontSize: 12 }}>v{version} · Saved {new Date(savedAt).toLocaleTimeString()}</Txt>
+            <Txt variant="caption" color={C.muted}>v{version} · Saved {new Date(savedAt).toLocaleTimeString()}</Txt>
           ) : null}
-          <Txt style={{ color: C.faint, fontSize: 12 }}>Ctrl/Cmd+S save · Tab indent · Enter auto-indent</Txt>
+          <Txt variant="caption" color={C.faint}>Ctrl/Cmd+S save · Tab indent · Enter auto-indent</Txt>
         </View>
 
         {showHistory ? (
-          <View style={{ borderWidth: 1, borderColor: C.line, borderRadius: 10, padding: 12, gap: 8, backgroundColor: C.cream }}>
-            <Txt style={{ fontWeight: "600", color: C.ink }}>Version history</Txt>
+          <Card style={{ padding: SPACE.sm, gap: SPACE.xs }}>
+            <Txt variant="bodyBold">Version history</Txt>
             {versions.length === 0 ? (
-              <Txt style={{ color: C.muted, fontSize: 13 }}>No saved versions yet.</Txt>
+              <Txt variant="caption" color={C.muted}>No saved versions yet.</Txt>
             ) : (
               versions.map((entry) => (
-                <View key={entry.version} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                  <Txt style={{ color: C.ink, fontSize: 13 }}>v{entry.version} · {new Date(entry.savedAt).toLocaleString()}</Txt>
-                  <Pressable
-                    onPress={() => void restoreVersion(entry)}
-                    style={{ paddingHorizontal: 10, paddingVertical: 6, backgroundColor: C.cobalt, borderRadius: 6 }}
-                  >
-                    <Txt style={{ color: "#fff", fontSize: 12, fontWeight: "600" }}>Restore</Txt>
-                  </Pressable>
+                <View key={entry.version} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: SPACE.xs }}>
+                  <Txt variant="body" color={C.ink} style={{ flex: 1 }}>v{entry.version} · {new Date(entry.savedAt).toLocaleString()}</Txt>
+                  <Button title="Restore" small onPress={() => restoreVersion(entry)} />
                 </View>
               ))
             )}
-          </View>
+          </Card>
         ) : null}
 
         {showPreview && Platform.OS === "web" ? (
-          <View style={{ borderWidth: 1, borderColor: C.line, borderRadius: 10, overflow: "hidden", height: 240 }}>
+          <View style={{ borderWidth: 1, borderColor: C.line, borderRadius: RADIUS.md, overflow: "hidden", height: 240, backgroundColor: C.surface }}>
             <iframe
               title="sandboxed-preview"
               sandbox="allow-scripts"
-              srcDoc={`<!DOCTYPE html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline';"><style>body{font-family:monospace;margin:8px;color:#111;}</style></head><body><pre id="out"></pre><script>try { var __code = atob("${previewCodeB64}"); if (${JSON.stringify(language)} === "javascript") { (0,eval)(__code); } else { document.getElementById('out').textContent = __code; } } catch (e) { document.getElementById('out').textContent = String(e); }<\/script></body></html>`}
+              srcDoc={`<!DOCTYPE html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline';"><style>body{font-family:monospace;margin:8px;color:${C.ink};background:${C.surface};}</style></head><body><pre id="out"></pre><script>try { var __code = atob("${previewCodeB64}"); if (${JSON.stringify(language)} === "javascript") { (0,eval)(__code); } else { document.getElementById('out').textContent = __code; } } catch (e) { document.getElementById('out').textContent = String(e); }<\/script></body></html>`}
               style={{ width: "100%", height: "100%", border: "none" } as any}
             />
           </View>

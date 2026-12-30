@@ -5,6 +5,8 @@ import { useColors } from "@/hooks/use-colors";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { useAuth } from "@/hooks/use-auth";
 import type { CodeEditorProps } from "./code-editor-base";
+import { C as DESIGN } from "@/constants/design";
+import { useColorScheme } from "@/hooks/use-color-scheme";
 import { requestCompletion } from "@/lib/editor/completion";
 import { streamEditorAssist, type AssistMode } from "@/lib/editor/assist";
 
@@ -66,22 +68,28 @@ function languageExtension(lang?: string) {
   }
 }
 
-function buildTheme(p: any) {
-  const bg = p.surface ?? "#ffffff";
+/** CodeMirror theme built from the active design tokens, with light-theme token fallbacks. */
+function buildTheme(p: any, dark: boolean) {
+  const bg = p.surface ?? DESIGN.cream;
+  const fg = p.foreground ?? DESIGN.ink;
+  const subtle = p.subtle ?? DESIGN.paper;
+  const muted = p.muted ?? DESIGN.muted;
+  const accent = p.accent ?? DESIGN.cobalt;
+  const warningSurface = p.warningSurface ?? DESIGN.amberSoft;
   return EditorView.theme(
     {
-      "&": { backgroundColor: bg, color: p.foreground ?? "#111" },
-      ".cm-content": { fontFamily: "monospace", caretColor: p.foreground ?? "#111", padding: "4px 0" },
-      ".cm-gutters": { backgroundColor: p.subtle ?? p.surface ?? "#f4f4f4", color: p.muted ?? "#888", border: "none" },
-      ".cm-activeLineGutter": { backgroundColor: p.subtle ?? p.surface ?? "#eee" },
-      ".cm-activeLine": { backgroundColor: (p.subtle ?? "#eee") + "66" },
-      ".cm-selectionBackground, &.cm-focused .cm-selectionBackground": { backgroundColor: (p.cobalt ?? "#2563eb") + "33" },
-      ".cm-cursor": { borderLeftColor: p.foreground ?? "#111" },
-      ".cm-searchMatch": { backgroundColor: (p.amberSoft ?? "#fde68a") + "88" },
-      ".cm-foldGutter .cm-gutterElement": { color: p.muted ?? "#888" },
-      ".cm-ghost": { color: (p.muted ?? "#888") + "99", fontStyle: "italic" },
+      "&": { backgroundColor: bg, color: fg },
+      ".cm-content": { fontFamily: "monospace", caretColor: fg, padding: "4px 0" },
+      ".cm-gutters": { backgroundColor: subtle, color: muted, border: "none" },
+      ".cm-activeLineGutter": { backgroundColor: subtle },
+      ".cm-activeLine": { backgroundColor: subtle + "66" },
+      ".cm-selectionBackground, &.cm-focused .cm-selectionBackground": { backgroundColor: accent + "33" },
+      ".cm-cursor": { borderLeftColor: fg },
+      ".cm-searchMatch": { backgroundColor: warningSurface + "88" },
+      ".cm-foldGutter .cm-gutterElement": { color: muted },
+      ".cm-ghost": { color: muted, opacity: 0.6, fontStyle: "italic" },
     },
-    { dark: false },
+    { dark },
   );
 }
 
@@ -121,6 +129,7 @@ const ghostField = StateField.define<{ text: string; pos: number } | null>({
 export function CodeMirrorEditor(props: CodeEditorProps) {
   const colors = useColors();
   const C = useDesignColors();
+  const dark = useColorScheme() === "dark";
   const { user } = useAuth();
   const {
     value,
@@ -310,7 +319,7 @@ export function CodeMirrorEditor(props: CodeEditorProps) {
           },
         },
       ]),
-      themeComp.current.of(buildTheme(C)),
+      themeComp.current.of(buildTheme(C, dark)),
       languageComp.current.of(
         (value ?? "").split("\n").length > 5000 ? [] : languageExtension(language),
       ),
@@ -428,8 +437,8 @@ export function CodeMirrorEditor(props: CodeEditorProps) {
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return;
-    view.dispatch({ effects: themeComp.current.reconfigure(buildTheme(C)) });
-  }, [colors]);
+    view.dispatch({ effects: themeComp.current.reconfigure(buildTheme(C, dark)) });
+  }, [colors, dark]);
 
   useEffect(() => {
     const view = viewRef.current;
@@ -500,7 +509,7 @@ export function CodeMirrorEditor(props: CodeEditorProps) {
                 onPress={() => setAiOn((v) => !v)}
                 style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6, backgroundColor: aiOn ? C.cobalt : C.surface, borderWidth: 1, borderColor: C.border }}
               >
-                <Text style={{ color: aiOn ? "#fff" : C.foreground, fontSize: 12, fontWeight: "600" }}>AI {aiOn ? "on" : "off"}</Text>
+                <Text style={{ color: aiOn ? C.onAccent : C.foreground, fontSize: 12, fontWeight: "600" }}>AI {aiOn ? "on" : "off"}</Text>
               </Pressable>
               <Pressable
                 onPress={() => setShowAsk((v) => !v)}
@@ -514,7 +523,7 @@ export function CodeMirrorEditor(props: CodeEditorProps) {
             onPress={() => setWrap((v) => !v)}
             style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6, backgroundColor: wrap ? C.cobalt : C.surface, borderWidth: 1, borderColor: C.border }}
           >
-            <Text style={{ color: wrap ? "#fff" : C.foreground, fontSize: 12, fontWeight: "600" }}>Wrap {wrap ? "on" : "off"}</Text>
+            <Text style={{ color: wrap ? C.onAccent : C.foreground, fontSize: 12, fontWeight: "600" }}>Wrap {wrap ? "on" : "off"}</Text>
           </Pressable>
           {toolbarExtra}
           {onExpand ? (
@@ -538,7 +547,7 @@ export function CodeMirrorEditor(props: CodeEditorProps) {
                 onPress={() => setAskMode(m)}
                 style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6, backgroundColor: askMode === m ? C.cobalt : C.surface, borderWidth: 1, borderColor: C.border }}
               >
-                <Text style={{ color: askMode === m ? "#fff" : C.foreground, fontSize: 12, fontWeight: "600" }}>{m}</Text>
+                <Text style={{ color: askMode === m ? C.onAccent : C.foreground, fontSize: 12, fontWeight: "600" }}>{m}</Text>
               </Pressable>
             ))}
           </View>
@@ -565,7 +574,7 @@ export function CodeMirrorEditor(props: CodeEditorProps) {
             disabled={askLoading}
             style={{ alignSelf: "flex-start", paddingHorizontal: 12, paddingVertical: 6, borderRadius: 6, backgroundColor: C.cobalt, opacity: askLoading ? 0.6 : 1 }}
           >
-            <Text style={{ color: "#fff", fontSize: 12, fontWeight: "600" }}>{askLoading ? "Thinking…" : "Ask"}</Text>
+            <Text style={{ color: C.onAccent, fontSize: 12, fontWeight: "600" }}>{askLoading ? "Thinking…" : "Ask"}</Text>
           </Pressable>
           {askError ? <Text style={{ color: C.red, fontSize: 12 }}>{askError}</Text> : null}
           {askText ? (
@@ -584,7 +593,7 @@ export function CodeMirrorEditor(props: CodeEditorProps) {
         }}
       />
       {(value ?? "").split("\n").length > 5000 ? (
-        <Text style={{ fontSize: 10, color: C.amber ?? "#b77932", paddingHorizontal: 8, paddingVertical: 2 }}>
+        <Text style={{ fontSize: 10, color: C.amber, paddingHorizontal: 8, paddingVertical: 2 }}>
           Large file: syntax highlighting is disabled.
         </Text>
       ) : null}

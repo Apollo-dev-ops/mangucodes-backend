@@ -290,7 +290,15 @@ async function startServer() {
   const hasWebBuild = fs.existsSync(path.join(webBuildDir, "index.html"));
   console.log(`[web] ${hasWebBuild ? "exported build found" : "NO web-build found"} at ${webBuildDir}`);
 
-  if (hasWebBuild) app.use(express.static(webBuildDir, { index: false, extensions: ["html"] }));
+  if (hasWebBuild) {
+    // Live rooms need the camera and microphone on this origin. State it on the
+    // page routes too, so a proxy or browser default cannot block them.
+    app.use((_req, res, next) => {
+      res.setHeader("Permissions-Policy", "camera=(self), microphone=(self), geolocation=()");
+      next();
+    });
+    app.use(express.static(webBuildDir, { index: false, extensions: ["html"] }));
+  }
 
   app.use((req, res, next) => {
     if (req.path.startsWith("/api/") || req.path.startsWith("/cdn-cgi/") || req.path.startsWith("/manus-storage/")) {

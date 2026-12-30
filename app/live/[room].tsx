@@ -6,13 +6,13 @@ import { Platform, Pressable, ScrollView, Share, TextInput, View } from "react-n
 import { BackBar, Button, EmptyState, ErrorView, Field, LoadingView, Screen, Txt } from "@/components/kit";
 import { SharedWorkspace, type WorkspaceTab } from "@/components/live/shared-workspace";
 import { RoomChat } from "@/components/live/room-chat";
-import { RADIUS } from "@/constants/design";
+import { RADIUS, SPACE } from "@/constants/design";
 import { useAuth } from "@/hooks/use-auth";
 import { useColors } from "@/hooks/use-colors";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { useResponsive } from "@/hooks/use-responsive";
 import { trpc } from "@/lib/trpc";
-import { listLiveDevices, liveErrorMessage, openCameraPreview, openMicrophone, stopStream, watchMicLevel, type LiveDeviceLists } from "@/lib/live-devices";
+import { listLiveDevices, liveErrorMessage, mediaPermissionBlocked, openCameraPreview, openMicrophone, stopStream, watchMicLevel, type LiveDeviceLists } from "@/lib/live-devices";
 
 /* LiveKit is loaded per platform so a browser bundle never pulls native code. */
 const webLk: any = Platform.OS === "web"
@@ -123,6 +123,7 @@ function Lobby({
   const [passcode, setPasscode] = useState("");
   const [level, setLevel] = useState(0);
   const [permissionError, setPermissionError] = useState<string | null>(null);
+  const [permissionBlocked, setPermissionBlocked] = useState(false);
   const [cameraReady, setCameraReady] = useState(false);
   const previewRef = useRef<MediaStream | null>(null);
   const micRef = useRef<MediaStream | null>(null);
@@ -155,6 +156,7 @@ function Lobby({
   useEffect(() => {
     if (Platform.OS !== "web") return;
     listLiveDevices().then(setDevices).catch(() => {});
+    mediaPermissionBlocked().then((blocked) => { if (blocked) setPermissionBlocked(true); }).catch(() => {});
     // An audience member cannot publish, so the page does not ask for the camera.
     if (room.role === "audience") return;
     const timer = setTimeout(() => { startCamera(); }, 0);
@@ -176,7 +178,10 @@ function Lobby({
       micRef.current = stream;
       listLiveDevices().then(setDevices).catch(() => {});
       stopMeter = watchMicLevel(stream, setLevel);
-    }).catch((err) => setPermissionError(liveErrorMessage(err)));
+    }).catch((err) => {
+      setMicOn(false);
+      setPermissionError(liveErrorMessage(err));
+    });
     return () => { cancelled = true; stopMeter?.(); stopStream(micRef.current); micRef.current = null; };
   }, [micOn, microphoneId]);
 
@@ -319,7 +324,18 @@ function Lobby({
               />
             ) : null}
 
-            {permissionError ? <Txt variant="caption" color={C.amber}>{permissionError}</Txt> : null}
+            {permissionBlocked ? (
+              <View style={{ gap: SPACE.xs, borderWidth: 1, borderColor: C.amber, borderRadius: RADIUS.md, padding: SPACE.sm }}>
+                <Txt variant="caption" color={C.ink}>
+                  This site is blocked from using the camera and microphone. Open the site settings (lock icon) in the browser, allow Camera and Microphone, then reload the page.
+                </Txt>
+                {Platform.OS === "web" ? (
+                  <Button title="Reload page" variant="outline" small onPress={() => { if (typeof window !== "undefined") window.location.reload(); }} />
+                ) : null}
+              </View>
+            ) : permissionError ? (
+              <Txt variant="caption" color={C.amber}>{permissionError}</Txt>
+            ) : null}
             {error ? <Txt variant="caption" color={C.red}>{error}</Txt> : null}
 
             <Button title={joining ? "Joining…" : "Join room"} loading={joining} disabled={joining} onPress={join} />

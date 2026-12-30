@@ -983,8 +983,9 @@ export default function MikoScreen() {
   return (
     <Screen responsive={responsive}>
       <BackBar
+        rightOnNarrow
         right={
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1, minWidth: 0, justifyContent: "flex-end" }}>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={configured ? `Model ${modelName}` : "Model status"}
@@ -999,7 +1000,9 @@ export default function MikoScreen() {
                 paddingHorizontal: 10,
                 paddingVertical: 6,
                 backgroundColor: C.surface,
-                maxWidth: responsive.isMobile ? 130 : 260,
+                maxWidth: responsive.isMobile ? 84 : 260,
+                flexShrink: 1,
+                minWidth: 0,
               }}
             >
               <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: configured ? C.green : C.amber }} />

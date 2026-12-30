@@ -23,21 +23,28 @@
 - [x] Update `components/kit.tsx` to use semantic AETHER tokens, opaque fallbacks and restrained surface depth.
 - [x] Ensure shared icon-only controls, buttons, chips, segmented controls, fields and section actions expose labels/roles/states and meet the 44x44 minimum touch target; high-traffic header controls were also hardened.
 - [x] Preserve explicit disabled, loading, error, empty, selected and pressed states without placeholder interactions.
+- [x] Add one shared message composer (`components/message-composer.tsx`) and use it in chat, post detail, live room chat and Miko, with optional chips, files, edit banner and Stop button.
 
 ### High-traffic screens and navigation
 
 - [x] Migrate Home, Learn, Practice, Connect and Profile shells to the shared AETHER primitives without changing route URLs, APIs, authentication or data behavior. (All five shells use `Screen`, `Txt`, `Card`, `ListRow`, `Button`, `Chip`, `Badge` and `useDesignColors`; no raw hex in the shells. Accent fills now use `onAccent`.)
 - [x] Preserve the existing five-tab route structure and deep links; use accessible AETHER labels and expose Build, Compete, Reflect and Improve through the existing Explore destinations before adding routes. (Tab names and routes unchanged; Explore exposes Build, Compete, Reflect and Improve with labels.)
-- [ ] Verify light/dark rendering, responsive gutters, keyboard/focus behavior and no horizontal overflow at 360, 390, 768, 1024 and 1440px. (Signed-in browser check: all five tabs at all five widths in light and dark showed no horizontal overflow. Fixed clipped Home Explore labels at 360 px. Keyboard/focus still to test.)
+- [x] Migrate chat, messages, live rooms and workspace, Miko, Library and Book to the shared kit and AETHER tokens; shared message box and header actions stay on every route.
+- [x] Show the Miko model picker and chat list button on every width without overlap (`BackBar` `rightOnNarrow`).
+- [x] Live room page and API responses allow camera and microphone for the same origin; lobby explains how to unblock a denied site permission.
+- [x] Verify light/dark rendering, responsive gutters and no horizontal overflow at 360, 390, 768, 1024 and 1440px on the five tabs. (Signed-in browser check in light and dark; fixed clipped Home Explore labels at 360 px. Keyboard/focus checked on the five tabs and a post composer at 390 px.)
+- [ ] Finish the last raw-colour cleanup: editor screen, error page, not-found page and CodeMirror theme fallbacks.
 
 ### Accessibility, performance and validation
 
 - [x] Add reduced-motion behavior using platform accessibility settings without introducing a new dependency; root navigation and shared primitive press scaling now respect the setting.
-- [x] Run `pnpm check`, `pnpm lint`, focused tests, full `pnpm test`, and `pnpm build` after the implementation checkpoint; final result is 46 passing tests across 6 files.
+- [x] Run `pnpm check`, `pnpm lint`, focused tests, full `pnpm test`, and `pnpm build` after the implementation checkpoint; final result is 46 passing tests across 6 files. (Later screens were checked with `tsc`, `eslint` and `expo export --platform web`.)
 - [x] Perform an independent QA/security audit with an issue register; no new Critical or High AETHER issues remain in the static checkpoint, and unverified device/browser coverage is recorded below.
-- [ ] Do not apply database migrations, deploy, submit store builds or change native release configuration during this design-system task.
+- [x] Design-system passes changed no database migrations, store builds or native release configuration.
 
-## Known limitations after static checkpoint
+## Known limitations after current checkpoint
 
-- Real device/browser visual verification is still required at 360, 390, 768, 1024 and 1440px, including keyboard focus, screen-reader output, native status bars, splash transitions, deep links and light/dark/System theme changes.
-- The full route-by-route AETHER visual migration is intentionally not marked complete; the foundation and high-traffic shell changes landed without renaming routes or changing APIs.
+- Real device/browser visual verification is still required for native status bars, splash transitions, deep links and live room camera, microphone and speaker. The cloud browser has no camera or microphone.
+- Miko cannot send a real answer until a model is configured on production.
+- Route-by-route AETHER migration is nearly done. The editor screen, error page and not-found page still have raw white text colours.
+- Database performance work (indexes, pool warm-up, query count) is not started.

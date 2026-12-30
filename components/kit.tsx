@@ -191,9 +191,21 @@ export function AssistantButton() {
   );
 }
 
-export function BackBar({ right, onBack, transparent }: { right?: React.ReactNode; onBack?: () => void; transparent?: boolean }) {
+export function BackBar({
+  right,
+  onBack,
+  transparent,
+  rightOnNarrow,
+}: {
+  right?: React.ReactNode;
+  onBack?: () => void;
+  transparent?: boolean;
+  /** Show the right slot on phones too. The slot shrinks before it can overlap the header actions. */
+  rightOnNarrow?: boolean;
+}) {
   const router = useRouter();
   const { width } = useWindowDimensions();
+  const wide = width >= 720;
   return (
     <View style={[styles.backBar, transparent && { backgroundColor: "transparent" }]}>
       <IconButton
@@ -203,7 +215,9 @@ export function BackBar({ right, onBack, transparent }: { right?: React.ReactNod
       />
       <BrandLockup size={22} />
       <View style={{ flex: 1, minWidth: 0 }} />
-      {right && width >= 720 ? <View style={{ flexShrink: 0 }}>{right}</View> : null}
+      {right && (wide || rightOnNarrow) ? (
+        <View style={{ flexShrink: wide ? 0 : 1, minWidth: 0, alignItems: wide ? "flex-start" : "flex-end" }}>{right}</View>
+      ) : null}
       <HeaderActions compact={width < 600} />
     </View>
   );

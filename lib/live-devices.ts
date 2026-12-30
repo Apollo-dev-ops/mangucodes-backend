@@ -79,14 +79,21 @@ export function watchMicLevel(stream: MediaStream, onLevel: (level: number) => v
   if (!AudioContextCtor) return () => {};
   let context: AudioContext | null = null;
   let timer: ReturnType<typeof setInterval> | null = null;
+  const resume = () => {
+    if (context && context.state === "suspended") context.resume().catch(() => {});
+  };
   try {
     context = new AudioContextCtor();
+    // A browser can start the audio context suspended. Resume it on the first
+    // click or key press so the live level meter shows real input.
+    resume();
     const source = context.createMediaStreamSource(stream);
     const analyser = context.createAnalyser();
     analyser.fftSize = 512;
     source.connect(analyser);
     const data = new Uint8Array(analyser.fftSize);
     timer = setInterval(() => {
+      if (context?.state === "suspended") return;
       analyser.getByteTimeDomainData(data);
       let sum = 0;
       for (let i = 0; i < data.length; i += 1) {
@@ -95,11 +102,19 @@ export function watchMicLevel(stream: MediaStream, onLevel: (level: number) => v
       }
       onLevel(Math.min(1, Math.sqrt(sum / data.length) * 3.2));
     }, 100);
+    if (typeof window !== "undefined") {
+      window.addEventListener("pointerdown", resume, { passive: true });
+      window.addEventListener("keydown", resume);
+    }
   } catch {
     context = null;
   }
   return () => {
     if (timer) clearInterval(timer);
+    if (typeof window !== "undefined") {
+      window.removeEventListener("pointerdown", resume);
+      window.removeEventListener("keydown", resume);
+    }
     context?.close().catch(() => {});
   };
 }

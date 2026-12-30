@@ -42,6 +42,27 @@ type Participant = { userId: number; role: string; muted: boolean; cameraOn: boo
 type JoinInfo = { token: string; url: string; room: string; roomId: string; name: string; conversationId: number | null; role: string };
 type Mode = "meeting" | "presentation" | "code";
 type Layout = "gallery" | "speaker" | "focus";
+type JoinDevices = { cameraId?: string; microphoneId?: string; speakerId?: string };
+
+/** LiveKit capture and output options for the devices picked in the lobby. */
+function liveMediaProps(
+  info: JoinInfo,
+  initialMedia: { muted: boolean; cameraOn: boolean },
+  devices: JoinDevices,
+) {
+  const canPublish = info.role !== "audience";
+  const audio = canPublish && !initialMedia.muted
+    ? (devices.microphoneId ? { deviceId: devices.microphoneId } : true)
+    : false;
+  const video = canPublish && initialMedia.cameraOn
+    ? (devices.cameraId ? { deviceId: devices.cameraId } : true)
+    : false;
+  const options: Record<string, unknown> = {};
+  if (devices.microphoneId) options.audioCaptureDefaults = { deviceId: devices.microphoneId };
+  if (devices.cameraId) options.videoCaptureDefaults = { deviceId: devices.cameraId };
+  if (devices.speakerId) options.audioOutput = { deviceId: devices.speakerId };
+  return { audio, video, options: Object.keys(options).length ? options : undefined };
+}
 
 function initials(name?: string | null) {
   return (name ?? "?").trim().slice(0, 2).toUpperCase();
@@ -88,16 +109,17 @@ function Lobby({
   room: { name: string; topic?: string | null; visibility: string; participants: Participant[]; role: string };
   joining: boolean;
   error: string | null;
-  onJoin: (options: { muted: boolean; cameraOn: boolean; passcode?: string; cameraId?: string; microphoneId?: string }) => void;
+  onJoin: (options: { muted: boolean; cameraOn: boolean; passcode?: string; cameraId?: string; microphoneId?: string; speakerId?: string }) => void;
 }) {
   const C = useDesignColors();
   const dark = useColors("dark");
   const responsive = useResponsive();
   const [micOn, setMicOn] = useState(true);
-  const [camOn, setCamOn] = useState(Platform.OS === "web");
+  const [camOn, setCamOn] = useState(Platform.OS === "web" && room.role !== "audience");
   const [devices, setDevices] = useState<LiveDeviceLists>({ cameras: [], microphones: [], speakers: [] });
   const [cameraId, setCameraId] = useState<string | undefined>();
   const [microphoneId, setMicrophoneId] = useState<string | undefined>();
+  const [speakerId, setSpeakerId] = useState<string | undefined>();
   const [passcode, setPasscode] = useState("");
   const [level, setLevel] = useState(0);
   const [permissionError, setPermissionError] = useState<string | null>(null);
@@ -133,10 +155,12 @@ function Lobby({
   useEffect(() => {
     if (Platform.OS !== "web") return;
     listLiveDevices().then(setDevices).catch(() => {});
+    // An audience member cannot publish, so the page does not ask for the camera.
+    if (room.role === "audience") return;
     const timer = setTimeout(() => { startCamera(); }, 0);
     return () => { clearTimeout(timer); stopStream(previewRef.current); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [room.role]);
 
   useEffect(() => {
     if (Platform.OS !== "web" || !micOn) {
@@ -183,7 +207,7 @@ function Lobby({
     previewRef.current = null;
     stopStream(micRef.current);
     micRef.current = null;
-    onJoin({ muted: !micOn, cameraOn: camOn && canPublish, passcode: needsPasscode ? passcode.trim() : undefined, cameraId, microphoneId });
+    onJoin({ muted: !micOn, cameraOn: camOn && canPublish, passcode: needsPasscode ? passcode.trim() : undefined, cameraId, microphoneId, speakerId });
   };
 
   const preview = Platform.OS === "web" && camOn && cameraReady
@@ -266,6 +290,19 @@ function Lobby({
                   {devices.microphones.map((device) => (
                     <Pressable key={device.deviceId} accessibilityRole="radio" accessibilityState={{ selected: microphoneId === device.deviceId }} onPress={() => setMicrophoneId(device.deviceId)} style={{ paddingHorizontal: 9, paddingVertical: 6, borderRadius: RADIUS.sm, borderWidth: 1, borderColor: microphoneId === device.deviceId ? C.cobalt : C.line }}>
                       <Txt variant="caption" color={microphoneId === device.deviceId ? C.cobalt : C.ink}>{device.label}</Txt>
+                    </Pressable>
+                  ))}
+                </View>
+              </View>
+            ) : null}
+
+            {devices.speakers.length > 1 ? (
+              <View style={{ gap: 5 }}>
+                <Txt variant="caption" color={C.muted}>SPEAKER</Txt>
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                  {devices.speakers.map((device) => (
+                    <Pressable key={device.deviceId} accessibilityRole="radio" accessibilityState={{ selected: speakerId === device.deviceId }} onPress={() => setSpeakerId(device.deviceId)} style={{ paddingHorizontal: 9, paddingVertical: 6, borderRadius: RADIUS.sm, borderWidth: 1, borderColor: speakerId === device.deviceId ? C.cobalt : C.line }}>
+                      <Txt variant="caption" color={speakerId === device.deviceId ? C.cobalt : C.ink}>{device.label}</Txt>
                     </Pressable>
                   ))}
                 </View>
@@ -366,10 +403,13 @@ function NativeInner(props: {
   setMediaError: (value: string | null) => void;
   onLeave: () => void;
   onHeartbeat: (state: { muted?: boolean; cameraOn?: boolean; handRaised?: boolean }) => void;
+  microphoneId?: string;
+  cameraId?: string;
 }) {
   const {
     info, room, meId, participants, micOn, setMicOn, camOn, setCamOn,
     handRaised, setHandRaised, sharing, setSharing, mediaError, setMediaError, onLeave, onHeartbeat,
+    microphoneId, cameraId,
   } = props;
   const hooks: any = nativeLk;
   const useTracks = hooks?.useTracks ?? (() => []);
@@ -382,19 +422,27 @@ function NativeInner(props: {
   const localParticipant = local?.localParticipant;
 
   const toggleMic = (enabled: boolean) => {
-    setMicOn(enabled);
-    onHeartbeat({ muted: !enabled });
-    if (localParticipant) {
-      localParticipant.setMicrophoneEnabled(enabled).then(() => setMediaError(null)).catch((error: unknown) => setMediaError(liveErrorMessage(error)));
+    if (!localParticipant) {
+      setMicOn(enabled);
+      onHeartbeat({ muted: !enabled });
+      return;
     }
+    localParticipant
+      .setMicrophoneEnabled(enabled, microphoneId ? { deviceId: microphoneId } : undefined)
+      .then(() => { setMicOn(enabled); onHeartbeat({ muted: !enabled }); setMediaError(null); })
+      .catch((error: unknown) => setMediaError(liveErrorMessage(error)));
   };
 
   const toggleCamera = (enabled: boolean) => {
-    setCamOn(enabled);
-    onHeartbeat({ cameraOn: enabled });
-    if (localParticipant) {
-      localParticipant.setCameraEnabled(enabled).then(() => setMediaError(null)).catch((error: unknown) => setMediaError(liveErrorMessage(error)));
+    if (!localParticipant) {
+      setCamOn(enabled);
+      onHeartbeat({ cameraOn: enabled });
+      return;
     }
+    localParticipant
+      .setCameraEnabled(enabled, cameraId ? { deviceId: cameraId } : undefined)
+      .then(() => { setCamOn(enabled); onHeartbeat({ cameraOn: enabled }); setMediaError(null); })
+      .catch((error: unknown) => setMediaError(liveErrorMessage(error)));
   };
 
   const toggleShare = (enabled: boolean) => {
@@ -436,10 +484,11 @@ function NativeInner(props: {
   );
 }
 
-function NativeRoom({ info, room, meId, initialMedia, onLeave }: { info: JoinInfo; room: { name: string; topic?: string | null; communityId?: number | null; status: string }; meId: number; initialMedia: { muted: boolean; cameraOn: boolean }; onLeave: () => void }) {
+function NativeRoom({ info, room, meId, initialMedia, devices, onLeave }: { info: JoinInfo; room: { name: string; topic?: string | null; communityId?: number | null; status: string }; meId: number; initialMedia: { muted: boolean; cameraOn: boolean }; devices: JoinDevices; onLeave: () => void }) {
   const C = useDesignColors();
   const LiveKitRoom = nativeLk?.LiveKitRoom;
   const session = useRoomSession(info, initialMedia, onLeave);
+  const media = liveMediaProps(info, initialMedia, devices);
 
   useEffect(() => {
     nativeLk?.AudioSession?.startAudioSession?.().catch?.(() => {});
@@ -463,13 +512,14 @@ function NativeRoom({ info, room, meId, initialMedia, onLeave }: { info: JoinInf
         serverUrl={info.url}
         token={info.token}
         connect
-        audio={info.role !== "audience" && !initialMedia.muted}
-        video={info.role !== "audience" && initialMedia.cameraOn}
+        audio={media.audio}
+        video={media.video}
+        options={media.options}
         onDisconnected={session.cleanup}
-        onError={(error: any) => session.setMediaError(error?.message ?? "The media connection stopped. Try to reconnect.")}
+        onError={(error: any) => session.setMediaError(error?.message ? liveErrorMessage(error) : "The media connection stopped. Try to reconnect.")}
         style={{ flex: 1 }}
       >
-        <NativeInner {...session} info={info} room={room} meId={meId} onLeave={session.cleanup} />
+        <NativeInner {...session} info={info} room={room} meId={meId} onLeave={session.cleanup} microphoneId={devices.microphoneId} cameraId={devices.cameraId} />
       </LiveKitRoom>
     </View>
   );
@@ -496,6 +546,8 @@ type ShellProps = {
   tracks: any[];
   VideoTrack: any;
   mediaError: string | null;
+  audioBlocked?: boolean;
+  onStartAudio?: () => void;
 };
 
 function RoomShell(props: ShellProps) {
@@ -750,6 +802,12 @@ function RoomShell(props: ShellProps) {
               <Txt variant="caption" color={C.red} style={{ flex: 1 }}>{mediaError}</Txt>
             </View>
           ) : null}
+          {props.audioBlocked ? (
+            <View style={{ padding: 8, borderRadius: RADIUS.sm, backgroundColor: C.subtle, borderWidth: 1, borderColor: C.line, flexDirection: "row", gap: 8, alignItems: "center" }}>
+              <Txt variant="caption" color={C.ink} style={{ flex: 1 }}>The browser blocked room sound.</Txt>
+              <Button title="Start audio" small onPress={() => props.onStartAudio?.()} />
+            </View>
+          ) : null}
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
             <View style={{ flexDirection: "row", gap: 3, padding: 3, borderRadius: RADIUS.sm, backgroundColor: C.subtle }}>
               {(["meeting", "presentation", "code"] as const).map((value) => (
@@ -822,6 +880,7 @@ function RoomShell(props: ShellProps) {
 function WebInner({
   info, room, meId, participants, setParticipants, micOn, setMicOn, camOn, setCamOn,
   handRaised, setHandRaised, sharing, setSharing, mediaError, setMediaError, onLeave, onHeartbeat,
+  microphoneId, cameraId,
 }: {
   info: JoinInfo;
   room: { name: string; topic?: string | null; communityId?: number | null; status: string };
@@ -840,6 +899,8 @@ function WebInner({
   setMediaError: (value: string | null) => void;
   onLeave: () => void;
   onHeartbeat: (state: { muted?: boolean; cameraOn?: boolean; handRaised?: boolean }) => void;
+  microphoneId?: string;
+  cameraId?: string;
 }) {
   const webLkHooks: any = webLk;
   const useTracks = webLkHooks?.useTracks ?? (() => []);
@@ -850,21 +911,44 @@ function WebInner({
   const connectionState = useConnectionState();
   const local = useLocalParticipant();
   const localParticipant = local?.localParticipant;
+  const lkRoom = webLkHooks?.useRoomContext ? webLkHooks.useRoomContext() : null;
+  const [audioBlocked, setAudioBlocked] = useState(false);
+
+  useEffect(() => {
+    if (!lkRoom) return;
+    const update = () => setAudioBlocked(lkRoom.canPlaybackAudio === false);
+    update();
+    const event = lkClient?.RoomEvent?.AudioPlaybackStatusChanged;
+    if (event) lkRoom.on?.(event, update);
+    return () => { if (event) lkRoom.off?.(event, update); };
+  }, [lkRoom]);
+
+  const startAudio = () => {
+    lkRoom?.startAudio?.().then(() => setAudioBlocked(false)).catch(() => {});
+  };
 
   const toggleMic = (enabled: boolean) => {
-    setMicOn(enabled);
-    onHeartbeat({ muted: !enabled });
-    if (localParticipant) {
-      localParticipant.setMicrophoneEnabled(enabled).then(() => setMediaError(null)).catch((error: unknown) => setMediaError(liveErrorMessage(error)));
+    if (!localParticipant) {
+      setMicOn(enabled);
+      onHeartbeat({ muted: !enabled });
+      return;
     }
+    localParticipant
+      .setMicrophoneEnabled(enabled, microphoneId ? { deviceId: microphoneId } : undefined)
+      .then(() => { setMicOn(enabled); onHeartbeat({ muted: !enabled }); setMediaError(null); })
+      .catch((error: unknown) => setMediaError(liveErrorMessage(error)));
   };
 
   const toggleCamera = (enabled: boolean) => {
-    setCamOn(enabled);
-    onHeartbeat({ cameraOn: enabled });
-    if (localParticipant) {
-      localParticipant.setCameraEnabled(enabled).then(() => setMediaError(null)).catch((error: unknown) => setMediaError(liveErrorMessage(error)));
+    if (!localParticipant) {
+      setCamOn(enabled);
+      onHeartbeat({ cameraOn: enabled });
+      return;
     }
+    localParticipant
+      .setCameraEnabled(enabled, cameraId ? { deviceId: cameraId } : undefined)
+      .then(() => { setCamOn(enabled); onHeartbeat({ cameraOn: enabled }); setMediaError(null); })
+      .catch((error: unknown) => setMediaError(liveErrorMessage(error)));
   };
 
   const toggleShare = (enabled: boolean) => {
@@ -899,15 +983,18 @@ function WebInner({
       tracks={tracks}
       VideoTrack={webLk?.VideoTrack}
       mediaError={mediaError}
+      audioBlocked={audioBlocked}
+      onStartAudio={startAudio}
     />
   );
 }
 
-function WebRoom({ info, room, meId, initialMedia, onLeave }: { info: JoinInfo; room: { name: string; topic?: string | null; communityId?: number | null; status: string }; meId: number; initialMedia: { muted: boolean; cameraOn: boolean }; onLeave: () => void }) {
+function WebRoom({ info, room, meId, initialMedia, devices, onLeave }: { info: JoinInfo; room: { name: string; topic?: string | null; communityId?: number | null; status: string }; meId: number; initialMedia: { muted: boolean; cameraOn: boolean }; devices: JoinDevices; onLeave: () => void }) {
   const C = useDesignColors();
   const LiveKitRoom = webLk?.LiveKitRoom;
   const RoomAudioRenderer = webLk?.RoomAudioRenderer;
   const session = useRoomSession(info, initialMedia, onLeave);
+  const media = liveMediaProps(info, initialMedia, devices);
 
   if (!LiveKitRoom) {
     return <ErrorView message="The web media client could not load. Reload the page and try again." />;
@@ -919,14 +1006,15 @@ function WebRoom({ info, room, meId, initialMedia, onLeave }: { info: JoinInfo; 
         serverUrl={info.url}
         token={info.token}
         connect
-        audio={info.role !== "audience" && !initialMedia.muted}
-        video={info.role !== "audience" && initialMedia.cameraOn}
+        audio={media.audio}
+        video={media.video}
+        options={media.options}
         onDisconnected={session.cleanup}
-        onError={(error: any) => session.setMediaError(error?.message ?? "The media connection stopped. Try to reconnect.")}
+        onError={(error: any) => session.setMediaError(error?.message ? liveErrorMessage(error) : "The media connection stopped. Try to reconnect.")}
         style={{ flex: 1, minHeight: 0 }}
       >
         {RoomAudioRenderer ? <RoomAudioRenderer /> : null}
-        <WebInner {...session} info={info} room={room} meId={meId} onLeave={session.cleanup} />
+        <WebInner {...session} info={info} room={room} meId={meId} onLeave={session.cleanup} microphoneId={devices.microphoneId} cameraId={devices.cameraId} />
       </LiveKitRoom>
     </View>
   );
@@ -945,6 +1033,7 @@ export default function LiveRoomScreen() {
   const joinRoom = trpc.live.join.useMutation();
   const [joinInfo, setJoinInfo] = useState<JoinInfo | null>(null);
   const [initialMedia, setInitialMedia] = useState({ muted: true, cameraOn: false });
+  const [joinDevices, setJoinDevices] = useState<JoinDevices>({});
   const [joinError, setJoinError] = useState<string | null>(null);
   const [left, setLeft] = useState(false);
 
@@ -989,6 +1078,7 @@ export default function LiveRoomScreen() {
         {Platform.OS === "web" ? (
           <WebRoom
             initialMedia={initialMedia}
+            devices={joinDevices}
             info={joinInfo}
             room={{ name: room.name, topic: room.topic, communityId: room.communityId, status: room.status }}
             meId={user.id}
@@ -1000,6 +1090,7 @@ export default function LiveRoomScreen() {
             room={{ name: room.name, topic: room.topic, communityId: room.communityId, status: room.status }}
             meId={user.id}
             initialMedia={initialMedia}
+            devices={joinDevices}
             onLeave={() => { setJoinInfo(null); setLeft(true); }}
           />
         )}
@@ -1025,11 +1116,12 @@ export default function LiveRoomScreen() {
       room={{ name: room.name, topic: room.topic, visibility: room.visibility, participants: room.participants as Participant[], role: room.role }}
       joining={joinRoom.isPending}
       error={joinError}
-      onJoin={async ({ muted, cameraOn, passcode }) => {
+      onJoin={async ({ muted, cameraOn, passcode, cameraId, microphoneId, speakerId }) => {
         setJoinError(null);
         try {
           const result = await joinRoom.mutateAsync({ roomId: room.roomId, muted, cameraOn, passcode });
           setInitialMedia({ muted, cameraOn });
+          setJoinDevices({ cameraId, microphoneId, speakerId });
           setJoinInfo(result as JoinInfo);
         } catch (error: any) {
           const code = error?.data?.code;

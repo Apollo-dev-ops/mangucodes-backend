@@ -15,7 +15,6 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { GestureDetector, Gesture } from "react-native-gesture-handler";
 
 import { CopilotIcon } from "@/components/copilot-icon";
 import { BackBar, Button, Dialog, EmptyState, IconButton, Screen, Txt } from "@/components/kit";
@@ -187,6 +186,7 @@ export default function MikoScreen() {
   const [memoryText, setMemoryText] = useState("");
 
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const pasteSeq = useRef(0);
   const controllerRef = useRef<AbortController | null>(null);
   const conversationRef = useRef<number | null>(null);
@@ -983,21 +983,27 @@ export default function MikoScreen() {
 
   const openDrawer = useCallback(() => setDrawerOpen(true), []);
 
-  const swipeOpen = Gesture.Pan()
-    .activeOffsetX([-10, 10])
-    .failOffsetY([-10, 10])
-    .onEnd((event) => {
-      if (!responsive.isMobile) return;
-      // Swipe from right to left opens the chat menu.
-      if (event.translationX < -60 && Math.abs(event.translationX) > Math.abs(event.translationY)) {
-        setDrawerOpen(true);
-      }
-    });
-
   return (
     <Screen responsive={responsive}>
-      <GestureDetector gesture={swipeOpen}>
-        <View style={{ flex: 1 }}>
+      <View
+        style={{ flex: 1 }}
+        onTouchStart={(e: any) => {
+          const t = e?.nativeEvent?.touches?.[0];
+          touchStartRef.current = t ? { x: t.pageX ?? t.clientX ?? 0, y: t.pageY ?? t.clientY ?? 0 } : null;
+        }}
+        onTouchEnd={(e: any) => {
+          const start = touchStartRef.current;
+          touchStartRef.current = null;
+          if (!start) return;
+          const t = e?.nativeEvent?.changedTouches?.[0];
+          if (!t) return;
+          const dx = (t.pageX ?? t.clientX ?? 0) - start.x;
+          const dy = (t.pageY ?? t.clientY ?? 0) - start.y;
+          if (dx < -60 && Math.abs(dy) < 50) {
+            setTimeout(() => setDrawerOpen(true), 0);
+          }
+        }}
+      >
           <BackBar
             right={
               responsive.isDesktop ? (
@@ -1346,7 +1352,6 @@ export default function MikoScreen() {
         </KeyboardAvoidingView>
       </View>
         </View>
-      </GestureDetector>
 
       <Modal visible={drawerOpen} transparent animationType="slide" onRequestClose={() => setDrawerOpen(false)}>
         <View style={{ flex: 1, backgroundColor: "rgba(8,8,11,0.35)", flexDirection: "row" }}>

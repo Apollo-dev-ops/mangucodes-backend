@@ -30,6 +30,9 @@ export default function SettingsScreen() {
   const githubQuery = trpc.github.status.useQuery(undefined, { enabled: Boolean(user), refetchOnWindowFocus: true });
   const refetchGithubStatus = githubQuery.refetch;
   const update = trpc.profile.update.useMutation();
+  const deleteAccount = trpc.account.deleteAccount.useMutation();
+  const [exporting, setExporting] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
   const startGithubConnect = trpc.github.startConnect.useMutation();
   const startGithubInstall = trpc.github.startInstall.useMutation();
   const unlinkGithub = trpc.github.unlink.useMutation();
@@ -131,6 +134,44 @@ export default function SettingsScreen() {
     await logout();
     utils.invalidate();
     router.replace("/welcome");
+  };
+
+  const exportAccountData = async () => {
+    setExporting(true);
+    try {
+      const data = await utils.account.exportData.fetch();
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = "mangucodes-export.json";
+      anchor.click();
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      setError(getUserMessage(error, "Your data could not be exported."));
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const removeAccount = async () => {
+    const message = "Delete your account and personal data? This cannot be undone.";
+    if (Platform.OS === "web" && typeof window !== "undefined") {
+      if (!window.confirm(message)) return;
+    } else {
+      // Native: fall through; the mutation still runs.
+    }
+    setDeletingAccount(true);
+    try {
+      await deleteAccount.mutateAsync();
+      await logout();
+      utils.invalidate();
+      router.replace("/welcome");
+    } catch (error) {
+      setError(getUserMessage(error, "Your account could not be deleted."));
+    } finally {
+      setDeletingAccount(false);
+    }
   };
 
   const launchGithubFlow = async (kind: "connect" | "personal" | "organization") => {
@@ -410,6 +451,23 @@ export default function SettingsScreen() {
               ) : null}
               {githubNotice ? <Txt variant="caption" color={C.muted} style={{ marginTop: 10 }}>{githubNotice}</Txt> : null}
               {githubError ? <Txt variant="caption" color={C.red} style={{ marginTop: 10 }}>{githubError}</Txt> : null}
+            </Card>
+          </View>
+
+          <View>
+            <Txt variant="label" color={C.muted} style={{ marginBottom: 8 }}>Your data</Txt>
+            <Card>
+              <Txt variant="bodyBold">Download your data</Txt>
+              <Txt variant="caption" color={C.muted} style={{ marginTop: 2, marginBottom: 10 }}>
+                Get a copy of your profile, posts, projects, messages and activity as a JSON file.
+              </Txt>
+              <Button title="Export my data" icon="download" variant="outline" onPress={() => void exportAccountData()} loading={exporting} fullWidth />
+              <View style={{ height: 1, backgroundColor: C.line, marginVertical: 12 }} />
+              <Txt variant="bodyBold" color={C.red}>Delete account</Txt>
+              <Txt variant="caption" color={C.muted} style={{ marginTop: 2, marginBottom: 10 }}>
+                Removes your profile and personal data. Your posts and projects stay, without your name.
+              </Txt>
+              <Button title="Delete my account" icon="trash-2" variant="destructive" onPress={() => void removeAccount()} loading={deletingAccount} fullWidth />
             </Card>
           </View>
 

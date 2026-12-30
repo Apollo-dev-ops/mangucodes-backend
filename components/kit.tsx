@@ -233,24 +233,31 @@ export function HeaderActions({ compact }: { compact?: boolean }) {
   const firstName = (dashboard.data?.profile?.displayName ?? user?.name ?? "friend").split(" ")[0];
   const avatar = dashboard.data?.profile?.avatar;
   const size = compact ? 34 : 40;
+  // The top bar stays small: the search, messages and notification icons live
+  // behind one toggle so they do not crowd the brand and back button.
+  const [expanded, setExpanded] = useState(false);
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: compact ? 0 : 4 }}>
-      <IconButton icon="search" accessibilityLabel="Search" tone="ghost" size={size} onPress={() => router.push("/search")} />
-      <IconButton icon="message-square" accessibilityLabel="Messages" tone="ghost" size={size} onPress={() => router.push("/messages")} />
-      <View>
-        <IconButton
-          icon="bell"
-          accessibilityLabel={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}
-          tone="ghost"
-          size={size}
-          onPress={() => router.push("/notifications")}
-        />
-        {unread > 0 ? (
-          <View style={{ position: "absolute", top: 2, right: 2, minWidth: 14, height: 14, borderRadius: 7, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center", paddingHorizontal: 3, borderWidth: 1.5, borderColor: colors.surface }}>
-            <Txt style={{ fontFamily: F.sansBold, fontSize: 8, lineHeight: 10, color: colors.onPrimary }}>{unread > 9 ? "9+" : unread}</Txt>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: compact ? 2 : 4 }}>
+      {expanded ? (
+        <>
+          <IconButton icon="search" accessibilityLabel="Search" tone="ghost" size={size} onPress={() => { setExpanded(false); router.push("/search"); }} />
+          <IconButton icon="message-square" accessibilityLabel="Messages" tone="ghost" size={size} onPress={() => { setExpanded(false); router.push("/messages"); }} />
+          <View>
+            <IconButton
+              icon="bell"
+              accessibilityLabel={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}
+              tone="ghost"
+              size={size}
+              onPress={() => { setExpanded(false); router.push("/notifications"); }}
+            />
+            {unread > 0 ? (
+              <View style={{ position: "absolute", top: 2, right: 2, minWidth: 14, height: 14, borderRadius: 7, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center", paddingHorizontal: 3, borderWidth: 1.5, borderColor: colors.surface }}>
+                <Txt style={{ fontFamily: F.sansBold, fontSize: 8, lineHeight: 10, color: colors.onPrimary }}>{unread > 9 ? "9+" : unread}</Txt>
+              </View>
+            ) : null}
           </View>
-        ) : null}
-      </View>
+        </>
+      ) : null}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={authed ? "Open profile" : "Sign in"}
@@ -260,6 +267,13 @@ export function HeaderActions({ compact }: { compact?: boolean }) {
       >
         <Avatar avatar={avatar} name={firstName} size={compact ? 28 : 32} />
       </Pressable>
+      <IconButton
+        icon={expanded ? "x" : "more-horizontal"}
+        accessibilityLabel={expanded ? "Hide header actions" : "Show search, messages and notifications"}
+        tone="ghost"
+        size={size}
+        onPress={() => setExpanded((value) => !value)}
+      />
       <AssistantButton />
     </View>
   );

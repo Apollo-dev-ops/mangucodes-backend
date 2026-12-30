@@ -15,6 +15,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { GestureDetector, Gesture } from "react-native-gesture-handler";
 
 import { CopilotIcon } from "@/components/copilot-icon";
 import { BackBar, Button, Dialog, EmptyState, IconButton, Screen, Txt } from "@/components/kit";
@@ -980,48 +981,34 @@ export default function MikoScreen() {
     />
   );
 
+  const openDrawer = useCallback(() => setDrawerOpen(true), []);
+
+  const swipeOpen = Gesture.Pan()
+    .activeOffsetX([-10, 10])
+    .failOffsetY([-10, 10])
+    .onEnd((event) => {
+      if (!responsive.isMobile) return;
+      // Swipe from right to left opens the chat menu.
+      if (event.translationX < -60 && Math.abs(event.translationX) > Math.abs(event.translationY)) {
+        setDrawerOpen(true);
+      }
+    });
+
   return (
     <Screen responsive={responsive}>
-      <BackBar
-        rightOnNarrow
-        right={
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1, minWidth: 0, justifyContent: "flex-end" }}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={configured ? `Model ${modelName}` : "Model status"}
-              onPress={() => setModelDialog(true)}
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 6,
-                borderWidth: 1,
-                borderColor: C.line,
-                borderRadius: RADIUS.pill,
-                paddingHorizontal: 10,
-                paddingVertical: 6,
-                backgroundColor: C.surface,
-                maxWidth: responsive.isMobile ? 84 : 260,
-                flexShrink: 1,
-                minWidth: 0,
-              }}
-            >
-              <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: configured ? C.green : C.amber }} />
-              <Txt variant="monoSm" color={C.muted} numberOfLines={1} style={{ flexShrink: 1 }}>
-                {modelName}
-              </Txt>
-            </Pressable>
-            {responsive.isDesktop ? (
-              <IconButton
-                icon={sidebarCollapsed ? "chevron-right" : "chevron-left"}
-                accessibilityLabel={sidebarCollapsed ? "Expand conversation list" : "Collapse conversation list"}
-                size={36}
-                tone="ghost"
-                onPress={toggleSidebar}
-              />
-            ) : (
-              <IconButton icon="menu" accessibilityLabel="Open conversation list" size={36} onPress={() => setDrawerOpen(true)} />
-            )}
-          </View>
+      <GestureDetector gesture={swipeOpen}>
+        <View style={{ flex: 1 }}>
+          <BackBar
+            right={
+              responsive.isDesktop ? (
+            <IconButton
+              icon={sidebarCollapsed ? "chevron-right" : "chevron-left"}
+              accessibilityLabel={sidebarCollapsed ? "Expand conversation list" : "Collapse conversation list"}
+              size={36}
+              tone="ghost"
+              onPress={toggleSidebar}
+            />
+          ) : null
         }
       />
 
@@ -1315,6 +1302,32 @@ export default function MikoScreen() {
               </View>
             ) : null}
 
+            <View style={{ width: "100%", maxWidth: COMPOSER_MAX_WIDTH, alignSelf: "center", flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 4 }}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={configured ? `Model ${modelName}` : "Model status"}
+                onPress={() => setModelDialog(true)}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 6,
+                  borderWidth: 1,
+                  borderColor: C.line,
+                  borderRadius: RADIUS.pill,
+                  paddingHorizontal: 10,
+                  paddingVertical: 6,
+                  backgroundColor: C.surface,
+                  maxWidth: 220,
+                  flexShrink: 1,
+                  minWidth: 0,
+                }}
+              >
+                <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: configured ? C.green : C.amber }} />
+                <Txt variant="monoSm" color={C.muted} numberOfLines={1} style={{ flexShrink: 1 }}>
+                  {modelName}
+                </Txt>
+              </Pressable>
+            </View>
             {composer}
 
             <View style={{ width: "100%", maxWidth: COMPOSER_MAX_WIDTH, alignSelf: "center", gap: 2 }}>
@@ -1332,6 +1345,8 @@ export default function MikoScreen() {
           </View>
         </KeyboardAvoidingView>
       </View>
+        </View>
+      </GestureDetector>
 
       <Modal visible={drawerOpen} transparent animationType="slide" onRequestClose={() => setDrawerOpen(false)}>
         <View style={{ flex: 1, backgroundColor: "rgba(8,8,11,0.35)", flexDirection: "row" }}>

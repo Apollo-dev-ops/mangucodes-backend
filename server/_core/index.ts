@@ -26,7 +26,7 @@ import { createApiRateLimitMiddleware } from "./apiRateLimit";
 import { redactForLog } from "./redact";
 import { recordErrorEvent } from "./errorEvents";
 import { seedDatabase } from "../seed";
-import { getDb, closeDb } from "../db";
+import { getDb, closeDb, warmUpDb } from "../db";
 import { shouldSeed, trustProxySetting, warnsAboutUntrustedEdge } from "./startupConfig";
 import { createShutdownHandler } from "./shutdown";
 import { createReadinessHandler, databaseReadinessCheck, deployedCommit, livenessHandler } from "./health";
@@ -126,6 +126,10 @@ async function startServer() {
   } catch (error) {
     console.warn("[models] could not load persisted toggles", error instanceof Error ? error.message : error);
   }
+
+  // Warm the connection pool before traffic arrives, so the first request does
+  // not pay the cold-start cost.
+  await warmUpDb();
 
   await warnIfPrivateTablesArePublished();
 

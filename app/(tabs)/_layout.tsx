@@ -1,5 +1,5 @@
 import { Feather } from "@expo/vector-icons";
-import { Tabs, useRouter } from "expo-router";
+import { Tabs } from "expo-router";
 import { ActivityIndicator, Platform, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -25,14 +25,11 @@ export default function TabLayout() {
   const C = useDesignColors();
   const { isDesktop } = useResponsive();
   const { user, loading, error, refresh } = useAuth();
-  const router = useRouter();
-  useEffect(() => {
-    if (!loading && !user) router.replace("/welcome");
-  }, [loading, user, router]);
+  // Temporarily allow guest (unauthenticated) access to all tabs for visual review.
   const bottomPadding = Platform.OS === "web" ? 8 : Math.max(insets.bottom, 8);
   const tabBarHeight = 60 + bottomPadding;
 
-  if (loading || !user) {
+  if (loading) {
     return (
       <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: C.paper }}>
         <ActivityIndicator color={C.cobalt} />

@@ -18,7 +18,7 @@ export default function XpHistoryScreen() {
 
   const query = trpc.progression.xpHistory.useQuery(undefined, { enabled: Boolean(user) });
 
-  if (!user) {
+  if (false) { /* guest-access-temp */ 
     return (
       <Screen responsive={responsive}>
         <BackBar />

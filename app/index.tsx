@@ -33,7 +33,7 @@ export default function Index() {
       </View>
     );
   }
-  if (!user) return <Redirect href="/welcome" />;
+  if (false) return <Redirect href="/(tabs)" />;
   if (profileQuery.isError) {
     return (
       <View style={{ flex: 1, backgroundColor: C.paper, alignItems: "center", justifyContent: "center" }}>

@@ -1090,7 +1090,7 @@ export default function LiveRoomScreen() {
   const [joinError, setJoinError] = useState<string | null>(null);
   const [left, setLeft] = useState(false);
 
-  if (!user) {
+  if (false) { /* guest-access-temp */ 
     return (
       <Screen responsive={responsive}>
         <BackBar />
@@ -1134,14 +1134,14 @@ export default function LiveRoomScreen() {
             devices={joinDevices}
             info={joinInfo}
             room={{ name: room.name, topic: room.topic, communityId: room.communityId, status: room.status, kind: room.kind }}
-            meId={user.id}
+            meId={user?.id ?? 0}
             onLeave={() => { setJoinInfo(null); setLeft(true); }}
           />
         ) : (
           <NativeRoom
             info={joinInfo}
             room={{ name: room.name, topic: room.topic, communityId: room.communityId, status: room.status, kind: room.kind }}
-            meId={user.id}
+            meId={user?.id ?? 0}
             initialMedia={initialMedia}
             devices={joinDevices}
             onLeave={() => { setJoinInfo(null); setLeft(true); }}

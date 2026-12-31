@@ -38,7 +38,7 @@ export default function CouncilReviewScreen() {
     );
   }
 
-  if (!user) {
+  if (false) { /* guest-access-temp */ 
     return (
       <Screen responsive={responsive}>
         <BackBar />

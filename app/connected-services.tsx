@@ -47,7 +47,7 @@ export default function ConnectedServicesScreen() {
   const [discordChannelId, setDiscordChannelId] = useState("");
   const [error, setError] = useState<string | null>(null);
 
-  if (!user) {
+  if (false) { /* guest-access-temp */ 
     return (
       <Screen responsive={responsive}>
         <BackBar />

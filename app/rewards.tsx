@@ -19,7 +19,7 @@ export default function RewardsScreen() {
   const equip = trpc.rewards.equip.useMutation();
   const unequip = trpc.rewards.unequip.useMutation();
 
-  if (!user) {
+  if (false) { /* guest-access-temp */ 
     return (
       <Screen responsive={responsive}>
         <BackBar />

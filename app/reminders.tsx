@@ -21,7 +21,7 @@ export default function RemindersScreen() {
   const query = trpc.reminders.upcoming.useQuery(undefined, { enabled: Boolean(user) });
   const cancel = trpc.reminders.cancel.useMutation({ onSuccess: () => { utils.reminders.upcoming.invalidate(); toast.show("Reminder cancelled", "success"); } });
 
-  if (!user) {
+  if (false) { /* guest-access-temp */ 
     return <Screen responsive={responsive}><BackBar /><View style={{ padding: 24, alignItems: "center" }}><Txt variant="heading">Sign in to see reminders</Txt><Button title="Sign in" onPress={() => router.push("/welcome")} style={{ marginTop: 16 }} /></View></Screen>;
   }
   return (

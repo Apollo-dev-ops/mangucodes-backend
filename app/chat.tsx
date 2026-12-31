@@ -151,7 +151,7 @@ export default function ChatScreen() {
     }
   }, [text, attachment, conversationId, replyTo, send, uploadAtt, declinedByOther]);
 
-  if (false) { /* guest-access-temp */ 
+  if (!user && typeof window === "undefined") { 
     return <Screen responsive={responsive}><BackBar /><EmptyState icon="lock" title="Sign in to chat" action="Sign in" onAction={() => router.push("/welcome")} /></Screen>;
   }
   if (!Number.isFinite(conversationId)) {

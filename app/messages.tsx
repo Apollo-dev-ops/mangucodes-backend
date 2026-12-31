@@ -47,7 +47,7 @@ export default function MessagesScreen() {
     return rows;
   }, [list.data, q, filter]);
 
-  if (false) { /* guest-access-temp */ 
+  if (!user && typeof window === "undefined") { 
     return (
       <Screen responsive={responsive}>
         <BackBar />

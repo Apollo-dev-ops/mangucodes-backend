@@ -68,7 +68,7 @@ export default function DeckScreen() {
   const percent = cards.length ? (reviewedCount / cards.length) * 100 : 0;
 
   const grade = (result: "again" | "good" | "easy") => {
-    if (false) { /* guest-access-temp */ 
+    if (!user && typeof window === "undefined") { 
       router.push("/welcome");
       return;
     }

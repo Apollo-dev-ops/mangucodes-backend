@@ -37,7 +37,7 @@ export default function KanbanScreen() {
   const [column, setColumn] = useState<ColumnKey>("backlog");
   const [error, setError] = useState<string | null>(null);
 
-  if (false) { /* guest-access-temp */ 
+  if (!user && typeof window === "undefined") { 
     return (
       <Screen responsive={responsive}>
         <BackBar />

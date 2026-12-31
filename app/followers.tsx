@@ -35,7 +35,7 @@ export default function FollowersScreen() {
   const unfollow = trpc.social.unfollow.useMutation({ onSuccess: refresh });
   const follow = trpc.social.follow.useMutation({ onSuccess: refresh });
 
-  if (false) { /* guest-access-temp */ 
+  if (!user && typeof window === "undefined") { 
     return (
       <Screen responsive={responsive}>
         <BackBar />

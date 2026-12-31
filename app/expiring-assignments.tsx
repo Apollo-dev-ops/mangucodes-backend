@@ -16,7 +16,7 @@ export default function ExpiringAssignmentsScreen() {
 
   const expiring = trpc.rbac.governance.expiringSoon.useQuery({ withinDays: 30 }, { retry: false });
 
-  if (false) { /* guest-access-temp */ 
+  if (!user && typeof window === "undefined") { 
     return <Screen responsive={responsive}><BackBar /><View style={{ padding: 24 }}><Txt variant="heading">Access denied</Txt></View></Screen>;
   }
 

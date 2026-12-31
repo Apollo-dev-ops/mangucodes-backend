@@ -53,7 +53,7 @@ export default function CourseBuilderScreen() {
     if (slug) void utils.courses.detail.invalidate({ slug });
   };
 
-  if (false) { /* guest-access-temp */ 
+  if (!user && typeof window === "undefined") { 
     return (
       <Screen responsive={responsive}>
         <BackBar />

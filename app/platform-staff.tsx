@@ -24,7 +24,7 @@ export default function PlatformStaffScreen() {
   const assign = trpc.rbac.assignments.assign.useMutation({ onSuccess: () => { staff.refetch(); toast.show("Assigned", "success"); } });
   const revoke = trpc.rbac.assignments.revoke.useMutation({ onSuccess: () => { staff.refetch(); toast.show("Revoked", "success"); } });
 
-  if (false) { /* guest-access-temp */ 
+  if (!user && typeof window === "undefined") { 
     return <Screen responsive={responsive}><BackBar /><View style={{ padding: 24 }}><Txt variant="heading">Access denied</Txt><Txt variant="body" color={C.muted} style={{ marginTop: 6 }}>Platform administrators only.</Txt></View></Screen>;
   }
 

@@ -59,7 +59,7 @@ export default function AdminCentreScreen() {
   const router = useRouter();
   const gutter = responsive.horizontalGutter;
 
-  if (false) { /* guest-access-temp */ 
+  if (!user && typeof window === "undefined") { 
     return (
       <Screen responsive={responsive}>
         <BackBar />

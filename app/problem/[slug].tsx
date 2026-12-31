@@ -83,7 +83,7 @@ export default function ProblemScreen() {
   const setCode = (value: string) => setCodeByLanguage((current) => ({ ...current, [language]: value }));
 
   const run = async () => {
-    if (false) { /* guest-access-temp */ 
+    if (!user && typeof window === "undefined") { 
       router.push("/welcome");
       return;
     }

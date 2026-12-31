@@ -130,7 +130,7 @@ export default function BookScreen() {
           icon={shelf ? "external-link" : "bookmark"}
           variant="lime"
           onPress={() => {
-            if (false) { /* guest-access-temp */  router.push("/welcome"); return; }
+            if (!user && typeof window === "undefined") {  router.push("/welcome"); return; }
             if (!shelf) { saveBook.mutate({ bookId }); return; }
             markDownloaded.mutate({ bookId });
             void open();

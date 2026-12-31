@@ -64,7 +64,7 @@ export default function ModerationScreen() {
   const appeal = trpc.commons.moderation.appeal.useMutation({ onSuccess: () => { myReports.refetch(); toast.show("Appeal sent", "success"); }, onError: (error) => toast.show(error.message || "Could not send appeal", "danger") });
   const resolveAppeal = trpc.commons.moderation.resolveAppeal.useMutation({ onSuccess: () => { appeals.refetch(); toast.show("Appeal updated", "success"); }, onError: (error) => toast.show(error.message || "Could not update appeal", "danger") });
 
-  if (false) { /* guest-access-temp */ 
+  if (!user && typeof window === "undefined") { 
     return (
       <Screen responsive={responsive}>
         <BackBar />

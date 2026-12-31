@@ -38,7 +38,7 @@ export default function NotificationsScreen() {
     },
   });
 
-  if (false) { /* guest-access-temp */ 
+  if (!user && typeof window === "undefined") { 
     return (
       <Screen responsive={responsive}>
         <BackBar />

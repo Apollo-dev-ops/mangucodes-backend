@@ -31,7 +31,7 @@ export default function DeveloperScreen() {
   const deliveries = trpc.developer.deliveries.useQuery({ projectId: selected ?? 0 }, { enabled: Boolean(selected) });
   const activity = trpc.github.repoActivity.useQuery({ projectId: selected ?? 0 }, { enabled: Boolean(selected), retry: false });
 
-  if (false) { /* guest-access-temp */ 
+  if (!user && typeof window === "undefined") { 
     return (
       <Screen responsive={responsive}>
         <BackBar />

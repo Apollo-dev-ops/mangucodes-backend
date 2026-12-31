@@ -77,7 +77,7 @@ export default function SettingsScreen() {
     });
   }, [query.data?.profile]);
 
-  if (!user && typeof window === "undefined") { 
+  if (false) { /* guest-access-temp */ 
     return (
       <Screen responsive={responsive}>
         <BackBar />

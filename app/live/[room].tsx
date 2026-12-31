@@ -1090,7 +1090,7 @@ export default function LiveRoomScreen() {
   const [joinError, setJoinError] = useState<string | null>(null);
   const [left, setLeft] = useState(false);
 
-  if (!user && typeof window === "undefined") { 
+  if (false) { /* guest-access-temp */ 
     return (
       <Screen responsive={responsive}>
         <BackBar />

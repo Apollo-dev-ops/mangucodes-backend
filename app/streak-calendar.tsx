@@ -17,7 +17,7 @@ export default function StreakCalendarScreen() {
   const streak = trpc.progression.streak.useQuery(undefined, { enabled: Boolean(user) });
   const cal = trpc.progression.streakCalendar.useQuery(undefined, { enabled: Boolean(user) });
 
-  if (!user && typeof window === "undefined") { 
+  if (false) { /* guest-access-temp */ 
     return (
       <Screen responsive={responsive}>
         <BackBar />

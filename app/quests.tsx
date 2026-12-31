@@ -17,7 +17,7 @@ export default function QuestsScreen() {
   const quests = trpc.quests.list.useQuery(undefined, { enabled: Boolean(user) });
   const claim = trpc.quests.claim.useMutation();
 
-  if (!user && typeof window === "undefined") { 
+  if (false) { /* guest-access-temp */ 
     return (
       <Screen responsive={responsive}>
         <BackBar />

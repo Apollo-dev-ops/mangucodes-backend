@@ -46,7 +46,7 @@ export default function InstructorScreen() {
     { enabled: Boolean(user) && Boolean(selectedId), retry: false },
   );
 
-  if (!user && typeof window === "undefined") { 
+  if (false) { /* guest-access-temp */ 
     return (
       <Screen responsive={responsive}>
         <BackBar />

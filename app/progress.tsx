@@ -32,7 +32,7 @@ export default function ProgressScreen() {
     achievements.refetch();
   };
 
-  if (!user && typeof window === "undefined") { 
+  if (false) { /* guest-access-temp */ 
     return (
       <Screen responsive={responsive}>
         <BackBar />

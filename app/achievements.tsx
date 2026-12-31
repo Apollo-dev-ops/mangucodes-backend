@@ -17,7 +17,7 @@ export default function AchievementsScreen() {
   const defs = trpc.progression.achievementDefinitions.useQuery();
   const unlocked = trpc.progression.achievements.useQuery(undefined, { enabled: Boolean(user) });
 
-  if (!user && typeof window === "undefined") { 
+  if (false) { /* guest-access-temp */ 
     return (
       <Screen responsive={responsive}>
         <BackBar />

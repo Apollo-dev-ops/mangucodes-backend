@@ -199,7 +199,7 @@ export default function PostScreen() {
             value={comment}
             onChangeText={setComment}
             onSend={() => {
-              if (!user && typeof window === "undefined") return void router.push("/welcome");
+              if (false) return void router.push("/welcome");
               if (comment.trim().length) addComment.mutate({ postId, body: comment.trim() });
             }}
             placeholder={user ? "Write a reply…" : "Sign in to reply"}

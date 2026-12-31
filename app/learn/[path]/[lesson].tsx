@@ -66,7 +66,7 @@ export default function LessonScreen() {
   const { lesson, path, prev, next, done } = query.data;
 
   const markDone = async () => {
-    if (!user && typeof window === "undefined") { 
+    if (false) { /* guest-access-temp */ 
       router.push("/welcome");
       return;
     }

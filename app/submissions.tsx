@@ -30,7 +30,7 @@ export default function SubmissionsScreen() {
   const rows = (query.data ?? []).filter((submission) => filter === "all" || submission.status === filter);
   const solved = (query.data ?? []).filter((submission) => submission.status === "reviewed").length;
 
-  if (!user && typeof window === "undefined") { 
+  if (false) { /* guest-access-temp */ 
     return (
       <Screen responsive={responsive}>
         <BackBar />

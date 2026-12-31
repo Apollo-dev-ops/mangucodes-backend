@@ -92,7 +92,7 @@ export default function NewPostScreen() {
     }
   };
 
-  if (false) { /* guest-access-temp */ 
+  if (!user) {
     return (
       <Screen responsive={responsive}>
         <BackBar />

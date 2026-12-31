@@ -114,7 +114,7 @@ export default function LiveRoomsHub() {
     }
   };
 
-  if (false) { /* guest-access-temp */ 
+  if (!user) {
     return (
       <Screen responsive={responsive}>
         <BackBar />

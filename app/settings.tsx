@@ -77,7 +77,7 @@ export default function SettingsScreen() {
     });
   }, [query.data?.profile]);
 
-  if (false) { /* guest-access-temp */ 
+  if (!user) {
     return (
       <Screen responsive={responsive}>
         <BackBar />
@@ -476,17 +476,17 @@ export default function SettingsScreen() {
             <Card>
               <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 12, paddingVertical: 6 }}>
                 <Txt variant="body" color={C.muted}>Email</Txt>
-                <Txt variant="body" style={{ flexShrink: 1, textAlign: "right" }}>{user?.email ?? "Not shared"}</Txt>
+                <Txt variant="body" style={{ flexShrink: 1, textAlign: "right" }}>{user.email ?? "Not shared"}</Txt>
               </View>
               <View style={{ height: 1, backgroundColor: C.line }} />
               <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 12, paddingVertical: 6 }}>
                 <Txt variant="body" color={C.muted}>Sign-in method</Txt>
-                <Txt variant="body">{user?.loginMethod ?? "Email + password"}</Txt>
+                <Txt variant="body">{user.loginMethod ?? "Email + password"}</Txt>
               </View>
               <View style={{ height: 1, backgroundColor: C.line }} />
               <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 12, paddingVertical: 6 }}>
                 <Txt variant="body" color={C.muted}>Member since</Txt>
-                <Txt variant="body">{user?.lastSignedIn ? new Date(user.lastSignedIn).toLocaleDateString(undefined, { month: "short", year: "numeric" }) : "—"}</Txt>
+                <Txt variant="body">{new Date(user.lastSignedIn).toLocaleDateString(undefined, { month: "short", year: "numeric" })}</Txt>
               </View>
             </Card>
           </View>

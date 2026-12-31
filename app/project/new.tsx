@@ -135,7 +135,7 @@ export default function ProjectFormScreen() {
     }
   };
 
-  if (false) { /* guest-access-temp */ 
+  if (!user) {
     return (
       <Screen responsive={responsive}>
         <BackBar />

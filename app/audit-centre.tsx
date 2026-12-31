@@ -18,7 +18,7 @@ export default function AuditCentreScreen() {
 
   const audit = trpc.rbac.audit.list.useQuery({ scopeType, limit: parseInt(limit, 10) || 50 }, { retry: false });
 
-  if (false) { /* guest-access-temp */ 
+  if (!user) {
     return <Screen responsive={responsive}><BackBar /><View style={{ padding: 24 }}><Txt variant="heading">Access denied</Txt></View></Screen>;
   }
 

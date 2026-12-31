@@ -27,7 +27,7 @@ export default function NotificationSettingsScreen() {
   const replyVal = prefs.data ? prefs.data.replies : true;
   const dmVal = prefs.data ? prefs.data.dms : true;
 
-  // Temporarily allow guest access for visual review.
+  if (!user) return <Screen responsive={responsive}><BackBar /><View style={{ padding: 24 }}><Txt variant="heading">Sign in required</Txt></View></Screen>;
   if (prefs.isLoading) return <Screen responsive={responsive}><BackBar /><LoadingView label="Loading preferences" /></Screen>;
 
   const toggle = (val: boolean, key: "mentions" | "replies" | "dms") => {

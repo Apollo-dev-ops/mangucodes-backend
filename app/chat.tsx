@@ -151,7 +151,7 @@ export default function ChatScreen() {
     }
   }, [text, attachment, conversationId, replyTo, send, uploadAtt, declinedByOther]);
 
-  if (false) { /* guest-access-temp */ 
+  if (!user) {
     return <Screen responsive={responsive}><BackBar /><EmptyState icon="lock" title="Sign in to chat" action="Sign in" onAction={() => router.push("/welcome")} /></Screen>;
   }
   if (!Number.isFinite(conversationId)) {
@@ -184,7 +184,7 @@ export default function ChatScreen() {
                 <Txt variant="bodyBold">Member #{m.authorId}</Txt>
                 <Txt variant="caption" color={C.muted}>{new Date(m.createdAt as never).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</Txt>
                 {m.edited ? <Txt variant="caption" color={C.muted}>(edited)</Txt> : null}
-                {m.authorId === user?.id ? <Txt variant="caption" color={C.cobalt}>you</Txt> : null}
+                {m.authorId === user.id ? <Txt variant="caption" color={C.cobalt}>you</Txt> : null}
                 <Txt variant="caption" color={C.muted}>{m.deliveryStatus}</Txt>
               </View>
               {m.deletedAt ? (
@@ -200,7 +200,7 @@ export default function ChatScreen() {
                 <MessageAction label="Reply" onPress={() => setReplyTo(m.id)} active={replyTo === m.id} />
                 <MessageAction label="Thread" onPress={() => setThreadOpen(threadOpen === m.id ? null : m.id)} active={threadOpen === m.id} />
                 <MessageAction label={isPinned(m) ? "Unpin" : "Pin"} onPress={() => pinMut.mutate({ id: m.id, pinned: !isPinned(m) })} active={isPinned(m)} />
-                {m.authorId === user?.id ? (
+                {m.authorId === user.id ? (
                   <>
                     <MessageAction label="Edit" onPress={() => { setEditing({ id: m.id, content: m.content }); setEditText(m.content); }} />
                     <MessageAction label="Delete" danger onPress={() => del.mutate({ id: m.id })} />

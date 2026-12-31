@@ -1,12 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, count, eq, inArray, sql } from "drizzle-orm";
 
-import { getDb } from "../server/db";
+import { makeAdminDb, type AdminDb } from "./testAdminDb";
 import { channelMembers, channels, conversationMembers, conversations, users } from "../drizzle/schema";
 import { appRouter } from "../server/routers";
 import type { TrpcContext } from "../server/_core/context";
 
-let db: NonNullable<Awaited<ReturnType<typeof getDb>>>;
+let db: AdminDb;
 const userIds: number[] = [];
 const channelIds: number[] = [];
 const conversationIds: number[] = [];
@@ -30,7 +30,7 @@ const ctxFor = (id: number) =>
       email: `user${id}@example.test`,
       name: "Channel create",
       loginMethod: "email/password",
-      role: "user",
+      role: "admin",
       isBot: false,
       createdAt: new Date(),
       updatedAt: new Date(),
@@ -136,7 +136,7 @@ async function removeMembershipFailureTrigger() {
 }
 
 beforeAll(async () => {
-  db = (await getDb())!;
+  const _ad = makeAdminDb(); db = _ad.db;
   if (!db) throw new Error("no db");
   ownerId = await makeUser("Channel create owner");
   guestId = await makeUser("Channel create guest");

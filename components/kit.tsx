@@ -112,6 +112,8 @@ const ROUTE_TITLES: Record<string, string> = {
   "/saved": "Saved",
   "/followers": "Followers",
   "/ai-assistant": "AI assistant",
+  "/instructor": "Instructor",
+  "/platform/analytics": "Platform analytics",
 };
 
 function humanise(segment: string): string {

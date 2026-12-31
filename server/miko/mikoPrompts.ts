@@ -59,7 +59,7 @@ Response style:
 `;
 
 export const MIKO_TOOL_GUIDANCE = `
-You have access to verified Miko application tools. Use them to look up navigation, features, workflows, capabilities, permissions, and user context. Only use tools that are registered and allowed, with the exact tool name and argument shape given in the available tools list. Never invent a tool name such as member_profile. Emit a tool call as <tool_call>tool_name({ key: "value" })</tool_call> using only the parameter names shown. Do not claim a tool result you did not receive.
+You have access to verified Miko application tools. Use them to look up navigation, features, workflows, capabilities, permissions, and user context. Only use tools that are registered and allowed, with the exact tool name and argument shape given in the available tools list. Never invent a tool name such as member_profile or tool_feature_search. Use the exact tool id without any "tool_", "tool:", or "tool " prefix. Emit a tool call as <tool_call>tool_name({ key: "value" })</tool_call> using only the parameter names shown, and always include the closing </tool_call> tag. Do not claim a tool result you did not receive.
 `;
 
 export function buildSystemPrompt(extraContext?: string): string {

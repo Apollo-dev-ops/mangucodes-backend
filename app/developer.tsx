@@ -29,6 +29,7 @@ export default function DeveloperScreen() {
   const pullRequests = trpc.developer.pullRequests.useQuery({ projectId: selected ?? 0 }, { enabled: Boolean(selected) });
   const issues = trpc.developer.issues.useQuery({ projectId: selected ?? 0 }, { enabled: Boolean(selected) });
   const deliveries = trpc.developer.deliveries.useQuery({ projectId: selected ?? 0 }, { enabled: Boolean(selected) });
+  const activity = trpc.github.repoActivity.useQuery({ projectId: selected ?? 0 }, { enabled: Boolean(selected), retry: false });
 
   if (!user) {
     return (
@@ -67,7 +68,7 @@ export default function DeveloperScreen() {
               : "Connect GitHub in Settings, then link a repository from the project form."}
           </Txt>
           <Txt variant="monoSm" color={C.inkSoft} style={{ marginTop: 6 }}>
-            WEBHOOK: {overview.data?.webhook.configured ? "SECRET SET" : "SECRET MISSING"} · POST /api/github/webhook
+            WEBHOOK: {overview.data?.webhook.configured ? "SECRET SET" : "SECRET MISSING"} / POST /api/github/webhook
           </Txt>
           <Button title="Manage connections" variant="outline" small icon="link" onPress={() => router.push("/connected-services")} style={{ marginTop: 10, alignSelf: "flex-start" }} />
         </Card>
@@ -99,12 +100,44 @@ export default function DeveloperScreen() {
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                     <View style={{ flex: 1 }}>
                       <Txt variant="bodyBold" numberOfLines={1}>{project.repoOwner}/{project.repoName}</Txt>
-                      <Txt variant="monoSm" color={C.faint}>{project.visibility?.toUpperCase() ?? "UNKNOWN"} · {project.deliveries} DELIVERIES</Txt>
+                      <Txt variant="monoSm" color={C.faint}>{project.visibility?.toUpperCase() ?? "UNKNOWN"} / {project.deliveries} DELIVERIES</Txt>
                     </View>
                     <Chip label={`${project.cards} CARDS`} />
                   </View>
                   <Button title="Open Kanban board" variant="lime" icon="trello" onPress={() => router.push(`/project/${project.slug}/kanban`)} style={{ marginTop: 12 }} />
                 </Card>
+
+                <SectionHeader label="ACTIVITY" title="Repository" />
+                {activity.isLoading ? <LoadingView label="Loading repository activity" /> : activity.isError ? (
+                  <Txt variant="caption" color={C.muted}>{getUserMessage(activity.error)}</Txt>
+                ) : activity.data ? (
+                  <Card style={{ padding: 12, gap: 8 }}>
+                    <Txt variant="bodyBold">{activity.data.repository.fullName}</Txt>
+                    {activity.data.repository.description ? (
+                      <Txt variant="caption" color={C.muted}>{activity.data.repository.description}</Txt>
+                    ) : null}
+                    <Txt variant="caption" color={C.faint}>
+                      {activity.data.repository.visibility.toUpperCase()} / {activity.data.repository.stars} STARS / {activity.data.repository.openIssues} OPEN ISSUES / DEFAULT {activity.data.repository.defaultBranch ?? "?"}
+                    </Txt>
+                    <Txt variant="caption" color={C.muted}>Recent commits</Txt>
+                    {activity.data.commits.length === 0 ? (
+                      <Txt variant="caption" color={C.faint}>No commits returned.</Txt>
+                    ) : (
+                      activity.data.commits.map((commit) => (
+                        <View key={commit.sha} style={{ gap: 1 }}>
+                          <Txt variant="body" numberOfLines={1}>{commit.message || "(no message)"}</Txt>
+                          <Txt variant="monoSm" color={C.faint}>{commit.sha} / {commit.author}{commit.date ? ` / ${formatWhen(commit.date)}` : ""}</Txt>
+                        </View>
+                      ))
+                    )}
+                    <Txt variant="caption" color={C.muted}>Branches ({activity.data.branches.length})</Txt>
+                    <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
+                      {activity.data.branches.map((branch) => (
+                        <Chip key={branch.name} label={branch.protected ? `${branch.name} (protected)` : branch.name} />
+                      ))}
+                    </View>
+                  </Card>
+                ) : null}
 
                 <SectionHeader label="PULL REQUESTS" title="Recent" />
                 {pullRequests.isLoading ? <LoadingView label="Loading pull requests" /> : pullRequests.isError ? (
@@ -121,7 +154,7 @@ export default function DeveloperScreen() {
                           <Chip label={pull.state.toUpperCase()} tone={PR_STATE_TONE[pull.state] ?? "default"} />
                         </View>
                         <Txt variant="monoSm" color={C.faint} style={{ marginTop: 5 }}>
-                          @{pull.author ?? "unknown"} · {pull.headRef ?? "?"} → {pull.baseRef ?? "?"} · {formatWhen(pull.githubUpdatedAt)}
+                          @{pull.author ?? "unknown"} / {pull.headRef ?? "?"} → {pull.baseRef ?? "?"} / {formatWhen(pull.githubUpdatedAt)}
                         </Txt>
                       </Card>
                     ))}
@@ -143,7 +176,7 @@ export default function DeveloperScreen() {
                           <Chip label={issue.state.toUpperCase()} tone={issue.state === "open" ? "success" : "default"} />
                         </View>
                         <Txt variant="monoSm" color={C.faint} style={{ marginTop: 5 }}>
-                          @{issue.author ?? "unknown"}{issue.labels ? ` · ${issue.labels}` : ""} · {formatWhen(issue.githubUpdatedAt)}
+                          @{issue.author ?? "unknown"}{issue.labels ? ` / ${issue.labels}` : ""} / {formatWhen(issue.githubUpdatedAt)}
                         </Txt>
                       </Card>
                     ))}
@@ -167,7 +200,7 @@ export default function DeveloperScreen() {
                           <Chip label={delivery.status.toUpperCase()} tone={delivery.status === "processed" ? "success" : delivery.status === "failed" ? "danger" : "default"} />
                         </View>
                         <Txt variant="monoSm" color={C.faint} style={{ marginTop: 4 }} numberOfLines={2}>
-                          {delivery.detail ?? delivery.repoFullName ?? ""} · {formatWhen(delivery.createdAt)}
+                          {delivery.detail ?? delivery.repoFullName ?? ""} / {formatWhen(delivery.createdAt)}
                         </Txt>
                       </Card>
                     ))}

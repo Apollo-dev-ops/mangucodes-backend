@@ -7,9 +7,19 @@ repository today, including the parts that are still missing.
 ## How a submission is judged
 
 1. The existing Practice flow sends the code to `practice.submit`.
-2. `server/judge.ts` sends it to the external Judge0 CE service
-   (`JUDGE0_URL`, default `https://ce.judge0.com`) with a 20-second timeout and
-   one retry.
+2. `server/judge.ts` sends it to a Judge0-compatible service with a 20-second
+   timeout (`JUDGE0_TIMEOUT_MS` overrides it) and one retry. Provider order:
+   - `JUDGE0_URL` (any Judge0 or Judge0-compatible server, optional
+     `JUDGE0_API_KEY`; RapidAPI hosts get `x-rapidapi-key`, others get
+     `X-Auth-Token`).
+   - `ONLINECOMPILER_API_KEY` (OnlineCompiler.io Judge0 API at
+     `https://api.onlinecompiler.io/api/judge0`, free plan 50,000 runs/month).
+   - No settings: the free OnlineCompiler.io guest API at
+     `https://api.onlinecompiler.io/api/guest/run-code/` (no key, 20 runs per
+     hour per server address).
+   The public Judge0 CE trial server (`https://ce.judge0.com`) returned HTTP
+   502 on every submission during the 2026-12-30 check, so it is not the
+   default.
 3. Test results come back to the submission. A failed test or a compilation
    error is reported as it is. An outage returns verdict `unavailable`, never
    `failed`.
@@ -73,7 +83,26 @@ An administrator sees the newest runs on `/platform/judge`.
 
 ## Configuration
 
-- `JUDGE0_URL` sets the execution host.
+- `JUDGE0_URL` sets a Judge0-compatible execution host.
+- `JUDGE0_API_KEY` sends the provider key (`X-Auth-Token`, or `x-rapidapi-key`
+  for a RapidAPI host). It is never logged or returned to the client.
+- `ONLINECOMPILER_API_KEY` selects the free OnlineCompiler.io Judge0 API when
+  `JUDGE0_URL` is not set.
+- `ONLINECOMPILER_URL` overrides the OnlineCompiler.io base URL (default
+  `https://api.onlinecompiler.io`).
+- `JUDGE0_TIMEOUT_MS` sets the per-attempt timeout in milliseconds (default 20000).
 - Provider credentials stay on the server.
-- Judge0 key presence is not measured. The platform shows the host and says that
-  no probe ran.
+- The platform shows the provider host and timeout. No timed probe runs from
+  that screen.
+
+## Live provider check (2026-12-30)
+
+- `ce.judge0.com`: `/languages`, `/statuses`, `/about` answer 200, but
+  `POST /submissions` returns 502 from Cloudflare. The free trial host is not
+  usable.
+- `api.onlinecompiler.io/api/judge0`: `/languages` answers 200; a submission
+  without a key answers 403 `Missing Authorization header`. A free key is made
+  after a Google sign-in at `https://api.onlinecompiler.io/compilers/api-keys/`.
+- `api.onlinecompiler.io/api/guest/run-code/`: a real Python run answered 200
+  with output `Hello, World!` and `exit_code: 0`; the response reported 19 of
+  20 runs left for the hour. This is the active no-key default.

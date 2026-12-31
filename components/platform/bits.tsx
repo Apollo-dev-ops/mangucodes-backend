@@ -159,6 +159,7 @@ export function PlatformNav({ current }: { current: string }) {
   const router = useRouter();
   const items: { key: string; title: string; subtitle: string; route: string; icon: keyof typeof Feather.glyphMap }[] = [
     { key: "overview", title: "Overview", subtitle: "Health, counts and warnings", route: "/platform", icon: "grid" },
+    { key: "analytics", title: "Analytics", subtitle: "Users, learning and practice metrics", route: "/platform/analytics", icon: "trending-up" },
     { key: "models", title: "Models and providers", subtitle: "Registry, versions, provider setup", route: "/platform/models", icon: "cpu" },
     { key: "knowledge", title: "Knowledge", subtitle: "Documents, verification, embeddings", route: "/platform/knowledge", icon: "book-open" },
     { key: "feedback", title: "Feedback", subtitle: "User ratings on AI answers", route: "/platform/feedback", icon: "message-square" },

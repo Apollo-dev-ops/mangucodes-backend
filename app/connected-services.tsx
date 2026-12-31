@@ -39,6 +39,10 @@ export default function ConnectedServicesScreen() {
   const review = trpc.attachments.review.useMutation({ onSuccess: () => void queue.refetch() });
   const upsertBridge = trpc.discord.upsertBridge.useMutation({ onSuccess: () => void bridges.refetch() });
   const removeBridge = trpc.discord.removeBridge.useMutation({ onSuccess: () => void bridges.refetch() });
+  const teams = trpc.github.teams.useQuery(undefined, { enabled: Boolean(user && github.data?.connected), retry: false });
+  const orgRequests = trpc.github.myOrgRequests.useQuery(undefined, { enabled: Boolean(user), retry: false });
+  const requestOrg = trpc.github.requestOrgAccess.useMutation({ onSuccess: () => { setOrgMessage(""); void orgRequests.refetch(); }, onError: (err) => setError(err.message || "Could not send the request.") });
+  const [orgMessage, setOrgMessage] = useState("");
   const [channelId, setChannelId] = useState<number | null>(null);
   const [discordChannelId, setDiscordChannelId] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -141,13 +145,75 @@ export default function ConnectedServicesScreen() {
 
                 {service.id === "storage" && attachments.data ? (
                   <Txt variant="monoSm" color={C.faint} style={{ marginTop: 8 }}>
-                    LIMIT {Math.round(attachments.data.maxBytes / (1024 * 1024))} MB · SCANNING: {attachments.data.scanning.toUpperCase()} · APPROVAL REQUIRED
+                    LIMIT {Math.round(attachments.data.maxBytes / (1024 * 1024))} MB / SCANNING: {attachments.data.scanning.toUpperCase()} / APPROVAL REQUIRED
                   </Txt>
                 ) : null}
               </Card>
             ))}
           </View>
         )}
+
+        {github.data?.connected ? (
+          <>
+            <SectionHeader label="GITHUB" title="Organization teams" />
+            {teams.isLoading ? <LoadingView label="Loading GitHub teams" /> : teams.isError ? (
+              <Txt variant="caption" color={C.muted}>Could not load GitHub teams. Reconnect GitHub if your session expired.</Txt>
+            ) : teams.data ? (
+              <Card style={{ gap: 8 }}>
+                {teams.data.scopeLimited && teams.data.note ? (
+                  <Txt variant="caption" color={C.warning}>{teams.data.note}</Txt>
+                ) : null}
+                <Txt variant="caption" color={C.muted}>Teams ({teams.data.teams.length})</Txt>
+                {teams.data.teams.length === 0 ? (
+                  <Txt variant="caption" color={C.faint}>No teams in the ManguCodes organization.</Txt>
+                ) : (
+                  <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
+                    {teams.data.teams.map((team) => (
+                      <Chip key={team.id} label={team.name} />
+                    ))}
+                  </View>
+                )}
+                <Txt variant="caption" color={C.muted}>Organization repositories ({teams.data.orgRepositories.length})</Txt>
+                {teams.data.orgRepositories.length === 0 ? (
+                  <Txt variant="caption" color={C.faint}>No organization repositories are visible.</Txt>
+                ) : (
+                  teams.data.orgRepositories.map((repo) => (
+                    <View key={repo.fullName} style={{ gap: 1 }}>
+                      <Txt variant="body" numberOfLines={1}>{repo.fullName}</Txt>
+                      {repo.description ? <Txt variant="caption" color={C.muted} numberOfLines={1}>{repo.description}</Txt> : null}
+                    </View>
+                  ))
+                )}
+              </Card>
+            ) : null}
+
+            <Card style={{ gap: 8 }}>
+              <Txt variant="bodyBold">Organization access request</Txt>
+              <Txt variant="caption" color={C.muted}>
+                Ask an administrator to add you to the organization. Include your GitHub username and the team or repository you need.
+              </Txt>
+              {(orgRequests.data ?? []).some((item) => item.status === "pending") ? (
+                <Txt variant="caption" color={C.cobalt}>You have a pending request. An administrator will review it.</Txt>
+              ) : (
+                <>
+                  <Field label="Request message" value={orgMessage} onChangeText={setOrgMessage} placeholder="I need access to the web team to work on the frontend repository." />
+                  <Button
+                    title="Send request"
+                    small
+                    loading={requestOrg.isPending}
+                    disabled={orgMessage.trim().length < 10}
+                    onPress={() => requestOrg.mutate({ message: orgMessage.trim() })}
+                  />
+                </>
+              )}
+              {(orgRequests.data ?? []).slice(0, 3).map((item) => (
+                <Txt key={item.id} variant="caption" color={C.faint}>
+                  {new Date(item.createdAt).toLocaleDateString()} / {item.status}{item.reviewNote ? ` / ${item.reviewNote}` : ""}
+                </Txt>
+              ))}
+            </Card>
+          </>
+        ) : null}
 
         {discord.data?.isAdmin ? (
           <>
@@ -160,7 +226,7 @@ export default function ConnectedServicesScreen() {
                   <Card key={file.id} style={{ padding: 12 }}>
                     <Txt variant="bodyBold" numberOfLines={1}>{file.fileName}</Txt>
                     <Txt variant="monoSm" color={C.faint} style={{ marginTop: 3 }}>
-                      {file.targetType.toUpperCase()} · {Math.round(file.byteSize / 1024)} KB · {file.contentType}
+                      {file.targetType.toUpperCase()} / {Math.round(file.byteSize / 1024)} KB / {file.contentType}
                     </Txt>
                     <View style={{ flexDirection: "row", gap: 8, marginTop: 9 }}>
                       <Button title="Approve" variant="lime" small onPress={() => review.mutate({ id: file.id, approve: true })} loading={review.isPending} style={{ flex: 1 }} />

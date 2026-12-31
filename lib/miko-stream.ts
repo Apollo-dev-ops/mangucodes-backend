@@ -73,6 +73,7 @@ export type MikoDoneEvent = {
     totalMs: number;
   };
   error: string | null;
+  navigatedTo?: string | null;
 };
 
 export type MikoStreamHandlers = {
@@ -206,6 +207,7 @@ export async function streamMiko(
           activityEvents: Array.isArray(data.activityEvents) ? (data.activityEvents as MikoActivityEvent[]) : [],
           timings: (data.timings as MikoDoneEvent["timings"]) ?? { contextMs: 0, firstTokenMs: null, providerMs: 0, totalMs: 0 },
           error: typeof data.error === "string" ? data.error : null,
+          navigatedTo: typeof data.navigatedTo === "string" ? data.navigatedTo : null,
         });
         break;
       }

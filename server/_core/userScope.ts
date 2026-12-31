@@ -157,7 +157,10 @@ async function openScope(
       return userScope.run(
         {
           db: asSavepointScope(tx),
-          serviceDepth: 0,
+          // A scope opened for service access already holds one open service
+          // window. Without this count, the first nested withServiceAccess()
+          // would drop to zero and turn the flag off for the outer caller.
+          serviceDepth: settings.some((setting) => setting.key === "app.service") ? 1 : 0,
           serviceOn: settings.some((setting) => setting.key === "app.service"),
         },
         fn as () => Promise<unknown>,

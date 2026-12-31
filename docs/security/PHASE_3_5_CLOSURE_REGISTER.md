@@ -66,6 +66,27 @@ acceptance evidence.
 No finding is closed on a code change alone. Every CLOSED row names a
 rendered page, an integration test run, or a catalog read.
 
+## 3a. Closure round — 2026-12-30
+
+This later round updates several rows above. The old rows stay for history.
+
+| ID | Status now | Evidence |
+|---|---|---|
+| R-17 | **CLOSED** | `Apollo-dev-ops/mangucodes-app` remote `main` is `cfee958` ("Retire this repository"); its tree has only `README.md`, which names this backend repo as the single source. |
+| R-15 | **CLOSED** | `account.exportData` and `account.deleteAccount` exist with audit row and cleanup. `tests/account-security.test.ts` (8) and `tests/security-features.test.ts` (9) pass on the local database. |
+| R-21 | **CLOSED (local)** | `server/_core/auditRetention.ts` + `scripts/audit-retention.ts` implement the design. `tests/audit-retention.test.ts` (3) pass. No production run. |
+| P5-00 | **CLOSED on the current install** | Plain `npx expo export --platform web` exits 0; `@expo/cli` has nested `ws@8.18.3`. No lockfile change. Clean install not rerun. |
+| Judge provider | **CLOSED** | `ce.judge0.com` submissions return 502; OnlineCompiler.io free guest path is the no-key default and a live Python run passed 1/1; OnlineCompiler.io Judge0 API + key header are supported. `tests/judge-provider.test.ts` (7) and `tests/judge-http.test.ts` (3) pass. |
+| Attachment storage | **VERIFIED LIVE** | Cloudflare R2 put, head, signed download and delete matched on a 49-byte test object; object and counters cleaned. `tests/storage-cost-protection.test.ts` (25) pass. |
+| GitHub OAuth | **Configuration VERIFIED LIVE; stale host fixed in config** | App `mangucodes` found; token probe returns `bad_verification_code` (credentials accepted); authorize URL returns 302 to GitHub login. Live host `mangucodes-production.up.railway.app` answers health 200, ready 200 and callback 400 for invalid state; old host returns 404. Local `.env`, `eas.json` and the guide now use the live host. Owner must update the Railway variable and GitHub App registration if still old. Full user login/install not performed. |
+| Supabase Realtime | **CLOSED as design decision** | Production `supabase_realtime` publication has 0 tables. Private chat uses the authorised 4 s poll; a new recovery test passes. |
+
+Updated counts: CLOSED P5-01…P5-06, J-1…J-4, I-1, R-15, R-17,
+R-21 (local), P5-00 (current install), plus the live integration checks above.
+PARTIALLY CLOSED: R-07. BLOCKED: R-20 (owner approval to apply `0016`), R-11
+(alert destination), and native device evidence for Phase 5. DEFERRED: none of
+the Phase 4 code items.
+
 ## 4. Production approvals still required
 
 1. Apply `0016` as the owner role, then run `scripts/public-role-privileges.mjs`.

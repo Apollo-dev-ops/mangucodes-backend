@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, eq, inArray } from "drizzle-orm";
-import { getDb } from "../server/db";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { Pool } from "pg";
 import {
   commonsCommunities,
   commonsCommunityMembers,
@@ -14,7 +15,7 @@ import {
 import { appRouter } from "../server/routers";
 import type { TrpcContext } from "../server/_core/context";
 
-let db: NonNullable<Awaited<ReturnType<typeof getDb>>>;
+let db: any;
 const userIds: number[] = [];
 const communityIds: number[] = [];
 const conversationIds: number[] = [];
@@ -45,8 +46,9 @@ async function makeUser(name: string) {
 }
 
 beforeAll(async () => {
-  db = (await getDb())!;
-  if (!db) throw new Error("no db");
+  const adminPool = new Pool({ connectionString: process.env.DATABASE_URL });
+  db = drizzle(adminPool);
+  (globalThis as any).__marPool = adminPool;
   const a = await makeUser("Alice");
   const b = await makeUser("Bob");
   const c = await makeUser("Carol");
@@ -84,6 +86,7 @@ afterAll(async () => {
     await db.delete(profiles).where(inArray(profiles.userId, userIds));
     await db.delete(users).where(inArray(users.id, userIds));
   }
+  await (globalThis as any).__marPool?.end();
 });
 
 describe("conversation mute/archive/request", () => {

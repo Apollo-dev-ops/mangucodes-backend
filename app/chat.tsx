@@ -12,6 +12,7 @@ import { F, RADIUS } from "@/constants/design";
 import { useAuth } from "@/hooks/use-auth";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { useResponsive } from "@/hooks/use-responsive";
+import { useRefetchOnFocus } from "@/hooks/use-refetch-on-focus";
 import { trpc } from "@/lib/trpc";
 
 function isPinned(m: any): boolean {
@@ -54,6 +55,12 @@ export default function ChatScreen() {
   const typingList = trpc.commons.typing.list.useQuery({ conversationId }, { enabled: Boolean(user) && Number.isFinite(conversationId), refetchInterval: 2000 });
   const typingStart = trpc.commons.typing.start.useMutation();
   const typingStop = trpc.commons.typing.stop.useMutation();
+
+  useRefetchOnFocus(useCallback(() => {
+    void messages.refetch();
+    void requestState.refetch();
+    void typingList.refetch();
+  }, [messages, requestState, typingList]));
 
   // Live updates come from the authorised tRPC query (4 s poll). A direct
   // Supabase Realtime subscription would bypass server-side conversation

@@ -280,11 +280,11 @@ export async function registerSlackRoutes(app: Express) {
             detail = "No enabled bridge for this Slack channel.";
           } else {
             // Find the Commons conversation for this channel.
-            const convRows = await db
+            const convRows = await withServiceAccess(async () => await db
               .select()
               .from(conversations)
               .where(eq(conversations.channelId, bridge.channelId))
-              .limit(1);
+              .limit(1));
             const conv = convRows[0];
             if (!conv) {
               status = "ignored";
@@ -309,17 +309,17 @@ export async function registerSlackRoutes(app: Express) {
               await assertConversationWrite(db, conv.id, authorId, "user");
 
               const idempotencyKey = `slack:${teamId ?? ""}:${event.ts}`;
-              const existing = await db
+              const existing = await withServiceAccess(async () => await db
                 .select()
                 .from(messages)
                 .where(eq(messages.idempotencyKey, idempotencyKey))
-                .limit(1);
+                .limit(1));
               if (existing[0]) {
                 status = "ignored";
                 detail = "Duplicate Slack event.";
               } else {
                 const content = `[Slack] ${event.text}`.slice(0, 8000);
-                await db.insert(messages).values({
+                await withServiceAccess(async () => await db.insert(messages).values({
                   conversationId: conv.id,
                   authorId,
                   content,
@@ -328,7 +328,7 @@ export async function registerSlackRoutes(app: Express) {
                   metadata: JSON.stringify({ source: "slack", slackUser: event.user, slackTs: event.ts, teamId }),
                   idempotencyKey,
                   deliveryStatus: "sent",
-                });
+                }));
                 status = "processed";
                 detail = "Mirrored into Commons.";
               }

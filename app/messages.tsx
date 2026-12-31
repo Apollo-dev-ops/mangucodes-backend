@@ -1,6 +1,6 @@
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import { ScrollView, View } from "react-native";
 
 import { BackBar, Badge, Button, Card, EmptyState, ErrorView, IconButton, ListRow, LoadingView, Screen, SearchField, Segmented, Txt } from "@/components/kit";
@@ -8,6 +8,7 @@ import { CommonsRail } from "@/components/commons-rail";
 import { useAuth } from "@/hooks/use-auth";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { useResponsive } from "@/hooks/use-responsive";
+import { useRefetchOnFocus } from "@/hooks/use-refetch-on-focus";
 import { trpc } from "@/lib/trpc";
 
 export default function MessagesScreen() {
@@ -19,6 +20,7 @@ export default function MessagesScreen() {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [filter, setFilter] = useState<"all" | "archived" | "muted" | "requests">("all");
   const list = trpc.commons.conversations.list.useQuery(undefined, { enabled: Boolean(user) });
+  useRefetchOnFocus(useCallback(() => { void list.refetch(); }, [list]));
   const utils = trpc.useUtils();
   const setMutedMut = trpc.commons.conversations.setMuted.useMutation({ onSuccess: () => utils.commons.conversations.list.invalidate() });
   const setArchivedMut = trpc.commons.conversations.setArchived.useMutation({ onSuccess: () => utils.commons.conversations.list.invalidate() });

@@ -70,7 +70,13 @@ export function sanitizeOutput(text: string, options?: { preserveToolCalls?: boo
   // to inspect it (Miko's tool loop parses and removes it itself).
   let cleaned = text;
   if (!options?.preserveToolCalls) {
-    cleaned = cleaned.replace(/<\/?(?:TOOLCALL|tool_call)>[\s\S]*?<\/(?:TOOLCALL|tool_call)>/gi, "").replace(/<\/?(?:TOOLCALL|tool_call)>[^<]*<\/(?:TOOLCALL|tool_call)>/gi, "");
+    cleaned = cleaned
+      .replace(/<\s*(?:tool[_\-\s]?call|toolcall)\b[^>]*>[\s\S]*?<\s*\/\s*(?:tool[_\-\s]?call|toolcall)\s*>/gi, "")
+      .replace(/<\s*(?:tool[_\-\s]?call|toolcall)\b[^>]*>\s*(?:tool[:\s_-]+)?[a-zA-Z0-9_]+\s*\([\s\S]*$/gi, "")
+      .replace(/<\s*(?:tool[_\-\s]?call|toolcall)\b[^>]*>\s*\{[\s\S]*$/gi, "")
+      .replace(/<\s*(?:tool[_\-\s]?call|toolcall)\b[^>]*>/gi, "")
+      .replace(/<\s*\/\s*(?:tool[_\-\s]?call|toolcall)\s*>/gi, "")
+      .replace(/\btool[:\s_]+[a-zA-Z0-9_]+\s*\([^)]*\)/gi, "");
   }
   // Redact obvious secret-like tokens.
   return cleaned.replace(/(sk|nvapi|pk)-[A-Za-z0-9_-]{16,}/g, "[redacted]").slice(0, 8000);

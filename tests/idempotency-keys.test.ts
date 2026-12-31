@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { sql } from "drizzle-orm";
-import { getDb } from "../server/db";
+import { makeAdminDb, type AdminDb } from "./testAdminDb";
 import {
   IDEMPOTENCY_HEADER,
   forgetIdempotencyKey,
@@ -10,14 +10,13 @@ import {
   resetIdempotencyKeysForTests,
 } from "../lib/_core/idempotency";
 
-type Db = NonNullable<Awaited<ReturnType<typeof getDb>>>;
-let db: Db;
+let db: AdminDb;
 const scopePrefix = `test-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
 beforeAll(async () => {
-  const handle = await getDb();
-  if (!handle) throw new Error("no db");
-  db = handle;
+  const _ad = makeAdminDb();
+  db = _ad.db;
+  if (!db) throw new Error("no db");
   const migration = readFileSync(
     new URL("../drizzle/migrations/0042_idempotency_keys.sql", import.meta.url),
     "utf8",

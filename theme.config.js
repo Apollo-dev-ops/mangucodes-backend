@@ -21,7 +21,7 @@ const themeColors = {
   // Text
   foreground: { light: "#08080B", dark: "#FFFFFF" },
   secondaryText: { light: "#616164", dark: "#BFC3DC" },
-  muted: { light: "#7C8E9C", dark: "#9298AB" },
+  muted: { light: "#5B6775", dark: "#9298AB" },
   mutedText: { light: "#616164", dark: "#9298AB" },
 
   // Lines

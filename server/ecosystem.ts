@@ -30,6 +30,7 @@ import { ENV } from "./_core/env";
 import { getGithubConfigurationStatus, getGithubConnectionStatus, encryptGithubSecret, decryptGithubSecret } from "./_core/github";
 import { getSlackConfigurationStatus, startSlackConnect } from "./_core/slack";
 import { isNvidiaConfigured } from "./_core/nvidia";
+import { judgeProvider } from "./judge";
 import { getDb } from "./db";
 import {
   checkDownloadRate,
@@ -145,7 +146,7 @@ async function canAccessAttachmentTarget(db: Db, row: AttachmentRow, viewer: Vie
   switch (row.targetType) {
     case "message": {
       if (!viewer) return false;
-      const rows = await db.select({ conversationId: messages.conversationId }).from(messages).where(eq(messages.id, row.targetId)).limit(1);
+      const rows = await withServiceAccess(async () => await db.select({ conversationId: messages.conversationId }).from(messages).where(eq(messages.id, row.targetId as number)).limit(1));
       if (!rows[0]) return false;
       try {
         await assertConversationRead(db, rows[0].conversationId, viewer.id, viewer.role);
@@ -246,7 +247,7 @@ export const attachmentsRouter = router({
         const rows = await db.select({ userId: comments.userId }).from(comments).where(eq(comments.id, input.targetId)).limit(1);
         if (!rows[0] || rows[0].userId !== ctx.user.id) throw new TRPCError({ code: "FORBIDDEN", message: "You can only add files to your own comment." });
       } else if (input.targetType === "message" && input.targetId) {
-        const rows = await db.select({ authorId: messages.authorId }).from(messages).where(eq(messages.id, input.targetId)).limit(1);
+        const rows = await withServiceAccess(async () => await db.select({ authorId: messages.authorId }).from(messages).where(eq(messages.id, input.targetId as number)).limit(1));
         if (!rows[0] || rows[0].authorId !== ctx.user.id) throw new TRPCError({ code: "FORBIDDEN", message: "You can only add files to your own message." });
       } else if (input.targetType === "support" && input.targetId) {
         const rows = await db.select({ userId: supportTickets.userId }).from(supportTickets).where(eq(supportTickets.id, input.targetId)).limit(1);
@@ -629,7 +630,7 @@ export async function processDiscordRelayQueue(limit = 20) {
   if (!token) return { sent: 0, failed: 0, skipped: true };
   const db = await getDb();
   if (!db) return { sent: 0, failed: 0, skipped: true };
-  const rows = await db
+  const rows = await withServiceAccess(async () => await db
     .select({
       id: discordRelayQueue.id,
       attempts: discordRelayQueue.attempts,
@@ -643,7 +644,7 @@ export async function processDiscordRelayQueue(limit = 20) {
     .leftJoin(profiles, eq(messages.authorId, profiles.userId))
     .where(and(eq(discordRelayQueue.status, "pending"), eq(discordBridges.enabled, true)))
     .orderBy(asc(discordRelayQueue.id))
-    .limit(limit);
+    .limit(limit));
   let sent = 0;
   let failed = 0;
   for (const row of rows) {
@@ -775,7 +776,7 @@ export async function enqueueSlackRelay(db: Db, channelId: number, messageId: nu
 export async function processSlackRelayQueue(limit = 20) {
   const db = await getDb();
   if (!db) return { sent: 0, failed: 0, skipped: true };
-  const rows = await db
+  const rows = await withServiceAccess(async () => await db
     .select({
       id: slackRelayQueue.id,
       attempts: slackRelayQueue.attempts,
@@ -793,7 +794,7 @@ export async function processSlackRelayQueue(limit = 20) {
     .leftJoin(slackConnections, eq(slackConnections.teamId, slackBridges.teamId))
     .where(and(eq(slackRelayQueue.status, "pending"), eq(slackBridges.enabled, true)))
     .orderBy(asc(slackRelayQueue.id))
-    .limit(limit);
+    .limit(limit));
   let sent = 0;
   let failed = 0;
   for (const row of rows) {
@@ -847,7 +848,7 @@ export const servicesRouter = router({
     const githubConfiguration = getGithubConfigurationStatus();
     const github = await getGithubConnectionStatus(ctx.user.id).catch(() => null);
     const db = await requireDb();
-    const judgeUrl = process.env.JUDGE0_URL ?? "https://ce.judge0.com";
+    const judgeInfo = judgeProvider();
     const services = [
       {
         id: "github",
@@ -910,9 +911,12 @@ export const servicesRouter = router({
         description: "Runs practice submissions against hidden tests.",
         configured: true,
         connected: true,
-        account: judgeUrl,
+        account: judgeInfo.baseUrl,
         missing: [],
-        note: process.env.JUDGE0_URL ? null : "Uses the public Judge0 endpoint. Set JUDGE0_URL for your own runner.",
+        note:
+          judgeInfo.provider === "onlinecompiler-guest"
+            ? "Free OnlineCompiler.io guest API with no key. Runs are limited to 20 per hour per address. Set ONLINECOMPILER_API_KEY for the free 50,000-run plan."
+            : null,
         href: "judge",
       },
     ];

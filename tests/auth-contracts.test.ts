@@ -3,6 +3,7 @@ import express from "express";
 import type { Server } from "node:http";
 
 import { registerFirebaseAuthRoutes } from "../server/_core/firebaseAuth";
+import { clearRateLimitCounters } from "../server/_core/rateLimit";
 
 let server: Server | null = null;
 let baseUrl = "";
@@ -16,6 +17,9 @@ beforeAll(async () => {
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("no port");
   baseUrl = `http://127.0.0.1:${address.port}`;
+    for (const prefix of ["login-ip:", "register-ip:", "google-login-ip:", "verify-email-ip:", "resend-verify-ip:", "reset-ip:"]) {
+      await clearRateLimitCounters(prefix);
+    }
 });
 
 afterAll(async () => {

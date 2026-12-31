@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, eq, inArray } from "drizzle-orm";
-import { getDb } from "../server/db";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { Pool } from "pg";
 import {
   commonsCommunities,
   commonsCommunityMembers,
@@ -19,7 +20,7 @@ import {
 import { appRouter } from "../server/routers";
 import type { TrpcContext } from "../server/_core/context";
 
-let db: NonNullable<Awaited<ReturnType<typeof getDb>>>;
+let db: any;
 const userIds: number[] = [];
 const communityIds: number[] = [];
 const channelIds: number[] = [];
@@ -53,8 +54,9 @@ async function makeUser(name: string, role: "user" | "admin" = "user") {
 }
 
 beforeAll(async () => {
-  db = (await getDb())!;
-  if (!db) throw new Error("no db");
+  const adminPool = new Pool({ connectionString: process.env.DATABASE_URL });
+  db = drizzle(adminPool);
+  (globalThis as any).__smcPool = adminPool;
   const a = await makeUser("Alice");
   const b = await makeUser("Bob");
   const adm = await makeUser("Admin", "admin");
@@ -114,6 +116,7 @@ afterAll(async () => {
     await db.delete(profiles).where(inArray(profiles.userId, userIds));
     await db.delete(users).where(inArray(users.id, userIds));
   }
+  await (globalThis as any).__smcPool?.end();
 });
 
 describe("saved items permissions", () => {
@@ -231,7 +234,7 @@ describe("community permissions", () => {
     expect(res.id).toBeGreaterThan(0);
     communityIds.push(res.id);
     const mems = await db.select().from(commonsCommunityMembers).where(eq(commonsCommunityMembers.communityId, res.id));
-    expect(mems.some((m) => m.userId === bobId && m.role === "owner")).toBe(true);
+    expect(mems.some((m: any) => m.userId === bobId && m.role === "owner")).toBe(true);
   });
 
   it("anonymous cannot create community", async () => {

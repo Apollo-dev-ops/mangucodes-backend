@@ -1,13 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq, inArray } from "drizzle-orm";
 
-import { getDb } from "../server/db";
+import { makeAdminDb, type AdminDb } from "./testAdminDb";
 import { appRouter } from "../server/routers";
 import type { TrpcContext } from "../server/_core/context";
 import { notifications, profiles, reminders, users } from "../drizzle/schema";
 import { processDueReminders, createReminder, cancelReminder } from "../server/reminders";
 
-let db: NonNullable<Awaited<ReturnType<typeof getDb>>>;
+let db: AdminDb;
 const userIds: number[] = [];
 
 function makeCtx(userId: number): TrpcContext {
@@ -21,7 +21,7 @@ async function makeUser(suffix: string) {
   return user;
 }
 
-beforeAll(async () => { db = (await getDb())!; if (!db) throw new Error("no db"); });
+beforeAll(async () => { const _ad = makeAdminDb(); db = _ad.db; if (!db) throw new Error("no db"); });
 afterAll(async () => {
   if (!db) return;
   if (userIds.length) {

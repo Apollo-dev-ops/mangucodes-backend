@@ -191,7 +191,15 @@ export default function MikoScreen() {
   useEffect(() => {
     drawerOpenRef.current = drawerOpen;
   }, [drawerOpen]);
+  const responsiveRef = useRef(responsive);
+  useEffect(() => {
+    responsiveRef.current = responsive;
+  }, [responsive]);
 
+  // Swipe to open the chat drawer on a right-to-left swipe.
+  // React Native touch handlers cover native and act as a fallback on web.
+  // On web, a capture-phase document listener is also used, because the messages
+  // ScrollView swallows touches and RN handlers alone are not reliable there.
   const handleSwipeStart = useCallback((e: any) => {
     const t = e?.nativeEvent?.touches?.[0] ?? e?.nativeEvent;
     const x = t?.pageX ?? t?.clientX;
@@ -203,6 +211,7 @@ export default function MikoScreen() {
     const start = touchStartRef.current;
     touchStartRef.current = null;
     if (!start || drawerOpenRef.current) return;
+    if (responsiveRef.current.isDesktop) return;
     const t = e?.nativeEvent?.changedTouches?.[0] ?? e?.nativeEvent;
     const x = t?.pageX ?? t?.clientX;
     const y = t?.pageY ?? t?.clientY;
@@ -214,6 +223,8 @@ export default function MikoScreen() {
     }
   }, []);
 
+  // Web-only capture-phase listener: catches touches before the ScrollView can
+  // stop them, so a horizontal swipe still opens the drawer.
   useEffect(() => {
     if (Platform.OS !== "web" || typeof document === "undefined") return;
     const onStart = (event: TouchEvent) => {
@@ -224,12 +235,13 @@ export default function MikoScreen() {
       const start = touchStartRef.current;
       touchStartRef.current = null;
       if (!start || drawerOpenRef.current) return;
+      if (responsiveRef.current.isDesktop) return;
       const t = event.changedTouches?.[0];
       if (!t) return;
       const dx = t.clientX - start.x;
       const dy = t.clientY - start.y;
       if (dx < -60 && Math.abs(dy) < 50) {
-        setTimeout(() => setDrawerOpen(true), 0);
+        setDrawerOpen(true);
       }
     };
     const onCancel = () => {
@@ -244,6 +256,8 @@ export default function MikoScreen() {
       document.removeEventListener("touchcancel", onCancel, true);
     };
   }, []);
+
+  const openDrawer = useCallback(() => setDrawerOpen(true), []);
   const pasteSeq = useRef(0);
   const controllerRef = useRef<AbortController | null>(null);
   const conversationRef = useRef<number | null>(null);
@@ -542,6 +556,13 @@ export default function MikoScreen() {
                 setStreamEvents([]);
               }
               setPendingUserId(event.userMessageId ?? null);
+              if (event.navigatedTo) {
+                try {
+                  router.push(event.navigatedTo as any);
+                } catch {
+                  // Ignore navigation failures; the route is still shown in the answer.
+                }
+              }
               idempotencyKeyRef.current = null;
               idempotencyMessageRef.current = null;
               void utils.miko.conversations.get.invalidate({ id: event.conversationId });
@@ -1037,8 +1058,6 @@ export default function MikoScreen() {
       }
     />
   );
-
-  const openDrawer = useCallback(() => setDrawerOpen(true), []);
 
   return (
     <Screen responsive={responsive}>

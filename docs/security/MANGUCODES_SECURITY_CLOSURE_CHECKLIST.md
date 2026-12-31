@@ -1,5 +1,9 @@
 # ManguCodes Security Closure Checklist
 
+> Superseded for current status by `PHASE_3_CLOSURE_CHECKLIST.md` (reconciled
+> 2026-12-30) and `PHASE_3_5_CLOSURE_REGISTER.md` §3a. This file is kept for
+> history; several rows below predate the fixes.
+
 Status values: NOT STARTED, INVESTIGATING, IMPLEMENTED, TESTING, VERIFIED, BLOCKED, DEFERRED, ACCEPTED RISK.
 
 ## Foundation
@@ -59,8 +63,8 @@ Status values: NOT STARTED, INVESTIGATING, IMPLEMENTED, TESTING, VERIFIED, BLOCK
 
 ## Reliability
 - Query optimization: PARTIAL
-- N+1 removal: PARTIAL
-- Pagination: PARTIAL
+- N+1 removal: VERIFIED (batched polls in commons.discussions.list)
+- Pagination: VERIFIED (practice.problems uses normalizePage/toPage)
 - Graceful shutdown: IMPLEMENTED
 - Background worker reliability: IMPLEMENTED
 - Idempotency: IMPLEMENTED
@@ -76,7 +80,7 @@ Status values: NOT STARTED, INVESTIGATING, IMPLEMENTED, TESTING, VERIFIED, BLOCK
 ## Operations
 - Security audit trail: PARTIAL (existing tables)
 - Error tracking: NOT STARTED
-- Security monitoring: NOT STARTED
+- Security monitoring: IMPLEMENTED
 - Alerting: BLOCKED (no destination)
 - Backup verification: VERIFIED (F-05) — logical backup of 90 tables / 15,793 rows, restore drill with 0 mismatches. Managed backup policy documented (free tier: daily, 7-day retention, no PITR). See docs/security/BACKUP_POLICY.md.
 - Restore drill: VERIFIED (F-05) — cloned backup_verify schema, 0 row-count mismatches, schema dropped after verification.
@@ -84,8 +88,8 @@ Status values: NOT STARTED, INVESTIGATING, IMPLEMENTED, TESTING, VERIFIED, BLOCK
 ## Privacy
 - Account export: NOT STARTED
 - Account deletion: NOT STARTED
-- Retention policy: NOT STARTED
-- Administrative access auditing: PARTIAL
+- Retention policy: IMPLEMENTED
+- Administrative access auditing: IMPLEMENTED
 
 ## Explicitly deferred
 - P3-06 malware scanning: DEFERRED

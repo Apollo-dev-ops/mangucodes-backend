@@ -2,13 +2,13 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 vi.mock("../server/_core/nvidia", () => ({ isNvidiaConfigured: vi.fn(() => true), MAX_GENERATION_TOKENS: 8192 }));
 
-import { getDb } from "../server/db";
+import { makeAdminDb, type AdminDb } from "./testAdminDb";
 import { inArray } from "drizzle-orm";
 import { channelMembers, channels, conversationMembers, conversations, users } from "../drizzle/schema";
 import { appRouter } from "../server/routers";
 import type { TrpcContext } from "../server/_core/context";
 
-let db: NonNullable<Awaited<ReturnType<typeof getDb>>>;
+let db: AdminDb;
 let userId = 0;
 let otherUserId = 0;
 let conversationId = 0;
@@ -39,7 +39,7 @@ const ctxFor = (id: number | null) =>
   }) as TrpcContext;
 
 beforeAll(async () => {
-  db = (await getDb())!;
+  const _ad = makeAdminDb(); db = _ad.db;
   const [u1] = await db.insert(users).values({ openId: `vt-a-${Date.now()}`, name: "Voice A", role: "user" }).returning();
   const [u2] = await db.insert(users).values({ openId: `vt-b-${Date.now()}`, name: "Voice B", role: "user" }).returning();
   userId = u1.id;

@@ -1,14 +1,14 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { getDb } from "../server/db";
+import { makeAdminDb, type AdminDb } from "./testAdminDb";
 import { sql } from "drizzle-orm";
 import { runRetention, classifyEvent } from "../server/_core/auditRetention";
 
-let db: NonNullable<Awaited<ReturnType<typeof getDb>>>;
+let db: AdminDb;
 
 beforeAll(async () => {
-  const d = await getDb();
-  if (!d) throw new Error("no db");
-  db = d;
+  const _ad = makeAdminDb();
+  db = _ad.db;
+  if (!db) throw new Error("no db");
 });
 
 async function cleanup() {
@@ -52,7 +52,7 @@ describe("audit retention job", () => {
       INSERT INTO security_audit_log ("eventType", outcome, "createdAt")
       VALUES ('test.retention.old', 'success', ${oldDate})
     `);
-    const url = process.env.SUPABASE_DATABASE_URL || process.env.DATABASE_URL;
+    const url = process.env.DATABASE_URL || process.env.SUPABASE_DATABASE_URL;
     if (!url) throw new Error("no db url");
     const summary = await runRetention({ databaseUrl: url, dryRun: true, apply: false });
     const other = summary.results.find((r) => r.retentionClass === "other");
@@ -78,7 +78,7 @@ describe("audit retention job", () => {
       INSERT INTO security_audit_log ("eventType", outcome, "createdAt")
       VALUES ('test.retention.new', 'success', ${newDate})
     `);
-    const url = process.env.SUPABASE_DATABASE_URL || process.env.DATABASE_URL;
+    const url = process.env.DATABASE_URL || process.env.SUPABASE_DATABASE_URL;
     if (!url) throw new Error("no db url");
     const summary = await runRetention({
       databaseUrl: url,

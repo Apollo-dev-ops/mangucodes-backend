@@ -123,23 +123,25 @@ export async function listQuestProgress(userId: number, now: Date = new Date(), 
   await ensureQuests();
   const active = await getActiveQuests();
   const season = await getActiveSeason(now);
-  const result = [];
-  for (const q of active) {
-    const pk = periodKeyFor(q.cadence, now, tz, season ? String(season.id) : undefined);
-    const rows = await db
-      .select()
-      .from(memberQuestProgress)
-      .where(and(eq(memberQuestProgress.userId, userId), eq(memberQuestProgress.questId, q.id), eq(memberQuestProgress.periodKey, pk)))
-      .limit(1);
-    const p = rows[0];
-    result.push({
-      quest: q,
-      periodKey: pk,
-      progress: p?.progress ?? 0,
-      completed: p?.completed ?? false,
-      claimed: p?.claimed ?? false,
-    });
-  }
+  const result: { quest: (typeof active)[number]; periodKey: string; progress: number; completed: boolean; claimed: boolean }[] = [];
+  await withServiceAccess(async () => {
+    for (const q of active) {
+      const pk = periodKeyFor(q.cadence, now, tz, season ? String(season.id) : undefined);
+      const rows = await db
+        .select()
+        .from(memberQuestProgress)
+        .where(and(eq(memberQuestProgress.userId, userId), eq(memberQuestProgress.questId, q.id), eq(memberQuestProgress.periodKey, pk)))
+        .limit(1);
+      const p = rows[0];
+      result.push({
+        quest: q,
+        periodKey: pk,
+        progress: p?.progress ?? 0,
+        completed: p?.completed ?? false,
+        claimed: p?.claimed ?? false,
+      });
+    }
+  });
   return result;
 }
 
@@ -157,11 +159,11 @@ export async function claimQuest(
   const qRows = await db.select().from(quests).where(eq(quests.id, questId)).limit(1);
   const q = qRows[0];
   if (!q) throw new Error("Quest not found");
-  const pRows = await db
+  const pRows = await withServiceAccess(async () => await db
     .select()
     .from(memberQuestProgress)
     .where(and(eq(memberQuestProgress.userId, userId), eq(memberQuestProgress.questId, questId), eq(memberQuestProgress.periodKey, periodKey)))
-    .limit(1);
+    .limit(1));
   const p = pRows[0];
   if (!p || !p.completed) throw new Error("Quest not completed");
   if (p.claimed) return { claimed: false, alreadyClaimed: true, xp: 0 };
@@ -184,10 +186,10 @@ export async function claimQuest(
     const season = await getActiveSeason(now);
     if (season) await addSeasonalXp(userId, season.id, result.xpGained);
   }
-  await db
+  await withServiceAccess(async () => await db
     .update(memberQuestProgress)
     .set({ claimed: true, claimedAt: now, claimIdempotencyKey: idempotencyKey, updatedAt: new Date() })
-    .where(eq(memberQuestProgress.id, p.id));
+    .where(eq(memberQuestProgress.id, p.id)));
   try {
     const { notifyUser } = await import("./notifications");
     void notifyUser({ userId, title: `Quest complete: ${q.title}`, body: `You earned ${result.xpGained} XP.`, kind: "system", link: "/progress" });

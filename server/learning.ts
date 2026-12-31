@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, inArray, or } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, or } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
@@ -72,7 +72,7 @@ export const coursesRouter = router({
     const [links, enrollments] = await Promise.all([
       db.select().from(coursePaths).where(inArray(coursePaths.courseId, courseIds)).orderBy(asc(coursePaths.sortOrder)),
       // service: the enrolled count covers every member.
-      withServiceAccess(() => db.select({ courseId: courseEnrollments.courseId, c: count() }).from(courseEnrollments).where(inArray(courseEnrollments.courseId, courseIds)).groupBy(courseEnrollments.courseId)),
+      withServiceAccess(async () => await db.select({ courseId: courseEnrollments.courseId, c: count() }).from(courseEnrollments).where(inArray(courseEnrollments.courseId, courseIds)).groupBy(courseEnrollments.courseId)),
     ]);
     const pathIds = links.map((link) => link.pathId);
     const lessonRows = pathIds.length
@@ -330,6 +330,110 @@ export const coursesRouter = router({
     await db.delete(courseEnrollments).where(and(eq(courseEnrollments.userId, ctx.user.id), eq(courseEnrollments.courseId, input.courseId)));
     return { enrolled: false };
   }),
+
+  /** Phase 7: an instructor sees only their own courses and their real learner data. */
+  instructorOverview: protectedProcedure.query(async ({ ctx }) => {
+    const db = await requireDb();
+    const own = await db.select().from(courses).where(eq(courses.instructorId, ctx.user.id)).orderBy(desc(courses.updatedAt));
+    if (!own.length) {
+      return { courses: [], totals: { courses: 0, published: 0, enrollments: 0, lessonCompletions: 0, completionRate: 0 } };
+    }
+    const courseIds = own.map((row) => row.id);
+    const links = await db.select().from(coursePaths).where(inArray(coursePaths.courseId, courseIds));
+    const pathIds = Array.from(new Set(links.map((link) => link.pathId)));
+    const lessonRows = pathIds.length
+      ? await db.select({ id: lessons.id, pathId: lessons.pathId, title: lessons.title }).from(lessons).where(and(inArray(lessons.pathId, pathIds), eq(lessons.status, "published")))
+      : [];
+    const lessonIds = lessonRows.map((lesson) => lesson.id);
+    const [enrollmentRows, progressRows] = await Promise.all([
+      withServiceAccess(async () => await db.select({ courseId: courseEnrollments.courseId, c: count() }).from(courseEnrollments).where(inArray(courseEnrollments.courseId, courseIds)).groupBy(courseEnrollments.courseId)),
+      lessonIds.length
+        ? withServiceAccess(async () => await db.select({ lessonId: lessonProgress.lessonId, c: count() }).from(lessonProgress).where(inArray(lessonProgress.lessonId, lessonIds)).groupBy(lessonProgress.lessonId))
+        : Promise.resolve([]),
+    ]);
+    const enrolledByCourse = new Map(enrollmentRows.map((row) => [row.courseId, Number(row.c)]));
+    const completedByLesson = new Map(progressRows.map((row) => [row.lessonId, Number(row.c)]));
+    const courseList = own.map((course) => {
+      const ownPathIds = new Set(links.filter((link) => link.courseId === course.id).map((link) => link.pathId));
+      const ownLessons = lessonRows.filter((lesson) => ownPathIds.has(lesson.pathId));
+      const enrolled = enrolledByCourse.get(course.id) ?? 0;
+      const completions = ownLessons.reduce((total, lesson) => total + (completedByLesson.get(lesson.id) ?? 0), 0);
+      const possible = enrolled * ownLessons.length;
+      const completionRate = possible > 0 ? Math.round((completions / possible) * 100) : 0;
+      return {
+        id: course.id,
+        slug: course.slug,
+        title: course.title,
+        status: course.status,
+        level: course.level,
+        updatedAt: course.updatedAt,
+        pathCount: ownPathIds.size,
+        lessonCount: ownLessons.length,
+        enrolledCount: enrolled,
+        lessonCompletions: completions,
+        completionRate,
+      };
+    });
+    const totals = {
+      courses: courseList.length,
+      published: courseList.filter((course) => course.status === "published").length,
+      enrollments: courseList.reduce((total, course) => total + course.enrolledCount, 0),
+      lessonCompletions: courseList.reduce((total, course) => total + course.lessonCompletions, 0),
+      completionRate: (() => {
+        const possible = courseList.reduce((total, course) => total + course.enrolledCount * course.lessonCount, 0);
+        const done = courseList.reduce((total, course) => total + course.lessonCompletions, 0);
+        return possible > 0 ? Math.round((done / possible) * 100) : 0;
+      })(),
+    };
+    return { courses: courseList, totals };
+  }),
+
+  /** Phase 7: per-lesson completion and daily enrolment for one owned course. */
+  courseAnalytics: protectedProcedure.input(z.object({ courseId: z.number().int() })).query(async ({ ctx, input }) => {
+    const db = await requireDb();
+    const rows = await db.select().from(courses).where(eq(courses.id, input.courseId)).limit(1);
+    const course = rows[0];
+    if (!course) throw new TRPCError({ code: "NOT_FOUND", message: "Course not found." });
+    if (course.instructorId !== ctx.user.id && ctx.user.role !== "admin") {
+      throw new TRPCError({ code: "FORBIDDEN", message: "Only the course owner can view its analytics." });
+    }
+    const links = await db.select().from(coursePaths).where(eq(coursePaths.courseId, course.id));
+    const pathIds = links.map((link) => link.pathId);
+    const lessonRows = pathIds.length
+      ? await db.select({ id: lessons.id, title: lessons.title, pathId: lessons.pathId, sortOrder: lessons.sortOrder }).from(lessons).where(and(inArray(lessons.pathId, pathIds), eq(lessons.status, "published")))
+      : [];
+    const lessonIds = lessonRows.map((lesson) => lesson.id);
+    const since = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000);
+    const [enrollments, progressRows, enrolledTotal, recentRows] = await Promise.all([
+      withServiceAccess(async () => await db.select({ userId: courseEnrollments.userId, createdAt: courseEnrollments.createdAt }).from(courseEnrollments).where(eq(courseEnrollments.courseId, course.id))),
+      lessonIds.length
+        ? withServiceAccess(async () => await db.select({ lessonId: lessonProgress.lessonId, c: count() }).from(lessonProgress).where(inArray(lessonProgress.lessonId, lessonIds)).groupBy(lessonProgress.lessonId))
+        : Promise.resolve([]),
+      withServiceAccess(async () => await db.select({ c: count() }).from(courseEnrollments).where(eq(courseEnrollments.courseId, course.id))),
+      withServiceAccess(async () => await db.select({ createdAt: courseEnrollments.createdAt }).from(courseEnrollments).where(and(eq(courseEnrollments.courseId, course.id), gte(courseEnrollments.createdAt, since)))),
+    ]);
+    const completedByLesson = new Map(progressRows.map((row) => [row.lessonId, Number(row.c)]));
+    const daily: { date: string; enrolled: number }[] = [];
+    for (let offset = 13; offset >= 0; offset -= 1) {
+      const day = new Date(Date.now() - offset * 24 * 60 * 60 * 1000);
+      const key = day.toISOString().slice(0, 10);
+      daily.push({ date: key, enrolled: recentRows.filter((row) => new Date(row.createdAt).toISOString().slice(0, 10) === key).length });
+    }
+    const enrolledCount = Number(enrolledTotal[0]?.c ?? 0);
+    const lessonsWithCounts = lessonRows.map((lesson) => ({
+      id: lesson.id,
+      title: lesson.title,
+      completions: completedByLesson.get(lesson.id) ?? 0,
+      rate: enrolledCount ? Math.round(((completedByLesson.get(lesson.id) ?? 0) / enrolledCount) * 100) : 0,
+    }));
+    return {
+      course: { id: course.id, slug: course.slug, title: course.title, status: course.status },
+      enrolledCount,
+      lessons: lessonsWithCounts,
+      dailyEnrollments: daily,
+      totalEnrollmentRows: enrollments.length,
+    };
+  }),
 });
 
 /* --------------------------------------------------------------- Flashcards */
@@ -532,7 +636,7 @@ export const kahootRouter = router({
     if (!filtered.length) return [];
     const [counts, mine] = await Promise.all([
       // service: the registered count covers every member.
-      withServiceAccess(() => db.select({ sessionId: kahootRegistrations.sessionId, c: count() }).from(kahootRegistrations).where(inArray(kahootRegistrations.sessionId, filtered.map((row) => row.session.id))).groupBy(kahootRegistrations.sessionId)),
+      withServiceAccess(async () => await db.select({ sessionId: kahootRegistrations.sessionId, c: count() }).from(kahootRegistrations).where(inArray(kahootRegistrations.sessionId, filtered.map((row) => row.session.id))).groupBy(kahootRegistrations.sessionId)),
       ctx.user
         ? db.select({ sessionId: kahootRegistrations.sessionId }).from(kahootRegistrations).where(and(eq(kahootRegistrations.userId, ctx.user.id), inArray(kahootRegistrations.sessionId, filtered.map((row) => row.session.id))))
         : Promise.resolve([]),
@@ -589,7 +693,7 @@ export const kahootRouter = router({
     const session = rows[0];
     if (!session) throw new TRPCError({ code: "NOT_FOUND", message: "Session not found." });
     if (session.capacity) {
-      const registered = await withServiceAccess(() => db.select({ c: count() }).from(kahootRegistrations).where(eq(kahootRegistrations.sessionId, input.sessionId)));
+      const registered = await withServiceAccess(async () => await db.select({ c: count() }).from(kahootRegistrations).where(eq(kahootRegistrations.sessionId, input.sessionId)));
       if (Number(registered[0]?.c ?? 0) >= session.capacity) throw new TRPCError({ code: "BAD_REQUEST", message: "This session is full." });
     }
     await db.insert(kahootRegistrations).values({ sessionId: input.sessionId, userId: ctx.user.id }).onConflictDoNothing();

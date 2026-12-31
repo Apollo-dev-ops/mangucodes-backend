@@ -150,6 +150,42 @@ export async function executeTool(
 }
 
 /**
+ * Normalise a tool name the model may have prefixed (for example `tool_feature_search`
+ * -> `feature_search`). Returns the name unchanged when no registered tool matches.
+ */
+export function normalizeToolName(name: string): string {
+  const trimmed = (name ?? "").trim();
+  if (!trimmed) return trimmed;
+  if (registry.has(trimmed)) return trimmed;
+  const prefixMatch = trimmed.match(/^tool[:\s_-]+(.*)$/i);
+  if (prefixMatch) {
+    const stripped = prefixMatch[1].trim();
+    if (registry.has(stripped)) return stripped;
+  }
+  const prefixes = ["tool_", "tool-", "tool ", "tool:"];
+  for (const prefix of prefixes) {
+    if (trimmed.toLowerCase().startsWith(prefix)) {
+      const stripped = trimmed.slice(prefix.length).trim();
+      if (registry.has(stripped)) return stripped;
+    }
+  }
+  // Case-insensitive fallback.
+  const lower = trimmed.toLowerCase();
+  for (const id of registry.keys()) {
+    if (id.toLowerCase() === lower) return id;
+  }
+  for (const id of registry.keys()) {
+    if (lower.endsWith(id.toLowerCase()) && lower !== id.toLowerCase()) {
+      // Handle prefixed names like `miko_feature_search` only if the suffix is a tool.
+      if (lower.endsWith("_" + id.toLowerCase()) || lower.endsWith("-" + id.toLowerCase())) {
+        return id;
+      }
+    }
+  }
+  return trimmed;
+}
+
+/**
  * Describe a Zod schema as a compact argument shape string, so the model
  * sees the real parameter names and types instead of guessing.
  */

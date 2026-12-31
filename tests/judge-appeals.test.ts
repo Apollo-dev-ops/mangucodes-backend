@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq, sql } from "drizzle-orm";
 
-import { getDb } from "../server/db";
+import { makeAdminDb, type AdminDb } from "./testAdminDb";
 import { appRouter } from "../server/routers";
 import type { TrpcContext } from "../server/_core/context";
 import { judgeAppeals, judgeEvaluations, practiceSubmissions } from "../drizzle/schema";
@@ -10,6 +10,7 @@ import { toolAuditLog } from "../drizzle/schema";
 
 const OWNER = 601;
 const OTHER = 602;
+let db: AdminDb;
 
 function makeCtx(role: "user" | "admin" | null, id = OWNER): TrpcContext {
   const user = role
@@ -38,7 +39,6 @@ let submissionId = 0;
 let evaluationId = 0;
 
 async function clearFixtures() {
-  const db = await getDb();
   if (!db) return;
   const subs = await db
     .select({ id: practiceSubmissions.id })
@@ -55,7 +55,8 @@ async function clearFixtures() {
 }
 
 beforeAll(async () => {
-  const db = await getDb();
+  const _ad = makeAdminDb();
+  db = _ad.db;
   if (!db) return;
   await clearFixtures();
   const [submission] = await db
@@ -125,8 +126,6 @@ describe("judge evaluation report", () => {
 
 describe("judge appeals", () => {
   it("stores one appeal and refuses a second open appeal", async () => {
-    const db = await getDb();
-    if (!db) return;
     const caller = appRouter.createCaller(makeCtx("user", OWNER));
     const first = await caller.judge.appeal({ evaluationId, reason: "Case 2 expected 3, not 4." });
     expect(first.status).toBe("open");
@@ -150,8 +149,6 @@ describe("judge appeals", () => {
   });
 
   it("allows a new appeal after the first one is resolved", async () => {
-    const db = await getDb();
-    if (!db) return;
     await db.update(judgeAppeals).set({ status: "resolved", resolvedAt: new Date() }).where(eq(judgeAppeals.evaluationId, evaluationId));
     const caller = appRouter.createCaller(makeCtx("user", OWNER));
     const second = await caller.judge.appeal({ evaluationId, reason: "A second look, with the case number." });
@@ -161,8 +158,6 @@ describe("judge appeals", () => {
 
 describe("tool audit writer", () => {
   it("writes a denied row for a tool that is not allowlisted", async () => {
-    const db = await getDb();
-    if (!db) return;
     const toolId = `not_a_tool_${Date.now()}`;
     const result = await executeTool(toolId, { userId: OWNER, userRole: "user" }, {});
     expect(result.ok).toBe(false);
@@ -173,8 +168,6 @@ describe("tool audit writer", () => {
   });
 
   it("writes an ok row when a real tool runs", async () => {
-    const db = await getDb();
-    if (!db) return;
     const before = await db.select({ count: sql<number>`count(*)` }).from(toolAuditLog);
     const result = await executeTool("tool_count_probe", { userId: OWNER, userRole: "user" }, {});
     expect(result.ok).toBe(false);

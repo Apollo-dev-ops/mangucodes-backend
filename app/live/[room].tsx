@@ -15,15 +15,17 @@ import { trpc } from "@/lib/trpc";
 import { listLiveDevices, liveErrorMessage, mediaPermissionBlocked, openCameraPreview, openMicrophone, stopStream, watchMicLevel, type LiveDeviceLists } from "@/lib/live-devices";
 
 /* LiveKit is loaded per platform so a browser bundle never pulls native code. */
-const webLk: any = Platform.OS === "web"
-  ? (() => { try { return require("@livekit/components-react"); } catch { return null; } })()
-  : null;
+let webLk: any = null;
+if (Platform.OS === "web") {
+  try { webLk = require("@livekit/components-react"); } catch { webLk = null; }
+}
 if (Platform.OS === "web" && webLk) {
   try { require("@livekit/components-styles"); } catch { /* styles are optional */ }
 }
-const lkClient: any = Platform.OS === "web"
-  ? (() => { try { return require("livekit-client"); } catch { return null; } })()
-  : null;
+let lkClient: any = null;
+if (Platform.OS === "web") {
+  try { lkClient = require("livekit-client"); } catch { lkClient = null; }
+}
 
 let nativeLk: any = null;
 if (Platform.OS !== "web") {
@@ -34,13 +36,22 @@ if (Platform.OS !== "web") {
     nativeLk = null;
   }
 }
-const nativeClient: any = Platform.OS !== "web"
-  ? (() => { try { return require("livekit-client"); } catch { return null; } })()
-  : null;
+let nativeClient: any = null;
+if (Platform.OS !== "web") {
+  try { nativeClient = require("livekit-client"); } catch { nativeClient = null; }
+}
 
 type Participant = { userId: number; role: string; muted: boolean; cameraOn: boolean; handRaised: boolean; name?: string | null; joinedAt?: string | Date };
 type JoinInfo = { token: string; url: string; room: string; roomId: string; name: string; conversationId: number | null; role: string };
 type Mode = "meeting" | "presentation" | "code";
+type RoomKind = "meeting" | "voice" | "study" | "pair";
+
+function kindLabel(kind?: string | null) {
+  if (kind === "voice") return "Voice room";
+  if (kind === "study") return "Study room";
+  if (kind === "pair") return "Pair programming";
+  return "Meeting room";
+}
 type Layout = "gallery" | "speaker" | "focus";
 type JoinDevices = { cameraId?: string; microphoneId?: string; speakerId?: string };
 
@@ -106,7 +117,7 @@ function Lobby({
   error,
   onJoin,
 }: {
-  room: { name: string; topic?: string | null; visibility: string; participants: Participant[]; role: string };
+  room: { name: string; topic?: string | null; visibility: string; kind?: string | null; participants: Participant[]; role: string };
   joining: boolean;
   error: string | null;
   onJoin: (options: { muted: boolean; cameraOn: boolean; passcode?: string; cameraId?: string; microphoneId?: string; speakerId?: string }) => void;
@@ -115,7 +126,7 @@ function Lobby({
   const dark = useColors("dark");
   const responsive = useResponsive();
   const [micOn, setMicOn] = useState(true);
-  const [camOn, setCamOn] = useState(Platform.OS === "web" && room.role !== "audience");
+  const [camOn, setCamOn] = useState(room.kind !== "voice" && Platform.OS === "web" && room.role !== "audience");
   const [devices, setDevices] = useState<LiveDeviceLists>({ cameras: [], microphones: [], speakers: [] });
   const [cameraId, setCameraId] = useState<string | undefined>();
   const [microphoneId, setMicrophoneId] = useState<string | undefined>();
@@ -242,7 +253,7 @@ function Lobby({
           <Txt variant="label" color={C.cobalt}>PRE-JOIN</Txt>
           <Txt variant="heading" style={{ marginTop: 4 }}>Ready to join?</Txt>
           <Txt variant="body" color={C.muted} style={{ marginTop: 4 }}>
-            {room.name}{room.topic ? ` · ${room.topic}` : ""} · {room.participants.length} in the room
+            {room.name}{room.topic ? ` / ${room.topic}` : ""} / {kindLabel(room.kind)} / {room.participants.length} in the room
           </Txt>
 
           <View style={{ marginTop: 16, gap: 16 }}>
@@ -403,7 +414,7 @@ function useRoomSession(
 
 function NativeInner(props: {
   info: JoinInfo;
-  room: { name: string; topic?: string | null; communityId?: number | null; status: string };
+  room: { name: string; topic?: string | null; communityId?: number | null; status: string; kind?: string | null };
   meId: number;
   participants: Participant[];
   setParticipants: (list: Participant[]) => void;
@@ -500,7 +511,7 @@ function NativeInner(props: {
   );
 }
 
-function NativeRoom({ info, room, meId, initialMedia, devices, onLeave }: { info: JoinInfo; room: { name: string; topic?: string | null; communityId?: number | null; status: string }; meId: number; initialMedia: { muted: boolean; cameraOn: boolean }; devices: JoinDevices; onLeave: () => void }) {
+function NativeRoom({ info, room, meId, initialMedia, devices, onLeave }: { info: JoinInfo; room: { name: string; topic?: string | null; communityId?: number | null; status: string; kind?: string | null }; meId: number; initialMedia: { muted: boolean; cameraOn: boolean }; devices: JoinDevices; onLeave: () => void }) {
   const C = useDesignColors();
   const LiveKitRoom = nativeLk?.LiveKitRoom;
   const session = useRoomSession(info, initialMedia, onLeave);
@@ -545,7 +556,7 @@ function NativeRoom({ info, room, meId, initialMedia, devices, onLeave }: { info
 
 type ShellProps = {
   info: JoinInfo;
-  room: { name: string; topic?: string | null; communityId?: number | null; status: string };
+  room: { name: string; topic?: string | null; communityId?: number | null; status: string; kind?: string | null };
   meId: number;
   participants: Participant[];
   heartbeat: (state: { muted?: boolean; cameraOn?: boolean; handRaised?: boolean }) => void;
@@ -575,9 +586,12 @@ function RoomShell(props: ShellProps) {
     info, room, meId, participants, heartbeat, connectionState, onLeave, onToggleMic, onToggleCamera,
     onToggleShare, micOn, camOn, handRaised, sharing, canPublish, tracks, VideoTrack, mediaError,
   } = props;
-  const [mode, setMode] = useState<Mode>("meeting");
-  const [layout, setLayout] = useState<Layout>("gallery");
-  const [tab, setTab] = useState<WorkspaceTab>("editor");
+  const roomKind = (room.kind ?? "meeting") as RoomKind;
+  const [mode, setMode] = useState<Mode>(roomKind === "pair" ? "code" : "meeting");
+  const [layout, setLayout] = useState<Layout>(roomKind === "meeting" ? "gallery" : "speaker");
+  const [tab, setTab] = useState<WorkspaceTab>(roomKind === "study" ? "notes" : "editor");
+  const [focusSeconds, setFocusSeconds] = useState(25 * 60);
+  const [focusRunning, setFocusRunning] = useState(false);
   const [chatOpen, setChatOpen] = useState(!responsive.isMobile);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -591,6 +605,16 @@ function RoomShell(props: ShellProps) {
     const timer = setTimeout(() => setToast(null), 2200);
     return () => clearTimeout(timer);
   }, [toast]);
+
+  useEffect(() => {
+    if (!focusRunning) return;
+    const timer = setInterval(() => setFocusSeconds((value) => (value > 0 ? value - 1 : 0)), 1000);
+    return () => clearInterval(timer);
+  }, [focusRunning]);
+
+  useEffect(() => {
+    if (focusSeconds === 0 && focusRunning) setFocusRunning(false);
+  }, [focusSeconds, focusRunning]);
 
   const byIdentity = useMemo(() => {
     const map = new Map<string, any>();
@@ -643,7 +667,7 @@ function RoomShell(props: ShellProps) {
         <View style={{ position: "absolute", left: 7, bottom: 7, flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: C.scrim, paddingHorizontal: 6, paddingVertical: 3, borderRadius: RADIUS.sm, maxWidth: "85%" }}>
           <Txt variant="caption" color={C.onScrim} numberOfLines={1}>{participant.userId === meId ? "You" : participant.name ?? `Member #${participant.userId}`}</Txt>
           {participant.role === "host" ? <Txt variant="caption" color={dark.warning}>HOST</Txt> : null}
-          {participant.handRaised ? <Txt variant="caption" color={dark.warning}>✋</Txt> : null}
+          {participant.handRaised ? <Txt variant="caption" color={dark.warning}>RAISED</Txt> : null}
           <Feather name={participant.muted ? "mic-off" : "mic"} size={11} color={participant.muted ? dark.error : dark.success} />
         </View>
       </View>
@@ -684,7 +708,7 @@ function RoomShell(props: ShellProps) {
       </View>
       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 4 }}>
         <Txt variant="caption" color={C.muted}>
-          {layout === "gallery" ? "Gallery" : layout === "speaker" ? "Speaker" : "Focus"} view · {participants.length} participant{participants.length === 1 ? "" : "s"}
+          {layout === "gallery" ? "Gallery" : layout === "speaker" ? "Speaker" : "Focus"} view / {participants.length} participant{participants.length === 1 ? "" : "s"}
         </Txt>
         <Txt variant="caption" color={connectionState === "connected" ? C.green : connectionState === "reconnecting" ? C.amber : C.red}>
           {connectionState === "connected" ? "Connected" : connectionState === "reconnecting" ? "Reconnecting… controls stay available" : connectionState === "disconnected" ? "Disconnected" : "Connecting…"}
@@ -739,7 +763,7 @@ function RoomShell(props: ShellProps) {
         <Txt variant="caption" color={C.muted} numberOfLines={1}>{room.topic ?? `Hosted by participant ${info.role === "host" ? "you" : ""}`}</Txt>
       </View>
       <View style={{ gap: 4 }}>
-        <Txt variant="caption" color={C.muted}>IN THIS ROOM · {participants.length}</Txt>
+        <Txt variant="caption" color={C.muted}>IN THIS ROOM / {participants.length}</Txt>
         {participants.map((participant) => (
           <View key={participant.userId} style={{ flexDirection: "row", alignItems: "center", gap: 7, paddingVertical: 4 }}>
             <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: C.cobaltSoft, alignItems: "center", justifyContent: "center" }}>
@@ -748,7 +772,7 @@ function RoomShell(props: ShellProps) {
             <Txt variant="caption" color={C.inkSoft} numberOfLines={1} style={{ flex: 1 }}>
               {participant.userId === meId ? "You" : participant.name ?? `Member #${participant.userId}`}
             </Txt>
-            <Txt variant="caption" color={C.faint}>{participant.role === "host" ? "host" : participant.handRaised ? "✋" : participant.muted ? "muted" : ""}</Txt>
+            <Txt variant="caption" color={C.faint}>{participant.role === "host" ? "host" : participant.handRaised ? "raised" : participant.muted ? "muted" : ""}</Txt>
           </View>
         ))}
       </View>
@@ -794,7 +818,7 @@ function RoomShell(props: ShellProps) {
         </Pressable>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Txt variant="bodyBold" numberOfLines={1}>{room.name}</Txt>
-          <Txt variant="caption" color={C.muted} numberOfLines={1}>{participants.length} participant{participants.length === 1 ? "" : "s"} · {info.role}</Txt>
+          <Txt variant="caption" color={C.muted} numberOfLines={1}>{participants.length} participant{participants.length === 1 ? "" : "s"} / {info.role}</Txt>
         </View>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
           <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: C.green }} />
@@ -825,6 +849,7 @@ function RoomShell(props: ShellProps) {
             </View>
           ) : null}
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+            <Txt variant="caption" color={C.muted}>{kindLabel(roomKind)}</Txt>
             <View style={{ flexDirection: "row", gap: 3, padding: 3, borderRadius: RADIUS.sm, backgroundColor: C.subtle }}>
               {(["meeting", "presentation", "code"] as const).map((value) => (
                 <Pressable key={value} accessibilityRole="tab" accessibilityState={{ selected: mode === value }} onPress={() => setMode(value)} style={{ paddingHorizontal: 9, paddingVertical: 6, borderRadius: 6, backgroundColor: mode === value ? C.surface : "transparent" }}>
@@ -846,6 +871,18 @@ function RoomShell(props: ShellProps) {
               <Feather name="users" size={18} color={sidebarOpen ? C.cobalt : C.inkSoft} />
             </Pressable>
           </View>
+
+          {roomKind === "study" ? (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8, padding: 8, borderRadius: RADIUS.sm, backgroundColor: C.subtle, borderWidth: 1, borderColor: C.line }}>
+              <Txt variant="bodyBold">{String(Math.floor(focusSeconds / 60)).padStart(2, "0")}:{String(focusSeconds % 60).padStart(2, "0")}</Txt>
+              <Txt variant="caption" color={C.muted} style={{ flex: 1 }}>Focus session (25 minutes)</Txt>
+              <Button title={focusRunning ? "Pause" : "Start"} small onPress={() => setFocusRunning((value) => !value)} accessibilityLabel={focusRunning ? "Pause focus timer" : "Start focus timer"} />
+              <Button title="Reset" variant="outline" small onPress={() => { setFocusRunning(false); setFocusSeconds(25 * 60); }} accessibilityLabel="Reset focus timer" />
+            </View>
+          ) : null}
+          {roomKind === "pair" ? (
+            <Txt variant="caption" color={C.muted}>Pair mode opens the shared code editor and room chat by default.</Txt>
+          ) : null}
 
           {mode === "meeting" ? meetingView : mode === "presentation" ? presentationView : codeView}
         </View>
@@ -899,7 +936,7 @@ function WebInner({
   microphoneId, cameraId,
 }: {
   info: JoinInfo;
-  room: { name: string; topic?: string | null; communityId?: number | null; status: string };
+  room: { name: string; topic?: string | null; communityId?: number | null; status: string; kind?: string | null };
   meId: number;
   participants: Participant[];
   setParticipants: (list: Participant[]) => void;
@@ -1005,7 +1042,7 @@ function WebInner({
   );
 }
 
-function WebRoom({ info, room, meId, initialMedia, devices, onLeave }: { info: JoinInfo; room: { name: string; topic?: string | null; communityId?: number | null; status: string }; meId: number; initialMedia: { muted: boolean; cameraOn: boolean }; devices: JoinDevices; onLeave: () => void }) {
+function WebRoom({ info, room, meId, initialMedia, devices, onLeave }: { info: JoinInfo; room: { name: string; topic?: string | null; communityId?: number | null; status: string; kind?: string | null }; meId: number; initialMedia: { muted: boolean; cameraOn: boolean }; devices: JoinDevices; onLeave: () => void }) {
   const C = useDesignColors();
   const LiveKitRoom = webLk?.LiveKitRoom;
   const RoomAudioRenderer = webLk?.RoomAudioRenderer;
@@ -1096,14 +1133,14 @@ export default function LiveRoomScreen() {
             initialMedia={initialMedia}
             devices={joinDevices}
             info={joinInfo}
-            room={{ name: room.name, topic: room.topic, communityId: room.communityId, status: room.status }}
+            room={{ name: room.name, topic: room.topic, communityId: room.communityId, status: room.status, kind: room.kind }}
             meId={user.id}
             onLeave={() => { setJoinInfo(null); setLeft(true); }}
           />
         ) : (
           <NativeRoom
             info={joinInfo}
-            room={{ name: room.name, topic: room.topic, communityId: room.communityId, status: room.status }}
+            room={{ name: room.name, topic: room.topic, communityId: room.communityId, status: room.status, kind: room.kind }}
             meId={user.id}
             initialMedia={initialMedia}
             devices={joinDevices}
@@ -1129,7 +1166,7 @@ export default function LiveRoomScreen() {
 
   return (
     <Lobby
-      room={{ name: room.name, topic: room.topic, visibility: room.visibility, participants: room.participants as Participant[], role: room.role }}
+      room={{ name: room.name, topic: room.topic, visibility: room.visibility, kind: room.kind, participants: room.participants as Participant[], role: room.role }}
       joining={joinRoom.isPending}
       error={joinError}
       onJoin={async ({ muted, cameraOn, passcode, cameraId, microphoneId, speakerId }) => {

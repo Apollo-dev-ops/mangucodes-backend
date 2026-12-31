@@ -11,7 +11,7 @@ export type AuditEvent = {
   metadata?: Record<string, unknown> | null;
 };
 
-const HIGH_SIGNAL_EVENTS = new Set([
+export const HIGH_SIGNAL_EVENTS = new Set([
   "account.deleted",
   "account.compromised",
   "account.locked",

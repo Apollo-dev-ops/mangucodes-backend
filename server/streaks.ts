@@ -105,14 +105,16 @@ export async function updateStreak(
 export async function getStreak(userId: number): Promise<{ currentStreak: number; longestStreak: number; lastQualifiedDate: Date | null; timezone: string }> {
   const db = await getDb();
   if (!db) return { currentStreak: 0, longestStreak: 0, lastQualifiedDate: null, timezone: "UTC" };
-  const rows = await db.select().from(memberStreaks).where(eq(memberStreaks.userId, userId)).limit(1);
-  const s = rows[0];
-  return {
-    currentStreak: s?.currentStreak ?? 0,
-    longestStreak: s?.longestStreak ?? 0,
-    lastQualifiedDate: s?.lastQualifiedDate ?? null,
-    timezone: s?.timezone ?? "UTC",
-  };
+  return withServiceAccess(async () => {
+    const rows = await db.select().from(memberStreaks).where(eq(memberStreaks.userId, userId)).limit(1);
+    const s = rows[0];
+    return {
+      currentStreak: s?.currentStreak ?? 0,
+      longestStreak: s?.longestStreak ?? 0,
+      lastQualifiedDate: s?.lastQualifiedDate ?? null,
+      timezone: s?.timezone ?? "UTC",
+    };
+  });
 }
 
 export async function setStreakTimezone(userId: number, timezone: string): Promise<string> {
@@ -133,6 +135,8 @@ export async function setStreakTimezone(userId: number, timezone: string): Promi
 export async function streakCalendar(userId: number, days = 90, timezone?: string | null): Promise<string[]> {
   const db = await getDb();
   if (!db) return [];
-  const rows = await db.select({ day: streakDays.day }).from(streakDays).where(eq(streakDays.userId, userId));
-  return rows.map((r) => r.day.toISOString().slice(0, 10));
+  return withServiceAccess(async () => {
+    const rows = await db.select({ day: streakDays.day }).from(streakDays).where(eq(streakDays.userId, userId));
+    return rows.map((r) => r.day.toISOString().slice(0, 10));
+  });
 }

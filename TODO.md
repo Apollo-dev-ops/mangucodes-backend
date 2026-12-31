@@ -45,6 +45,6 @@
 ## Known limitations after current checkpoint
 
 - Real device/browser visual verification is still required for native status bars, splash transitions, deep links and live room camera, microphone and speaker. The cloud browser has no camera or microphone.
-- Miko cannot send a real answer until a model is configured on production.
+- Miko is configured on production and answers verified end-to-end in the browser (no tool-call markup leaks; route open works).
 - Route-by-route AETHER visual migration is done. No raw hex colours remain in app screens except the first-paint theme values in `app/+html.tsx`.
 - Database performance work (indexes, pool warm-up, query count) is not started.

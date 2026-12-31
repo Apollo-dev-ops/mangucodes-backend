@@ -2,12 +2,12 @@ import { createHmac } from "node:crypto";
 import type { Express, Request, Response } from "express";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
-import { getDb } from "../server/db";
+import { makeAdminDb, type AdminDb } from "./testAdminDb";
 import { registerSlackRoutes } from "../server/_core/slack";
 import { communities, channels, conversations, messages, slackBridges } from "../drizzle/schema";
 import { eq } from "drizzle-orm";
 
-let db: NonNullable<Awaited<ReturnType<typeof getDb>>>;
+let db: AdminDb;
 const secret = "test-signing-secret-inbound";
 
 function fakeResponse() {
@@ -19,7 +19,7 @@ import { vi } from "vitest";
 
 beforeAll(async () => {
   process.env.SLACK_SIGNING_SECRET = secret;
-  db = (await getDb())!;
+  const _ad = makeAdminDb(); db = _ad.db;
 });
 
 describe("Slack inbound mirroring permission checks", () => {

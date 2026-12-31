@@ -1,7 +1,7 @@
 import type { S3Client } from "@aws-sdk/client-s3";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { resetLocalLimits } from "../server/_core/rateLimit";
+import { clearRateLimitCounters, resetLocalLimits } from "../server/_core/rateLimit";
 import { setClientFactoryForTests } from "../server/storage/client";
 import { storageBudgets } from "../server/storage/config";
 import { StorageError } from "../server/storage/errors";
@@ -125,7 +125,7 @@ function fakeClient(
 let store: MemoryStore;
 let sent: Sent[];
 
-beforeEach(() => {
+beforeEach(async () => {
   for (const key of ENV_KEYS) delete process.env[key];
   process.env.R2_ACCOUNT_ID = "test-account";
   process.env.R2_ACCESS_KEY_ID2 = "primary-key";
@@ -138,10 +138,12 @@ beforeEach(() => {
   sent = [];
   setUsageStoreForTests(store);
   setClientFactoryForTests(() => fakeClient(sent));
+  await clearRateLimitCounters("storage:");
   resetLocalLimits();
 });
 
-afterEach(() => {
+afterEach(async () => {
+  await clearRateLimitCounters("storage:");
   setUsageStoreForTests(null);
   setClientFactoryForTests(null);
   resetLocalLimits();

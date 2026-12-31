@@ -1,12 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq, inArray } from "drizzle-orm";
 
-import { getDb } from "../server/db";
+import { makeAdminDb, type AdminDb } from "./testAdminDb";
 import { conversationMembers, conversations, messages, users } from "../drizzle/schema";
 import { appRouter } from "../server/routers";
 import type { TrpcContext } from "../server/_core/context";
 
-let db: NonNullable<Awaited<ReturnType<typeof getDb>>>;
+let db: AdminDb;
 const userIds: number[] = [];
 const conversationIds: number[] = [];
 let me: TrpcContext;
@@ -40,7 +40,7 @@ async function addMessage(conversationId: number, authorId: number, content: str
 }
 
 beforeAll(async () => {
-  db = (await getDb())!;
+  const _ad = makeAdminDb(); db = _ad.db;
   if (!db) throw new Error("no db");
   myId = await makeUser("Inbox me");
   otherId = await makeUser("Inbox other");

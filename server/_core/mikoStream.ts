@@ -388,6 +388,7 @@ async function streamAnswer(
     const stopped = controller.signal.aborted;
     const content = stopped ? latest.trim() || "Answer stopped." : result.content;
     const error = stopped ? "You stopped this answer." : result.error ?? null;
+    const navigatedTo = stopped ? null : (result.navigatedTo ?? null);
 
     const saveStartedAt = Date.now();
     send("activity", {
@@ -458,6 +459,7 @@ async function streamAnswer(
       activityEvents,
       timings,
       error,
+      navigatedTo,
     });
   } catch (caught) {
     console.error("[miko] stream failed", describeCause(caught));

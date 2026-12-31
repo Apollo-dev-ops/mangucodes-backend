@@ -6,11 +6,12 @@
  * says so instead of inventing a number.
  */
 
-import { and, desc, eq, gte, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { adminProcedure, router } from "./_core/trpc";
 import { getDb } from "./db";
+import { withServiceAccess } from "./_core/userScope";
 import {
   aiDailyUsage,
   aiFeedback,
@@ -27,6 +28,16 @@ import {
   roleAuditLog,
   sandboxExecutions,
   toolAuditLog,
+  users,
+  posts,
+  messages,
+  practiceSubmissions,
+  lessonProgress,
+  courseEnrollments,
+  githubOrgRequests,
+  discordRelayQueue,
+  slackRelayQueue,
+  slackEventDeliveries,
 } from "../drizzle/schema";
 import { MODEL_REGISTRY, setModelEnabled, persistModelEnabled } from "./ai/modelRegistry";
 import { isNvidiaConfigured } from "./_core/nvidia";
@@ -34,6 +45,9 @@ import { isGroqConfigured } from "./_core/groq";
 import { isToolAllowed } from "./aiSecurity";
 import { getAllTools } from "./miko/tools";
 import { LOCAL_EMBED_MODEL, nvidiaEmbedModelName } from "./embeddings";
+import { judgeProvider, judgeTimeoutMs } from "./judge";
+import { getGithubConfigurationStatus } from "./_core/github";
+import { storageConfigured } from "./storage";
 
 async function db() {
   const instance = await getDb();
@@ -213,7 +227,45 @@ export const platformRouter = router({
     return d.select().from(aiSecurityIncidents).orderBy(desc(aiSecurityIncidents.createdAt)).limit(200);
   }),
 
+  securityMonitoring: adminProcedure.query(async () => {
+    const { getSecurityMonitoringSummary } = await import("./_core/securityMonitoring");
+    return getSecurityMonitoringSummary(60);
+  }),
+
   integrations: router({
+    overview: adminProcedure.query(async () => {
+      const d = await db();
+      const [eventRows, discordQueueRows, slackQueueRows, slackInboundRows, orgPendingRows] = await Promise.all([
+        withServiceAccess(async () => await d.select({ status: integrationEvents.status, c: count() }).from(integrationEvents).groupBy(integrationEvents.status)),
+        withServiceAccess(async () => await d.select({ status: discordRelayQueue.status, c: count() }).from(discordRelayQueue).groupBy(discordRelayQueue.status)),
+        withServiceAccess(async () => await d.select({ status: slackRelayQueue.status, c: count() }).from(slackRelayQueue).groupBy(slackRelayQueue.status)),
+        withServiceAccess(async () => await d.select({ c: count() }).from(slackEventDeliveries)),
+        withServiceAccess(async () => await d.select({ c: count() }).from(githubOrgRequests).where(eq(githubOrgRequests.status, "pending"))),
+      ]);
+      const githubConfig = getGithubConfigurationStatus();
+      const slackMissing = ["SLACK_CLIENT_ID", "SLACK_CLIENT_SECRET", "SLACK_OAUTH_CALLBACK_URL", "SLACK_TOKEN_ENCRYPTION_KEY"].filter((key) => !(process.env[key] ?? "").trim());
+      const discordMissing = ["DISCORD_CLIENT_ID", "DISCORD_CLIENT_SECRET", "DISCORD_OAUTH_CALLBACK_URL", "DISCORD_TOKEN_ENCRYPTION_KEY"].filter((key) => !(process.env[key] ?? "").trim());
+      const voiceMissing = ["LIVEKIT_URL", "LIVEKIT_API_KEY", "LIVEKIT_API_SECRET"].filter((key) => !(process.env[key] ?? "").trim());
+      const services = [
+        { id: "github", name: "GitHub", configured: githubConfig.configured, inboundConfigured: Boolean((process.env.GITHUB_WEBHOOK_SECRET ?? "").trim()), missing: githubConfig.missing, note: "OAuth scope: read:user read:org. Organization access requests need admin review." },
+        { id: "slack", name: "Slack", configured: slackMissing.length === 0, inboundConfigured: Boolean((process.env.SLACK_SIGNING_SECRET ?? "").trim()), missing: slackMissing, note: "Two-way mirroring uses Slack signatures for inbound events." },
+        { id: "discord", name: "Discord", configured: discordMissing.length === 0, inboundConfigured: Boolean((process.env.DISCORD_INBOUND_SECRET ?? "").trim()), missing: discordMissing, note: "Inbound mirroring uses x-discord-secret. Bot token sends outbound messages." },
+        { id: "storage", name: "File storage", configured: storageConfigured(), inboundConfigured: false, missing: storageConfigured() ? [] : ["R2_* variables"], note: "Uploads support post, project, message and lesson attachments." },
+        { id: "ai", name: "AI providers", configured: isNvidiaConfigured() || isGroqConfigured(), inboundConfigured: false, missing: (isNvidiaConfigured() ? [] : ["NVIDIA_API_KEY"]).concat(isGroqConfigured() ? [] : ["GROQ_API_KEY"]), note: "Model registry and provider status live in the AI Platform area." },
+        { id: "voice", name: "Voice and study rooms", configured: voiceMissing.length === 0, inboundConfigured: false, missing: voiceMissing, note: "LiveKit powers meeting, voice, study and pair-programming rooms." },
+      ];
+      const toCounts = (rows: { status: string; c: number | string }[]) => ({ pending: Number(rows.find((row) => row.status === "pending")?.c ?? 0), failed: Number(rows.find((row) => row.status === "failed")?.c ?? 0), sent: Number(rows.find((row) => row.status === "sent")?.c ?? 0) });
+      return {
+        services,
+        queues: {
+          integrationEvents: { pending: Number(eventRows.find((row) => row.status === "pending")?.c ?? 0), failed: Number(eventRows.find((row) => row.status === "failed")?.c ?? 0), done: Number(eventRows.find((row) => row.status === "done")?.c ?? 0) },
+          discordRelay: toCounts(discordQueueRows),
+          slackRelay: toCounts(slackQueueRows),
+          slackInboundDeliveries: Number(slackInboundRows[0]?.c ?? 0),
+          pendingGithubOrgRequests: Number(orgPendingRows[0]?.c ?? 0),
+        },
+      };
+    }),
     list: adminProcedure
       .input(z.object({ status: z.enum(["pending", "done", "failed"]).optional() }).optional())
       .query(async ({ input }) => {
@@ -346,6 +398,93 @@ export const platformRouter = router({
     };
   }),
 
+  /** Phase 7: advanced platform analytics from real rows, admin only. */
+  analytics: router({
+    overview: adminProcedure.query(async () => {
+      const d = await db();
+      const now = Date.now();
+      const since7 = new Date(now - 7 * DAY_MS);
+      const since14 = new Date(now - 14 * DAY_MS);
+      const since30 = new Date(now - 30 * DAY_MS);
+      const [userRows, practiceRows, lessonRows, enrollmentRows, postRows, messageRows, newUserDayRows, lessonDayRows, submissionDayRows] = await Promise.all([
+        withServiceAccess(async () => await d.select({
+          total: sql<number>`count(*)::int`,
+          new7: sql<number>`count(*) filter (where ${users.createdAt} >= ${since7})::int`,
+          new30: sql<number>`count(*) filter (where ${users.createdAt} >= ${since30})::int`,
+          active7: sql<number>`count(*) filter (where ${users.lastSignedIn} >= ${since7})::int`,
+          active30: sql<number>`count(*) filter (where ${users.lastSignedIn} >= ${since30})::int`,
+        }).from(users)),
+        withServiceAccess(async () => await d.select({
+          total: sql<number>`count(*)::int`,
+          reviewed: sql<number>`count(*) filter (where ${practiceSubmissions.score} is not null)::int`,
+          avgScore: sql<number>`coalesce(avg(${practiceSubmissions.score}), 0)::float`,
+        }).from(practiceSubmissions)),
+        withServiceAccess(async () => await d.select({
+          total: sql<number>`count(*)::int`,
+          recent: sql<number>`count(*) filter (where ${lessonProgress.createdAt} >= ${since14})::int`,
+        }).from(lessonProgress)),
+        withServiceAccess(async () => await d.select({ total: sql<number>`count(*)::int` }).from(courseEnrollments)),
+        withServiceAccess(async () => await d.select({ total: sql<number>`count(*)::int` }).from(posts)),
+        withServiceAccess(async () => await d.select({ total: sql<number>`count(*)::int` }).from(messages)),
+        withServiceAccess(async () => await d
+          .select({ day: sql<string>`to_char(${users.createdAt}, 'YYYY-MM-DD')`, c: count() })
+          .from(users)
+          .where(gte(users.createdAt, since14))
+          .groupBy(sql`1`)),
+        withServiceAccess(async () => await d
+          .select({ day: sql<string>`to_char(${lessonProgress.createdAt}, 'YYYY-MM-DD')`, c: count() })
+          .from(lessonProgress)
+          .where(gte(lessonProgress.createdAt, since14))
+          .groupBy(sql`1`)),
+        withServiceAccess(async () => await d
+          .select({ day: sql<string>`to_char(${practiceSubmissions.createdAt}, 'YYYY-MM-DD')`, c: count() })
+          .from(practiceSubmissions)
+          .where(gte(practiceSubmissions.createdAt, since14))
+          .groupBy(sql`1`)),
+      ]);
+      const seriesFor = (rows: { day: string; c: number | string }[]) => {
+        const map = new Map(rows.map((row) => [row.day, Number(row.c)]));
+        const out: { date: string; count: number }[] = [];
+        for (let offset = 13; offset >= 0; offset -= 1) {
+          const key = new Date(now - offset * DAY_MS).toISOString().slice(0, 10);
+          out.push({ date: key, count: map.get(key) ?? 0 });
+        }
+        return out;
+      };
+      const user = userRows[0];
+      const practice = practiceRows[0];
+      const lesson = lessonRows[0];
+      return {
+        users: {
+          total: Number(user?.total ?? 0),
+          new7: Number(user?.new7 ?? 0),
+          new30: Number(user?.new30 ?? 0),
+          active7: Number(user?.active7 ?? 0),
+          active30: Number(user?.active30 ?? 0),
+        },
+        learning: {
+          lessonCompletions: Number(lesson?.total ?? 0),
+          recentLessonCompletions: Number(lesson?.recent ?? 0),
+          courseEnrollments: Number(enrollmentRows[0]?.total ?? 0),
+        },
+        practice: {
+          submissions: Number(practice?.total ?? 0),
+          reviewed: Number(practice?.reviewed ?? 0),
+          avgScore: Math.round(Number(practice?.avgScore ?? 0) * 10) / 10,
+        },
+        community: {
+          posts: Number(postRows[0]?.total ?? 0),
+          messages: Number(messageRows[0]?.total ?? 0),
+        },
+        series: {
+          newUsers: seriesFor(newUserDayRows),
+          lessonCompletions: seriesFor(lessonDayRows),
+          submissions: seriesFor(submissionDayRows),
+        },
+      };
+    }),
+  }),
+
   /** Placeholder-only documentation entry. Fine-tuning has no pipeline. */
   fineTuning: adminProcedure.query(() => ({
     implemented: false,
@@ -377,20 +516,21 @@ async function providerStatus() {
 }
 
 function judge0Status() {
-  const url = process.env.JUDGE0_URL ?? "https://ce.judge0.com";
+  const info = judgeProvider();
   return {
-    label: "Judge0 CE",
+    label: info.label,
     configured: true,
     urlHost: (() => {
       try {
-        return new URL(url).host;
+        return new URL(info.baseUrl).host;
       } catch {
         return "invalid";
       }
     })(),
+    provider: info.provider,
     // No timed probe runs from this procedure.
     connectivityTested: false,
     health: "external" as const,
-    timeoutMs: 20_000,
+    timeoutMs: judgeTimeoutMs(),
   };
 }

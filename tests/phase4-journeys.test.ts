@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { and, eq, inArray } from "drizzle-orm";
 
-import { getDb } from "../server/db";
+import { makeAdminDb, type AdminDb } from "./testAdminDb";
 import {
   clubEvents,
   eventRegistrations,
@@ -59,7 +59,7 @@ const unavailableResult: JudgeResult = {
   results: [],
 };
 
-let db: NonNullable<Awaited<ReturnType<typeof getDb>>>;
+let db: AdminDb;
 const userIds: number[] = [];
 const problemIds: number[] = [];
 const projectIds: number[] = [];
@@ -152,9 +152,9 @@ async function makeEvent(input: {
 }
 
 beforeAll(async () => {
-  const handle = await getDb();
-  if (!handle) throw new Error("test database is not configured");
-  db = handle;
+  const _ad = makeAdminDb();
+  db = _ad.db;
+  if (!db) throw new Error("test database is not configured");
 });
 
 afterAll(async () => {

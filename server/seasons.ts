@@ -39,7 +39,7 @@ export async function createSeason(input: { key: string; name: string; startsAt:
 export async function getSeasonalProgress(userId: number, seasonId: number) {
   const db = await getDb();
   if (!db) return 0;
-  const rows = await db.select().from(seasonalProgress).where(and(eq(seasonalProgress.userId, userId), eq(seasonalProgress.seasonId, seasonId))).limit(1);
+  const rows = await withServiceAccess(async () => await db.select().from(seasonalProgress).where(and(eq(seasonalProgress.userId, userId), eq(seasonalProgress.seasonId, seasonId))).limit(1));
   return rows[0]?.xp ?? 0;
 }
 

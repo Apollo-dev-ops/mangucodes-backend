@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, eq, inArray } from "drizzle-orm";
-import { getDb } from "../server/db";
+import { makeAdminDb, type AdminDb } from "./testAdminDb";
 import { notifications, posts, profiles, userBlocks, userFollows, users } from "../drizzle/schema";
 import { appRouter } from "../server/routers";
 import type { TrpcContext } from "../server/_core/context";
 
-let db: NonNullable<Awaited<ReturnType<typeof getDb>>>;
+let db: AdminDb;
 const userIds: number[] = [];
 let alice: TrpcContext;
 let bob: TrpcContext;
@@ -41,7 +41,7 @@ async function makeUser(name: string, isPrivate = false) {
 }
 
 beforeAll(async () => {
-  db = (await getDb())!;
+  const _ad = makeAdminDb(); db = _ad.db;
   if (!db) throw new Error("no db");
   const a = await makeUser("Alice");
   const b = await makeUser("Bob", true);

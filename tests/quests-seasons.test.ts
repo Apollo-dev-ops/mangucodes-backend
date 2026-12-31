@@ -1,19 +1,18 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq, inArray } from "drizzle-orm";
 
-import { getDb } from "../server/db";
+import { makeAdminDb } from "./testAdminDb";
 import { users, profiles, xpLedger, memberQuestProgress, quests, seasons, seasonalProgress } from "../drizzle/schema";
 import { awardXp } from "../server/rewards";
 import { ensureQuests, listQuestProgress, claimQuest } from "../server/quests";
 import { createSeason, getActiveSeason, listSeasons } from "../server/seasons";
 
-let db: NonNullable<Awaited<ReturnType<typeof getDb>>>;
+let db: ReturnType<typeof makeAdminDb>["db"];
 const userIds: number[] = [];
 const seasonIds: number[] = [];
 
 beforeAll(async () => {
-  db = (await getDb())!;
-  if (!db) throw new Error("no db");
+  db = makeAdminDb().db;
   await ensureQuests();
 });
 

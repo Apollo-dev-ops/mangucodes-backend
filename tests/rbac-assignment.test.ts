@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, eq, inArray } from "drizzle-orm";
-import { getDb } from "../server/db";
+import { makeAdminDb, type AdminDb } from "./testAdminDb";
 import { users, profiles, commonsCommunities, commonsCommunityMembers, roleDefinitions, roleAssignments, roleAuditLog } from "../drizzle/schema";
 import { appRouter } from "../server/routers";
 import type { TrpcContext } from "../server/_core/context";
 
-let db: NonNullable<Awaited<ReturnType<typeof getDb>>>;
+let db: AdminDb;
 const userIds: number[] = [];
 const communityIds: number[] = [];
 
@@ -29,7 +29,7 @@ async function makeUser(name: string, role: "user" | "admin" = "user") {
 }
 
 beforeAll(async () => {
-  db = (await getDb())!;
+  const _ad = makeAdminDb(); db = _ad.db;
   if (!db) throw new Error("no db");
   const o = await makeUser("Owner", "user");
   const a = await makeUser("Admin", "user");

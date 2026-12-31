@@ -14,6 +14,7 @@ import { PERMISSIONS, validatePermissions } from "./permissions";
 import { BUILTIN_ROLES, builtinRolesForScope } from "./roles";
 import { canAssignRole, isAssignmentActive, isExpired } from "./delegation";
 import { recordAuditEvent } from "../_core/auditLog";
+import { withServiceAccess } from "../_core/userScope";
 
 type Db = NonNullable<Awaited<ReturnType<typeof getDb>>>;
 
@@ -291,7 +292,7 @@ export const rbacRouter = router({
         }
         // Last-owner protection for community owner role.
         if (a.scopeType === "community" && a.scopeId && roleKey === "community.owner") {
-          const owners = await db.select().from(commonsCommunityMembers).where(and(eq(commonsCommunityMembers.communityId, a.scopeId), eq(commonsCommunityMembers.role, "owner"), eq(commonsCommunityMembers.status, "active")));
+          const owners = await withServiceAccess(async () => await db.select().from(commonsCommunityMembers).where(and(eq(commonsCommunityMembers.communityId, a.scopeId as number), eq(commonsCommunityMembers.role, "owner"), eq(commonsCommunityMembers.status, "active"))));
           if (owners.length <= 1) throw new TRPCError({ code: "BAD_REQUEST", message: "A community must keep at least one owner." });
         }
 
@@ -412,7 +413,7 @@ export const rbacRouter = router({
           return !!m && m.status === "active" && (m.role === "owner" || m.role === "admin");
         })();
         if (!allowed) throw new TRPCError({ code: "FORBIDDEN", message: "You do not have permission to view officials." });
-        const members = await db.select().from(commonsCommunityMembers).where(eq(commonsCommunityMembers.communityId, input.communityId));
+        const members = await withServiceAccess(async () => await db.select().from(commonsCommunityMembers).where(eq(commonsCommunityMembers.communityId, input.communityId)));
         return members;
       }),
 
@@ -427,7 +428,7 @@ export const rbacRouter = router({
         if (!actorIsManager) throw new TRPCError({ code: "FORBIDDEN", message: "You do not have permission to manage roles." });
         const actorIsOwner = platformAdmin || (!!actor && actor.status === "active" && actor.role === "owner");
         // Ownership rules
-        const members = await db.select().from(commonsCommunityMembers).where(eq(commonsCommunityMembers.communityId, input.communityId));
+        const members = await withServiceAccess(async () => await db.select().from(commonsCommunityMembers).where(eq(commonsCommunityMembers.communityId, input.communityId)));
         const target = members.find((m) => m.userId === input.userId);
         if (!target) throw new TRPCError({ code: "NOT_FOUND", message: "Member not found." });
         if ((input.role === "owner" || target.role === "owner") && !actorIsOwner) {
@@ -472,7 +473,7 @@ export const rbacRouter = router({
         const platformAdmin = ctx.user.role === "admin";
         const actorIsManager = platformAdmin || (!!actor && actor.status === "active" && (actor.role === "owner" || actor.role === "admin"));
         if (!actorIsManager) throw new TRPCError({ code: "FORBIDDEN", message: "You do not have permission to remove members." });
-        const members = await db.select().from(commonsCommunityMembers).where(eq(commonsCommunityMembers.communityId, input.communityId));
+        const members = await withServiceAccess(async () => await db.select().from(commonsCommunityMembers).where(eq(commonsCommunityMembers.communityId, input.communityId)));
         const target = members.find((m) => m.userId === input.userId);
         if (!target) throw new TRPCError({ code: "NOT_FOUND", message: "Member not found." });
         if (target.role === "owner") {
@@ -513,7 +514,7 @@ export const rbacRouter = router({
         const allowed = ctx.user.role === "admin" || !!(await getCommunityMembership(db, input.communityId, ctx.user.id))?.role?.match(/owner|admin/);
         if (!allowed) throw new TRPCError({ code: "FORBIDDEN", message: "You do not have permission." });
         const cutoff = new Date(Date.now() + input.withinDays * 86400000);
-        const members = await db.select().from(commonsCommunityMembers).where(eq(commonsCommunityMembers.communityId, input.communityId));
+        const members = await withServiceAccess(async () => await db.select().from(commonsCommunityMembers).where(eq(commonsCommunityMembers.communityId, input.communityId)));
         return members.filter((m) => m.expiresAt && new Date(m.expiresAt) <= cutoff);
       }),
   }),

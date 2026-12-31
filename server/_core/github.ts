@@ -185,7 +185,7 @@ export function createGithubAuthorizationUrl(state: string, challenge: string): 
   url.searchParams.set("client_id", config.clientId);
   url.searchParams.set("redirect_uri", config.callbackUrl);
   url.searchParams.set("state", state);
-  url.searchParams.set("scope", "read:user");
+  url.searchParams.set("scope", "read:user read:org");
   url.searchParams.set("code_challenge", challenge);
   url.searchParams.set("code_challenge_method", "S256");
   url.searchParams.set("allow_signup", "false");
@@ -849,7 +849,7 @@ export async function unlinkGithubAccount(userId: number) {
     }
   }
 
-  await withServiceAccess(() => db.delete(githubConnections).where(eq(githubConnections.id, connection.id)));
+  await withServiceAccess(async () => await db.delete(githubConnections).where(eq(githubConnections.id, connection.id)));
   await db.update(projects).set({
     repoUrl: null,
     githubRepoId: null,
@@ -869,4 +869,128 @@ export async function unlinkGithubAccount(userId: number) {
     ),
   ));
   return { disconnected: true, providerRevoked };
+}
+
+type GithubActivityCommit = { sha: string; html_url?: string; commit?: { message?: string; author?: { name?: string; date?: string } }; author?: { login?: string } | null };
+type GithubActivityBranch = { name: string; protected?: boolean; commit?: { sha?: string } };
+
+type GithubRepositoryInfo = {
+  full_name?: string;
+  description?: string | null;
+  default_branch?: string;
+  visibility?: string;
+  private?: boolean;
+  stargazers_count?: number;
+  open_issues_count?: number;
+  pushed_at?: string | null;
+  html_url?: string;
+};
+
+type GithubTeamInfo = { id: number; name: string; slug: string; privacy?: string; permission?: string; organization?: { login?: string } };
+
+async function githubRawJson<T>(url: string, token: string | null): Promise<{ status: number; data: T | null }> {
+  const response = await fetch(url, {
+    headers: {
+      Accept: "application/vnd.github+json",
+      "X-GitHub-Api-Version": GITHUB_API_VERSION,
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    signal: AbortSignal.timeout(12_000),
+  });
+  if (!response.ok) return { status: response.status, data: null };
+  return { status: response.status, data: (await response.json().catch(() => null)) as T | null };
+}
+
+async function optionalGithubUserToken(userId: number | null): Promise<string | null> {
+  if (!userId) return null;
+  if (!getGithubConfigurationStatus().configured) return null;
+  const db = await getDatabase();
+  const rows = await withServiceAccess(async () => await db.select().from(githubConnections).where(eq(githubConnections.userId, userId)).limit(1));
+  if (!rows[0]) return null;
+  return getValidGithubAccessToken(rows[0]);
+}
+
+/** Phase 7: live commits, branches and repository metadata for a linked project. */
+export async function getGithubRepositoryActivity(userId: number | null, owner: string, repo: string) {
+  if (!/^[A-Za-z0-9_.-]{1,100}$/.test(owner) || !/^[A-Za-z0-9_.-]{1,100}$/.test(repo) || owner === "." || repo === ".") {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "Enter a valid GitHub owner and repository name." });
+  }
+  const token = await optionalGithubUserToken(userId);
+  const base = `${GITHUB_API}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
+  const [info, commits, branches] = await Promise.all([
+    githubRawJson<GithubRepositoryInfo>(base, token),
+    githubRawJson<GithubActivityCommit[]>(`${base}/commits?per_page=10`, token),
+    githubRawJson<GithubActivityBranch[]>(`${base}/branches?per_page=20`, token),
+  ]);
+  if (info.status === 404) {
+    throw new TRPCError({ code: "NOT_FOUND", message: token ? "Repository not found or your GitHub account cannot see it." : "Repository not found. Connect GitHub to view private repositories." });
+  }
+  if (info.status === 401 || info.status === 403) {
+    throw new TRPCError({ code: "PRECONDITION_FAILED", message: "GitHub refused this request. Reconnect GitHub in Connected services and grant repository access." });
+  }
+  if (info.status >= 500 || !info.data) {
+    throw new TRPCError({ code: "BAD_GATEWAY", message: `GitHub returned ${info.status}. Try again later.` });
+  }
+  return {
+    repository: {
+      fullName: info.data.full_name ?? `${owner}/${repo}`,
+      description: info.data.description ?? null,
+      defaultBranch: info.data.default_branch ?? null,
+      visibility: info.data.visibility ?? (info.data.private ? "private" : "public"),
+      stars: info.data.stargazers_count ?? 0,
+      openIssues: info.data.open_issues_count ?? 0,
+      pushedAt: info.data.pushed_at ?? null,
+      htmlUrl: info.data.html_url ?? `https://github.com/${owner}/${repo}`,
+    },
+    commits: (Array.isArray(commits.data) ? commits.data : []).slice(0, 10).map((item) => ({
+      sha: String(item.sha ?? "").slice(0, 12),
+      message: String(item.commit?.message ?? "").split("\n")[0].slice(0, 200),
+      author: item.author?.login ?? item.commit?.author?.name ?? "Unknown",
+      date: item.commit?.author?.date ?? null,
+      url: item.html_url ?? null,
+    })),
+    branches: (Array.isArray(branches.data) ? branches.data : []).slice(0, 20).map((item) => ({
+      name: item.name,
+      protected: Boolean(item.protected),
+      sha: String(item.commit?.sha ?? "").slice(0, 12),
+    })),
+  };
+}
+
+/** Phase 7: GitHub teams and organization repositories for the connected user. */
+export async function getGithubTeams(userId: number) {
+  if (!getGithubConfigurationStatus().configured) {
+    throw new TRPCError({ code: "PRECONDITION_FAILED", message: "GitHub is not configured on this host." });
+  }
+  const db = await getDatabase();
+  const rows = await withServiceAccess(async () => await db.select().from(githubConnections).where(eq(githubConnections.userId, userId)).limit(1));
+  if (!rows[0]) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Connect GitHub in Connected services first." });
+  const token = await getValidGithubAccessToken(rows[0]);
+  const [teams, orgRepos] = await Promise.all([
+    githubRawJson<GithubTeamInfo[]>(`${GITHUB_API}/user/teams?per_page=50`, token),
+    githubRawJson<Array<{ full_name?: string; private?: boolean; description?: string | null; pushed_at?: string | null; html_url?: string }>>(`${GITHUB_API}/orgs/${ORGANIZATION_LOGIN}/repos?per_page=30&sort=updated`, token),
+  ]);
+  const scopeLimited = teams.status === 403 || orgRepos.status === 403;
+  return {
+    scopeLimited,
+    note: scopeLimited
+      ? "GitHub did not grant organization access. Reconnect GitHub in Connected services to approve the read:org scope."
+      : null,
+    teams: (Array.isArray(teams.data) ? teams.data : [])
+      .filter((team) => !team.organization?.login || team.organization.login.toLowerCase() === ORGANIZATION_LOGIN)
+      .map((team) => ({
+        id: team.id,
+        name: team.name,
+        slug: team.slug,
+        privacy: team.privacy ?? "closed",
+        permission: team.permission ?? "read",
+      })),
+    orgRepositories: (Array.isArray(orgRepos.data) ? orgRepos.data : []).map((item) => ({
+      fullName: item.full_name ?? "",
+      private: Boolean(item.private),
+      description: item.description ?? null,
+      pushedAt: item.pushed_at ?? null,
+      htmlUrl: item.html_url ?? null,
+    })),
+  };
 }

@@ -1,5 +1,6 @@
 import { eq, sql } from "drizzle-orm";
 import { getDb } from "./db";
+import { withServiceAccess } from "./_core/userScope";
 import { xpLedger, xpRules } from "../drizzle/schema";
 import { getActiveSeason, addSeasonalXp } from "./seasons";
 import { levelFor } from "../shared/levels";
@@ -34,6 +35,7 @@ export async function awardXp(input: AwardXpInput): Promise<AwardXpResult> {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
 
+  return withServiceAccess(async () => {
   let result: AwardXpResult;
 
   // Idempotency check first, so duplicate keys never need rule resolution.
@@ -117,37 +119,42 @@ export async function awardXp(input: AwardXpInput): Promise<AwardXpResult> {
   }
 
   return result;
+  });
 }
 
 export async function ledgerXpTotal(userId: number): Promise<number> {
   const db = await getDb();
   if (!db) return 0;
-  const rows = await db
-    .select({ total: sql<number>`coalesce(sum(${xpLedger.amount}), 0)` })
-    .from(xpLedger)
-    .where(eq(xpLedger.userId, userId));
-  return Number(rows[0]?.total ?? 0);
+  return withServiceAccess(async () => {
+    const rows = await db
+      .select({ total: sql<number>`coalesce(sum(${xpLedger.amount}), 0)` })
+      .from(xpLedger)
+      .where(eq(xpLedger.userId, userId));
+    return Number(rows[0]?.total ?? 0);
+  });
 }
 
 export async function reverseAward(entryId: number, reason: string, actorUserId: number): Promise<void> {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
-  const rows = await db.select().from(xpLedger).where(eq(xpLedger.id, entryId)).limit(1);
-  const original = rows[0];
-  if (!original) throw new Error("Entry not found");
-  if (original.reversedBy) throw new Error("Already reversed");
-  const inserted = await db
-    .insert(xpLedger)
-    .values({
-      userId: original.userId,
-      activityType: "adjustment",
-      activityRef: `reverse:${entryId}`,
-      amount: -original.amount,
-      category: "reversal",
-      idempotencyKey: `reverse:${entryId}`,
-      ruleVersion: original.ruleVersion,
-      metadata: { reason, actorUserId, originalEntryId: entryId },
-    })
-    .returning({ id: xpLedger.id });
-  await db.update(xpLedger).set({ reversedBy: inserted[0]?.id ?? null }).where(eq(xpLedger.id, entryId));
+  await withServiceAccess(async () => {
+    const rows = await db.select().from(xpLedger).where(eq(xpLedger.id, entryId)).limit(1);
+    const original = rows[0];
+    if (!original) throw new Error("Entry not found");
+    if (original.reversedBy) throw new Error("Already reversed");
+    const inserted = await db
+      .insert(xpLedger)
+      .values({
+        userId: original.userId,
+        activityType: "adjustment",
+        activityRef: `reverse:${entryId}`,
+        amount: -original.amount,
+        category: "reversal",
+        idempotencyKey: `reverse:${entryId}`,
+        ruleVersion: original.ruleVersion,
+        metadata: { reason, actorUserId, originalEntryId: entryId },
+      })
+      .returning({ id: xpLedger.id });
+    await db.update(xpLedger).set({ reversedBy: inserted[0]?.id ?? null }).where(eq(xpLedger.id, entryId));
+  });
 }

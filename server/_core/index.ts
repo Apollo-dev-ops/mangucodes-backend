@@ -186,7 +186,7 @@ async function startServer() {
   const jsonUpload = express.json({ limit: UPLOAD_JSON_LIMIT, verify: captureRawBody });
   const jsonWebhook = express.json({ limit: WEBHOOK_JSON_LIMIT, verify: captureRawBody });
   app.use((req, res, next) => {
-    const parser = isUploadBodyRoute(req.path) ? jsonUpload : (req.path.startsWith("/api/github/") || req.path.startsWith("/api/slack/")) ? jsonWebhook : jsonDefault;
+    const parser = isUploadBodyRoute(req.path) ? jsonUpload : (req.path.startsWith("/api/github/") || req.path.startsWith("/api/slack/") || req.path.startsWith("/api/discord/")) ? jsonWebhook : jsonDefault;
     parser(req, res, next);
   });
   app.use(express.urlencoded({ limit: DEFAULT_JSON_LIMIT, extended: true }));

@@ -19,6 +19,7 @@ Do not add raw hex values in screens.
 | `foreground` | `#08080B` | `#FFFFFF` | Primary text |
 | `secondaryText` | `#616164` | `#BFC3DC` | Secondary text |
 | `mutedText` | `#616164` | `#9298AB` | Muted metadata |
+| `muted` | `#5B6775` | `#9298AB` | Quiet metadata and caption text |
 | `border` | `#D9DEE7` | `#343746` | Lines and borders |
 | `primary` | `#1525C5` | `#A9B4FF` | Accent, links, selected state |
 | `primaryHover` | `#101DA5` | `#E9ECFF` | Accent hover / pressed |
@@ -47,9 +48,13 @@ Computed with the WCAG relative-luminance formula.
 | Dark `onPrimary` `#08080B` on `primary` `#A9B4FF` | 9.7:1 | AAA |
 | Dark `mutedText` `#9298AB` on `surface` `#15161D` | 6.0:1 | AA |
 | Dark `primary` `#A9B4FF` on `accentSurface` `#202A60` | 6.7:1 | AA |
+| Light `muted` `#5B6775` on `background` `#F1F4F7` | 5.2:1 | AA |
+| Light `muted` `#5B6775` on `surfaceSecondary` `#E9EDF3` | 4.9:1 | AA |
 
-Muted light text (`#7C8E9C` on `#F1F4F7`, about 3.1:1) is used only for
-large or decorative metadata. Body text uses `foreground` or `secondaryText`.
+Muted text was changed from `#7C8E9C` (about 3.1:1 on light) to `#5B6775`
+(5.2:1 on light background, 4.7:1 on the hover surface) so caption and
+metadata text meets WCAG AA in light theme. Dark theme muted `#9298AB` is
+6.3:1 on the dark surface.
 
 ## 2. Typography
 

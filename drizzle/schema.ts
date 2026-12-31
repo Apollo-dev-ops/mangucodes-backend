@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   bigint,
   boolean,
@@ -5,6 +6,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   serial,
   text,
   timestamp,
@@ -395,8 +397,9 @@ export const resources = pgTable("resources", {
       kind: varchar("kind", { length: 40 }).default("guide").notNull(),
       pinned: boolean("pinned").default(false).notNull(),
       tags: text("tags"),
-      popularity: integer("popularity").default(0).notNull()
-    });
+      popularity: integer("popularity").default(0).notNull(),
+      communityId: integer("communityId")
+    }, (table) => [index("resources_community_idx").on(table.communityId)]);
 export const legalDocuments = pgTable("legal_documents", {
       id: serial("id").primaryKey(),
       slug: varchar("slug", { length: 80 }).notNull(),
@@ -562,6 +565,8 @@ export const commonsCommunities = pgTable("commons_communities", {
       description: text("description"),
       visibility: text("visibility", { enum: ["public", "private", "invite"] }).default("public").notNull(),
       botsEnabled: boolean("botsEnabled").default(true).notNull(),
+      guidelines: text("guidelines"),
+      announcements: text("announcements").default("[]").notNull(),
       createdAt: timestamp("createdAt").defaultNow().notNull()
     });
 export const commonsCommunityMembers = pgTable("commons_community_members", {
@@ -651,7 +656,13 @@ export const messages = pgTable("commons_messages", {
       metadata: text("metadata"),
       createdAt: timestamp("createdAt").defaultNow().notNull(),
       updatedAt: timestamp("updatedAt")
-    });
+    }, (table) => [
+      // Matches migration 0051: one message per author and idempotency key.
+      uniqueIndex("commons_messages_idempotency_unique")
+        .on(table.authorId, table.idempotencyKey)
+        .where(sql`${table.idempotencyKey} is not null`),
+      index("messages_conversation_created_idx").on(table.conversationId, table.createdAt)
+    ]);
 export const messageReactions = pgTable("commons_message_reactions", {
       id: serial("id").primaryKey(),
       messageId: integer("messageId").notNull(),
@@ -719,6 +730,7 @@ export const moderationReports = pgTable("commons_moderation_reports", {
       reporterId: integer("reporterId").notNull(),
       targetType: text("targetType", { enum: ["message", "user", "community", "channel"] }).notNull(),
       targetId: integer("targetId").notNull(),
+      communityId: integer("communityId"),
       reason: text("reason").notNull(),
       status: text("status", { enum: ["open", "reviewing", "resolved", "dismissed"] }).default("open").notNull(),
       createdAt: timestamp("createdAt").defaultNow().notNull()
@@ -732,6 +744,21 @@ export const moderationActions = pgTable("commons_moderation_actions", {
       reason: text("reason").notNull(),
       createdAt: timestamp("createdAt").defaultNow().notNull()
     });
+export const moderationAppeals = pgTable("commons_moderation_appeals", {
+      id: serial("id").primaryKey(),
+      reportId: integer("reportId").notNull(),
+      userId: integer("userId").notNull(),
+      reason: text("reason").notNull(),
+      status: text("status", { enum: ["open", "upheld", "overturned", "dismissed"] }).default("open").notNull(),
+      resolutionNote: text("resolutionNote"),
+      resolvedBy: integer("resolvedBy"),
+      createdAt: timestamp("createdAt").defaultNow().notNull(),
+      resolvedAt: timestamp("resolvedAt")
+    }, (table) => [
+      uniqueIndex("moderation_appeals_open_unique").on(table.reportId, table.userId).where(sql`"status" = 'open'`),
+      index("moderation_appeals_report_idx").on(table.reportId),
+      index("moderation_appeals_user_idx").on(table.userId, table.createdAt)
+    ]);
 export const userBlocks = pgTable("commons_user_blocks", {
       id: serial("id").primaryKey(),
       blockerId: integer("blockerId").notNull(),
@@ -987,6 +1014,7 @@ export const liveRooms = pgTable(
         channelId: integer("channelId"),
         topic: varchar("topic", { length: 160 }),
         capacity: integer("capacity").default(25).notNull(),
+        kind: text("kind", { enum: ["meeting", "voice", "study", "pair"] }).default("meeting").notNull(),
         status: text("status", { enum: ["open", "closed"] }).default("open").notNull(),
         // The room conversation reuses commons_conversations and commons_messages.
         conversationId: integer("conversationId"),
@@ -996,7 +1024,8 @@ export const liveRooms = pgTable(
         uniqueIndex("live_rooms_name_unique").on(table.name),
         uniqueIndex("live_rooms_room_id_unique").on(table.roomId),
         index("live_rooms_created_by_idx").on(table.createdBy),
-        index("live_rooms_community_idx").on(table.communityId)
+        index("live_rooms_community_idx").on(table.communityId),
+        index("live_rooms_kind_status_idx").on(table.kind, table.status)
       ]
     );
 
@@ -1452,6 +1481,19 @@ export const githubIssues = pgTable(
       },
       (table) => [uniqueIndex("github_issues_project_number_unique").on(table.projectId, table.number)]
     );
+export const githubOrgRequests = pgTable("github_org_requests", {
+      id: serial("id").primaryKey(),
+      userId: integer("userId").notNull(),
+      message: text("message"),
+      status: text("status", { enum: ["pending", "approved", "rejected"] }).default("pending").notNull(),
+      reviewedBy: integer("reviewedBy"),
+      reviewNote: text("reviewNote"),
+      createdAt: timestamp("createdAt").defaultNow().notNull(),
+      reviewedAt: timestamp("reviewedAt")
+    }, (table) => [
+      uniqueIndex("github_org_requests_pending_unique").on(table.userId).where(sql`"status" = 'pending'`),
+      index("github_org_requests_status_idx").on(table.status, table.createdAt)
+    ]);
 export const kanbanCards = pgTable(
       "kanban_cards",
       {
@@ -1852,6 +1894,7 @@ export const idempotencyKeys = pgTable(
     expiresAt: timestamp("expiresAt", { withTimezone: true }).notNull(),
   },
   (table) => [
+    primaryKey({ columns: [table.scope, table.key] }),
     index("idempotency_keys_expires_idx").on(table.expiresAt),
   ],
 );

@@ -1,5 +1,6 @@
 import { router, protectedProcedure, adminProcedure } from "./_core/trpc";
 import { getDb } from "./db";
+import { withServiceAccess } from "./_core/userScope";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { eq, desc, and, inArray } from "drizzle-orm";
@@ -23,7 +24,7 @@ export const judgeRouter = router({
       if (input?.submissionId) {
         // Non-admins may only view evaluations for their own submissions.
         if (!isAdmin) {
-          const [sub] = await db.select().from(practiceSubmissions).where(eq(practiceSubmissions.id, input.submissionId)).limit(1);
+          const [sub] = await withServiceAccess(async () => await db.select().from(practiceSubmissions).where(eq(practiceSubmissions.id, input.submissionId!)).limit(1));
           if (!sub || sub.userId !== ctx.user.id) throw new TRPCError({ code: "FORBIDDEN" });
         }
         return db.select().from(judgeEvaluations).where(eq(judgeEvaluations.submissionId, input.submissionId));
@@ -41,7 +42,7 @@ export const judgeRouter = router({
       if (!row) throw new TRPCError({ code: "NOT_FOUND" });
       const isAdmin = ctx.user.role === "admin";
       if (!isAdmin) {
-        const [sub] = await db.select().from(practiceSubmissions).where(eq(practiceSubmissions.id, row.submissionId)).limit(1);
+        const [sub] = await withServiceAccess(async () => await db.select().from(practiceSubmissions).where(eq(practiceSubmissions.id, row.submissionId)).limit(1));
         if (!sub || sub.userId !== ctx.user.id) throw new TRPCError({ code: "FORBIDDEN" });
       }
       return row;
@@ -56,7 +57,7 @@ export const judgeRouter = router({
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
-      const [sub] = await db.select().from(practiceSubmissions).where(eq(practiceSubmissions.id, input.submissionId)).limit(1);
+      const [sub] = await withServiceAccess(async () => await db.select().from(practiceSubmissions).where(eq(practiceSubmissions.id, input.submissionId!)).limit(1));
       if (!sub) throw new TRPCError({ code: "NOT_FOUND", message: "Submission not found." });
       if (sub.userId !== ctx.user.id && ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN" });
 
@@ -101,7 +102,7 @@ export const judgeRouter = router({
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
       const [evalRow] = await db.select().from(judgeEvaluations).where(eq(judgeEvaluations.id, input.evaluationId)).limit(1);
       if (!evalRow) throw new TRPCError({ code: "NOT_FOUND", message: "Evaluation not found." });
-      const [sub] = await db.select().from(practiceSubmissions).where(eq(practiceSubmissions.id, evalRow.submissionId)).limit(1);
+      const [sub] = await withServiceAccess(async () => await db.select().from(practiceSubmissions).where(eq(practiceSubmissions.id, evalRow.submissionId)).limit(1));
       if (!sub || sub.userId !== ctx.user.id) throw new TRPCError({ code: "FORBIDDEN" });
 
       // One open appeal per evaluation and user. Resolved appeals may be reopened

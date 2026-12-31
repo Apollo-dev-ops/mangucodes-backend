@@ -2,7 +2,7 @@ import { useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 
-import { BackBar, Badge, Button, Card, EmptyState, ErrorView, Field, LoadingView, Screen, Segmented, Txt } from "@/components/kit";
+import { BackBar, Badge, Button, Card, EmptyState, ErrorView, Field, LoadingView, Screen, Segmented, Txt, useFocusState } from "@/components/kit";
 import { CommonsRail } from "@/components/commons-rail";
 import { useAuth } from "@/hooks/use-auth";
 import { useDesignColors } from "@/hooks/use-design-colors";
@@ -16,30 +16,50 @@ type RoomSummary = {
   topic?: string | null;
   visibility: "public" | "private";
   status: "open" | "closed";
+  kind?: "meeting" | "voice" | "study" | "pair" | null;
 };
+
+const ROOM_KINDS = [
+  { value: "meeting", label: "Meeting" },
+  { value: "voice", label: "Voice" },
+  { value: "study", label: "Study" },
+  { value: "pair", label: "Pair" },
+] as const;
+
+function kindLabel(kind?: string | null) {
+  if (kind === "voice") return "Voice";
+  if (kind === "study") return "Study";
+  if (kind === "pair") return "Pair coding";
+  return "Meeting";
+}
 
 function RoomRow({ room, onOpen }: { room: RoomSummary; onOpen: () => void }) {
   const C = useDesignColors();
+  const { focused, focusProps } = useFocusState();
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`Open room ${room.name}`}
-      onPress={onOpen}
-      style={({ pressed }) => ({
-        padding: 12,
-        borderRadius: 12,
-        borderWidth: 1,
-        borderColor: C.line,
-        backgroundColor: pressed ? C.hover : C.surface,
-        gap: 3,
-      })}
-    >
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-        <Txt variant="bodyBold" style={{ flex: 1 }} numberOfLines={1}>{room.name}</Txt>
-        <Badge label={room.visibility === "private" ? "Private" : "Open"} tone={room.visibility === "private" ? "warning" : "success"} />
-      </View>
-      {room.topic ? <Txt variant="caption" color={C.muted} numberOfLines={1}>{room.topic}</Txt> : null}
-    </Pressable>
+    <View className="focus-within:outline-2 focus-within:outline-offset-2" style={{ borderRadius: 12 }}>
+      <Pressable
+        {...focusProps}
+        accessibilityRole="button"
+        accessibilityLabel={`Open room ${room.name}`}
+        onPress={onOpen}
+        style={({ pressed }) => ({
+          padding: 12,
+          borderRadius: 12,
+          borderWidth: focused ? 2 : 1,
+          borderColor: focused ? C.cobalt : C.line,
+          backgroundColor: pressed ? C.hover : C.surface,
+          gap: 3,
+        })}
+      >
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <Txt variant="bodyBold" style={{ flex: 1 }} numberOfLines={1}>{room.name}</Txt>
+          <Badge label={kindLabel(room.kind)} tone="info" />
+          <Badge label={room.visibility === "private" ? "Private" : "Open"} tone={room.visibility === "private" ? "warning" : "success"} />
+        </View>
+        {room.topic ? <Txt variant="caption" color={C.muted} numberOfLines={1}>{room.topic}</Txt> : null}
+      </Pressable>
+    </View>
   );
 }
 
@@ -56,6 +76,7 @@ export default function LiveRoomsHub() {
   const [name, setName] = useState("");
   const [topic, setTopic] = useState("");
   const [visibility, setVisibility] = useState<"public" | "private">("public");
+  const [kind, setKind] = useState<"meeting" | "voice" | "study" | "pair">("meeting");
   const [passcode, setPasscode] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
   const [recent, setRecent] = useState<LiveRoomEntry[]>([]);
@@ -80,6 +101,7 @@ export default function LiveRoomsHub() {
         name: trimmed,
         topic: topic.trim() || undefined,
         visibility,
+        kind,
         passcode: visibility === "private" ? passcode.trim() : undefined,
       });
       setName("");
@@ -107,7 +129,7 @@ export default function LiveRoomsHub() {
         <Txt variant="label" color={C.cobalt}>COMMONS</Txt>
         <Txt variant="display" style={{ marginTop: 4 }}>Live Rooms</Txt>
         <Txt variant="body" color={C.muted} style={{ marginTop: 6 }}>
-          Meet in a real room with audio, video, screen share, room chat and shared notes.
+          Pick a meeting room, a voice room, a study room with a focus timer, or a pair-programming room with the shared editor.
         </Txt>
       </View>
 
@@ -124,6 +146,14 @@ export default function LiveRoomsHub() {
         <Txt variant="bodyBold">Start a room</Txt>
         <Field value={name} onChangeText={setName} placeholder="Room name, for example System Design Jam" accessibilityLabel="Room name" />
         <Field value={topic} onChangeText={setTopic} placeholder="Topic (optional)" accessibilityLabel="Room topic" />
+        <Txt variant="caption" color={C.muted}>Room kind</Txt>
+        <Segmented
+          options={ROOM_KINDS.map((item) => ({ value: item.value, label: item.label }))}
+          value={kind}
+          onChange={(value) => setKind(value as "meeting" | "voice" | "study" | "pair")}
+          style={{ alignSelf: "stretch" }}
+        />
+        <Txt variant="caption" color={C.muted}>Visibility</Txt>
         <Segmented
           options={[
             { value: "public", label: "Public" },

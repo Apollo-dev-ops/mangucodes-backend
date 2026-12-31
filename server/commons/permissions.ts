@@ -2,6 +2,7 @@ import { and, eq, inArray, ne, or } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 
 import { getDb } from "../db";
+import { withServiceAccess } from "../_core/userScope";
 import {
   commonsCommunities,
   commonsCommunityMembers,
@@ -20,6 +21,126 @@ export type PlatformRole = "user" | "admin";
 
 export const COMMUNITY_MANAGE_ROLES = ["owner", "admin"] as const;
 export const COMMUNITY_MODERATE_ROLES = ["owner", "admin", "moderator"] as const;
+
+/**
+ * Phase 5: one list of permission scopes for the three authorities in Commons.
+ * Procedures call the assertions below instead of repeating role checks.
+ */
+export const PERMISSION_SCOPES = {
+  platform: [
+    "platform.admin",
+    "platform.analytics.read",
+    "platform.integrations.manage",
+    "platform.moderation.resolve",
+    "platform.audit.read",
+  ],
+  community: [
+    "community.view",
+    "community.manage",
+    "community.home.manage",
+    "community.members.manage",
+    "community.moderate",
+    "community.channels.manage",
+    "community.appeals.resolve",
+  ],
+  channel: ["channel.read", "channel.write", "channel.moderate", "channel.manage"],
+} as const;
+
+export type PlatformScope = (typeof PERMISSION_SCOPES.platform)[number];
+export type CommunityScope = (typeof PERMISSION_SCOPES.community)[number];
+export type ChannelScope = (typeof PERMISSION_SCOPES.channel)[number];
+
+type Actor = { id: number; role: string } | null | undefined;
+
+export function hasPlatformPermission(user: Actor, scope: PlatformScope): boolean {
+  if (!user) return false;
+  if (user.role === "admin") return true;
+  return false;
+}
+
+export async function hasCommunityPermission(db: Db, communityId: number, user: Actor, scope: CommunityScope): Promise<boolean> {
+  if (!user) return false;
+  if (hasPlatformPermission(user, "platform.admin")) return true;
+  if (scope === "community.view") {
+    const rows = await withServiceAccess(async () => await db
+      .select({ visibility: commonsCommunities.visibility, id: commonsCommunities.id })
+      .from(commonsCommunities)
+      .where(eq(commonsCommunities.id, communityId))
+      .limit(1));
+    if (!rows[0]) return false;
+    if (rows[0].visibility === "public") return true;
+    return hasCommunityRole(db, communityId, user.id, ["owner", "admin", "moderator", "mentor", "contributor", "member", "guest"]);
+  }
+  if (scope === "community.manage" || scope === "community.home.manage" || scope === "community.members.manage" || scope === "community.channels.manage") {
+    return canManageCommunity(db, communityId, user.id, user.role);
+  }
+  if (scope === "community.moderate" || scope === "community.appeals.resolve") {
+    return canModerateCommunity(db, communityId, user.id, user.role);
+  }
+  return false;
+}
+
+export async function assertCommunityPermission(db: Db, communityId: number, user: Actor, scope: CommunityScope): Promise<void> {
+  const allowed = await hasCommunityPermission(db, communityId, user, scope);
+  if (!allowed) throw new TRPCError({ code: "FORBIDDEN", message: `Missing permission: ${scope}.` });
+}
+
+export async function hasChannelPermission(db: Db, channelId: number, user: Actor, scope: ChannelScope): Promise<boolean> {
+  if (!user) return false;
+  const channel = await getChannel(db, channelId);
+  if (!channel) return false;
+  if (hasPlatformPermission(user, "platform.admin")) return true;
+  const manager = channel.communityId ? await canManageCommunity(db, channel.communityId, user.id, user.role) : false;
+  const moderator = channel.communityId ? await canModerateCommunity(db, channel.communityId, user.id, user.role) : false;
+  const member = await isChannelMember(db, channel.id, user.id);
+  if (scope === "channel.manage") return manager;
+  if (scope === "channel.moderate") return manager || moderator;
+  if (scope === "channel.write") return channel.visibility === "public" || member || moderator || manager;
+  if (scope === "channel.read") return channel.visibility === "public" || member || manager;
+  return false;
+}
+
+export async function assertChannelPermission(db: Db, channelId: number, user: Actor, scope: ChannelScope): Promise<void> {
+  const allowed = await hasChannelPermission(db, channelId, user, scope);
+  if (!allowed) throw new TRPCError({ code: "FORBIDDEN", message: `Missing permission: ${scope}.` });
+}
+
+/** Resolve the community a moderation target belongs to, when there is one. */
+export async function moderationCommunityId(db: Db, targetType: string, targetId: number): Promise<number | null> {
+  if (targetType === "community") return targetId;
+  if (targetType === "channel") {
+    const rows = await withServiceAccess(async () => await db
+      .select({ communityId: channels.communityId })
+      .from(channels)
+      .where(eq(channels.id, targetId))
+      .limit(1));
+    return rows[0]?.communityId ?? null;
+  }
+  if (targetType === "message") {
+    const rows = await withServiceAccess(async () => await db
+      .select({ channelId: conversations.channelId })
+      .from(messages)
+      .innerJoin(conversations, eq(messages.conversationId, conversations.id))
+      .where(eq(messages.id, targetId))
+      .limit(1));
+    const channelId = rows[0]?.channelId ?? null;
+    if (!channelId) return null;
+    const ch = await getChannel(db, channelId);
+    return ch?.communityId ?? null;
+  }
+  return null;
+}
+
+/** Author of a message report target, used to decide who may appeal. */
+export async function moderationTargetAuthorId(db: Db, targetType: string, targetId: number): Promise<number | null> {
+  if (targetType !== "message") return null;
+  const rows = await withServiceAccess(async () => await db
+    .select({ authorId: messages.authorId })
+    .from(messages)
+    .where(eq(messages.id, targetId))
+    .limit(1));
+  return rows[0]?.authorId ?? null;
+}
 
 /**
  * Batch 1, item 9: the fixed maximum number of people in a group conversation,
@@ -51,11 +172,11 @@ export function isCommonsProfileVisible(
 }
 
 export async function getCommunityMembership(db: Db, communityId: number, userId: number) {
-  const rows = await db
+  const rows = await withServiceAccess(async () => await db
     .select()
     .from(commonsCommunityMembers)
     .where(and(eq(commonsCommunityMembers.communityId, communityId), eq(commonsCommunityMembers.userId, userId)))
-    .limit(1);
+    .limit(1));
   return rows[0] ?? null;
 }
 
@@ -72,10 +193,10 @@ export async function hasCommunityRole(db: Db, communityId: number, userId: numb
 
 /** Community ids where the user is an active member. Used for visibility filters. */
 export async function activeCommunityIds(db: Db, userId: number): Promise<number[]> {
-  const rows = await db
+  const rows = await withServiceAccess(async () => await db
     .select({ communityId: commonsCommunityMembers.communityId })
     .from(commonsCommunityMembers)
-    .where(and(eq(commonsCommunityMembers.userId, userId), eq(commonsCommunityMembers.status, "active")));
+    .where(and(eq(commonsCommunityMembers.userId, userId), eq(commonsCommunityMembers.status, "active"))));
   return rows.map((row) => row.communityId);
 }
 
@@ -90,16 +211,16 @@ export async function canModerateCommunity(db: Db, communityId: number, userId: 
 }
 
 export async function isChannelMember(db: Db, channelId: number, userId: number): Promise<boolean> {
-  const rows = await db
+  const rows = await withServiceAccess(async () => await db
     .select()
     .from(channelMembers)
     .where(and(eq(channelMembers.channelId, channelId), eq(channelMembers.userId, userId)))
-    .limit(1);
+    .limit(1));
   return rows.length > 0;
 }
 
 export async function getChannel(db: Db, channelId: number) {
-  const rows = await db.select().from(channels).where(eq(channels.id, channelId)).limit(1);
+  const rows = await withServiceAccess(async () => await db.select().from(channels).where(eq(channels.id, channelId)).limit(1));
   return rows[0] ?? null;
 }
 
@@ -158,25 +279,25 @@ export function directConversationKey(a: number, b: number): string {
 
 /** The single direct conversation for a participant pair, or null. */
 export async function getDirectConversation(db: Db, a: number, b: number) {
-  const rows = await db
+  const rows = await withServiceAccess(async () => await db
     .select()
     .from(conversations)
     .where(and(eq(conversations.kind, "direct"), eq(conversations.dmKey, directConversationKey(a, b))))
-    .limit(1);
+    .limit(1));
   return rows[0] ?? null;
 }
 
 export async function isConversationMember(db: Db, conversationId: number, userId: number): Promise<boolean> {
-  const rows = await db
+  const rows = await withServiceAccess(async () => await db
     .select()
     .from(conversationMembers)
     .where(and(eq(conversationMembers.conversationId, conversationId), eq(conversationMembers.userId, userId)))
-    .limit(1);
+    .limit(1));
   return rows.length > 0;
 }
 
 export async function getConversation(db: Db, conversationId: number) {
-  const rows = await db.select().from(conversations).where(eq(conversations.id, conversationId)).limit(1);
+  const rows = await withServiceAccess(async () => await db.select().from(conversations).where(eq(conversations.id, conversationId)).limit(1));
   return rows[0] ?? null;
 }
 
@@ -275,7 +396,7 @@ export async function hasDeclinedParticipant(db: Db, conversationId: number, use
 }
 
 export async function assertMessageAccess(db: Db, messageId: number, userId: number, platformRole?: string): Promise<{ conversationId: number }> {
-  const rows = await db.select().from(messages).where(eq(messages.id, messageId)).limit(1);
+  const rows = await withServiceAccess(async () => await db.select().from(messages).where(eq(messages.id, messageId)).limit(1));
   if (!rows[0]) throw new TRPCError({ code: "NOT_FOUND", message: "Message not found." });
   const conversationId = rows[0].conversationId;
   await assertConversationRead(db, conversationId, userId, platformRole);
@@ -294,16 +415,16 @@ export async function assertChannelAccess(db: Db, channelId: number, userId: num
 
 export async function validateDirectTarget(db: Db, actorId: number, targetId: number): Promise<void> {
   if (actorId === targetId) throw new TRPCError({ code: "BAD_REQUEST", message: "Cannot message yourself." });
-  const rows = await db.select().from(users).where(eq(users.id, targetId)).limit(1);
+  const rows = await withServiceAccess(async () => await db.select().from(users).where(eq(users.id, targetId)).limit(1));
   if (!rows[0]) throw new TRPCError({ code: "NOT_FOUND", message: "User not found." });
   // Block check in both directions: a user who blocked the actor also cannot
   // be messaged, and a blocker cannot start a conversation either.
-  const blocks = await db.select().from(userBlocks).where(
+  const blocks = await withServiceAccess(async () => await db.select().from(userBlocks).where(
     or(
       and(eq(userBlocks.blockerId, targetId), eq(userBlocks.blockedId, actorId)),
       and(eq(userBlocks.blockerId, actorId), eq(userBlocks.blockedId, targetId)),
     ),
-  ).limit(1);
+  ).limit(1));
   if (blocks[0]) throw new TRPCError({ code: "FORBIDDEN", message: "You cannot message this user." });
 }
 

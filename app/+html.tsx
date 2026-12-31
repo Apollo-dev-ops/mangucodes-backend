@@ -20,7 +20,7 @@ export default function Root({ children }: PropsWithChildren) {
         <ScrollViewStyleReset />
         {headNodes}
         <script dangerouslySetInnerHTML={{ __html: BOOT_THEME_SCRIPT }} />
-        <style dangerouslySetInnerHTML={{ __html: `body{background-color:#F1F4F7;} html[data-theme="dark"] body{background-color:#08080B;} @media (prefers-reduced-motion: reduce){*{animation-duration:0.01ms !important;animation-iteration-count:1 !important;transition-duration:0.01ms !important;scroll-behavior:auto !important;}}` }} />
+        <style dangerouslySetInnerHTML={{ __html: `body{background-color:#F1F4F7;} html[data-theme="dark"] body{background-color:#08080B;} *:focus-visible{outline:2px solid currentColor;outline-offset:2px;} @media (prefers-reduced-motion: reduce){*{animation-duration:0.01ms !important;animation-iteration-count:1 !important;transition-duration:0.01ms !important;scroll-behavior:auto !important;}}` }} />
       </head>
       <body {...bodyAttributes}>
         {children}

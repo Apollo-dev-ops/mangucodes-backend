@@ -155,3 +155,19 @@ Updated exit gate:
 Not measured, therefore not claimed: colour contrast, VoiceOver/TalkBack
 output, keyboard traversal of a full screen, reduced motion, and native
 rendering.
+
+## 9. Closure update — 2026-12-30: P5-00 export and recovery check
+
+| Gate item | Result | Evidence |
+|---|---|---|
+| P5-00 `expo export` failure | **CLOSED on the current install.** Plain `npx expo export --platform web --output-dir /tmp/web-export-ws-test` exits 0 and writes the route set. `@expo/cli` resolves its own nested `ws@8.18.3`; the root has `ws@7.5.10`. No lockfile change was needed. | Command run in this workspace. A clean install from the lockfile was not rerun. |
+| Network interruption and recovery | **Server-side recovery verified.** The transport is the authorised tRPC poll (no Supabase Realtime subscription for private chat). A new integration test sends messages while the reader is offline and proves the next poll returns them in order with no duplicates, and an idempotent resend does not add a copy. | `tests/phase4-concurrency-settings.test.ts` — "polling recovery after a disconnect" passes. A device-level network drop is still not tested. |
+| Accessibility | P5-01…P5-06 stay closed from §8. Colour contrast is now computed from the tokens. One failure was found and fixed: light `muted` was `#7C8E9C` (3.07:1 on `#F1F4F7`); it is now `#5B6775` (5.22:1 on `#F1F4F7`, 4.91:1 on `#E9EDF3`, 4.73:1 on the hover surface). Dark muted `#9298AB` is 6.27:1 on the dark surface. Screen-reader output is still not tested with VoiceOver/TalkBack. | WCAG relative-luminance calculation; token change in `theme.config.js` and `constants/design.ts`; documented in `docs/DESIGN_SYSTEM.md`. A fresh web export exits 0. No new Chromium screenshot was taken. |
+| Native platforms | Still **BLOCKED**: no Android or iOS device or build environment. | Unchanged. |
+| Performance baselines | Web landing baseline from §4. No new baseline was measured in this round. | Unchanged. |
+| Dependency audit | Ran `npm audit --omit=dev`. Fixed high advisories: `node-forge` 1.4.4 → 1.7.0 (via `pnpm.overrides`), tRPC 11.7.2 → 11.37.2, `drizzle-orm` 0.44.7 → 0.45.4. Before: 13 advisories (7 high). After: 8 advisories, 2 high. The 2 high are `css-select` and `domutils` under `react-native-svg@15.16.0`; the fixed versions need a major `css-select` change that `react-native-svg` does not declare. `npm audit` also reports 6 moderate advisories in Expo tooling packages. | `npm audit --omit=dev`; `pnpm install --frozen-lockfile` succeeds; `tsc --noEmit` exits 0; full suite 102 files / 821 tests pass. |
+
+Updated exit gate: the code-verifiable Phase 5 items pass (accessibility
+rendered fixes, P5-00 export, server-side recovery). The native-device gate and
+the unmeasured contrast/screen-reader checks still fail or remain partial, so
+Phase 5 is **not complete** on device evidence.

@@ -7,13 +7,13 @@ GitHub is an optional repository-linking provider, not a ManguCodes sign-in meth
 Create a GitHub App for ManguCodes. Set its **User authorization callback URL** to:
 
 ```text
-https://mangucodes-rklqjszt.manus.space/api/github/oauth/callback
+https://mangucodes-production.up.railway.app/api/github/oauth/callback
 ```
 
 Set the App's **Setup URL** to:
 
 ```text
-https://mangucodes-rklqjszt.manus.space/api/github/install/callback
+https://mangucodes-production.up.railway.app/api/github/install/callback
 ```
 
 The callback URL is for GitHub account authorization. The setup URL is for personal-account or organization App installations. If the published ManguCodes domain changes, update both GitHub App URLs and `GITHUB_OAUTH_CALLBACK_URL` together. Keep the callback URL exact and do not add query parameters. The user authorization flow uses a random one-use state and PKCE; the setup callback's `installation_id` is not trusted on its own and must be confirmed against the linked user's GitHub authorization.
@@ -54,6 +54,28 @@ Rotate the GitHub App client secret through GitHub and update `GITHUB_APP_CLIENT
 ## Disconnect behavior
 
 Disconnecting GitHub attempts to revoke the GitHub App authorization, deletes the stored connection and encrypted tokens, and removes private/internal GitHub associations from the user's projects. Public project links remain. If provider revocation cannot be confirmed, the app still removes its local connection and tells the user how to remove the ManguCodes authorization from GitHub's account settings. GitHub App installations are managed separately in GitHub and are not automatically uninstalled by disconnecting a user's linked identity.
+
+## Live configuration status (2026-12-30)
+
+The production host is `https://mangucodes-production.up.railway.app`. The old
+`mangucodes-backend-production.up.railway.app` host returns 404 and must not be
+used in `GITHUB_OAUTH_CALLBACK_URL`, the GitHub App registration, or `eas.json`.
+
+Live checks on 2026-12-30:
+
+- The GitHub App `mangucodes` exists and answers from the GitHub API.
+- A token-endpoint probe with the configured client id, client secret and
+  callback returned `bad_verification_code`. GitHub accepted the credentials;
+  the probe used a deliberately invalid code.
+- The authorize URL returns 302 to the GitHub login page.
+- The deployed callback route answers 400 with the expected expiry message for
+  an invalid state, so the route is present.
+
+Still unverified: a full user authorization and GitHub App installation need a
+person to sign in at GitHub. The GitHub App registration callback URL and the
+Railway `GITHUB_OAUTH_CALLBACK_URL` variable must be updated by an owner if they
+still name the old host. The repository `.env` and `eas.json` preview URL now
+point at the live host.
 
 ## Migration and verification status
 

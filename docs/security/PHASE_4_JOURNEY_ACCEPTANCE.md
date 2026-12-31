@@ -258,3 +258,91 @@ Updated exit gate:
 
 Phase 4 remains **not complete**, now because of R-17 and the uncovered live
 integrations, not because of the four journeys.
+
+## 7. Closure update — 2026-12-30: judge HTTP path, duplicate writes and settings
+
+The remaining local gaps recorded in section 3 and by the council review (C-4)
+are now covered by automated tests against the local database and a local HTTP
+server. No external service was called.
+
+| Gap | Change | Evidence |
+|---|---|---|
+| C-4 judge HTTP path | `server/judge.ts` reads `JUDGE0_URL` and optional `JUDGE0_TIMEOUT_MS` at request time. New `tests/judge-http.test.ts` drives the real `judgeCode` over HTTP to a local server. | 3 tests pass: base64 source/input and per-case results; one retry after a 500 provider error; both attempts time out and return `unavailable`. |
+| Duplicate message send | Migration `0051_message_idempotency_unique.sql` adds a partial unique index on `commons_messages` (`authorId`, `idempotencyKey`) where the key is not null. `commons.messages.send` returns the existing row on a unique conflict. | `tests/phase4-concurrency-settings.test.ts`: two parallel sends with one key return one id and one row; a retry returns the same id; a new key creates a second row. |
+| Duplicate event registration | Existing unique target verified under concurrency. | Same file: two parallel registers by one member store one row; two members racing for the last seat produce one success and one rejection. |
+| Profile and notification settings | Existing procedures verified end to end. | Same file: profile fields persist and reject guests; notification preferences persist through `commons.notificationPrefs.get`. |
+
+Reliability follow-up from the Phase 3 checklist:
+
+- Pagination: `practice.problems` now uses `normalizePage` and `toPage`; the
+  response shape is unchanged. Covered by `tests/list-pagination-batching.test.ts`.
+- N+1 removal: `commons.discussions.list` reads polls, options and votes in
+  batched `inArray` queries instead of three queries per discussion. Covered by
+  the same test file.
+
+Limits that remain:
+
+- Judge0 is still **not** claimed production-ready: the test uses a local mock
+  server. There is no controlled live call to Judge0.
+- Migration 0051 is applied to the local test database only. Its production
+  application requires owner approval.
+- R-17 (cross-repository divergence), live Forge upload, live GitHub OAuth and
+  Supabase Realtime reconnect are still open or unverified.
+- The full suite was not rerun after these additive changes; the four focused
+  files (18 tests) and `tsc --noEmit` pass, and the affected chat tests pass.
+
+Updated exit gate:
+
+| Gate | Result |
+|---|---|
+| Critical journeys have automated regression coverage | **Pass** for practice, projects, events and support, plus judge retry/timeout, duplicate writes and settings |
+| Cross-repository contracts consistent | **Partial** — R-17 open (owner decision) |
+| Integrations have truthful operational status | Pass — live calls remain unverified and are stated as such |
+| Failure and recovery states handled | **Pass for judge timeout/retry and event capacity race**; Realtime reconnect not tested |
+| No Critical or High functional defect | Pass (local) |
+
+Phase 4 stays **not complete** because R-17 and the live external integrations
+remain open. The local code-verifiable gaps are closed.
+
+## 8. Closure update — 2026-12-30: free judge provider, R-17 and live checks
+
+This round closes the open code items and records what was checked against the
+live providers. No production data or configuration was changed.
+
+| Item | Outcome | Evidence |
+|---|---|---|
+| Free code judge | `server/judge.ts` now talks to a Judge0-compatible provider. Order: `JUDGE0_URL` (+ optional `JUDGE0_API_KEY`, sent as `X-Auth-Token`, or `x-rapidapi-key` for RapidAPI), then `ONLINECOMPILER_API_KEY`, then the free OnlineCompiler.io guest API with no key. | **LIVE**: a real Python submission through the guest API returned `passed`, 1/1, 100 score, output `42`. `tests/judge-provider.test.ts` (7 tests) and `tests/judge-http.test.ts` (3 tests) pass. |
+| Public Judge0 CE | `https://ce.judge0.com` answers 200 for `/about`, `/languages`, `/statuses` and `/config_info`, but every `POST /submissions` returns HTTP 502 from Cloudflare. The free trial host cannot be used. | LIVE probe to the public host. |
+| OnlineCompiler.io Judge0 API | `https://api.onlinecompiler.io/api/judge0/languages` answers 200; a submission without a key answers 403 `Missing Authorization header`. A free key (50,000 runs/month) is made after a Google sign-in at the provider's API-keys page. | LIVE probe. The key step needs the owner's Google account; it was not created here. |
+| R-17 cross-repository divergence | **CLOSED**. The app repository is retired. `git ls-remote` shows `Apollo-dev-ops/mangucodes-app` `main` at `cfee958` (`Retire this repository: client and server now live in mangucodes-backend`); its tree holds only `README.md`, which sends readers to this backend repo. There is now one source of client and server code. | SOURCE + remote read-only check. |
+| R-15 account export and deletion | **CLOSED**. `account.exportData` and `account.deleteAccount` exist in `server/routers.ts`. Account deletion marks the account, removes private rows, revokes sessions and writes an audit row. | LOCAL INTEGRATION: `tests/account-security.test.ts` (8 tests) and `tests/security-features.test.ts` (9 tests) pass. |
+| R-21 audit-log retention job | **CLOSED (local)**. `server/_core/auditRetention.ts` and `scripts/audit-retention.ts` implement the design: dry run by default, owner-role guard, optional archive with manifest, batch delete, audit row per run. No production run was made. | LOCAL INTEGRATION: `tests/audit-retention.test.ts` (3 tests) pass. |
+| Live attachment storage (replaces the old Forge path) | **VERIFIED LIVE** on Cloudflare R2. The storage code uses the primary R2 bucket, not Manus Forge. A real put, head, signed-URL download and delete of a 49-byte test object all matched; the object was deleted and the test counters were removed. | LIVE provider call with local database counters. `tests/storage-cost-protection.test.ts` (25 tests) pass. |
+| Live GitHub OAuth configuration | **Configuration VERIFIED LIVE; one stale-host bug fixed in config.** The GitHub App `mangucodes` answers from the GitHub API. A token-endpoint probe with the configured client id, client secret and callback returned `bad_verification_code` (the credentials were accepted; the test code was deliberately invalid). The authorize URL returns 302 to the GitHub login page. The live host is `https://mangucodes-production.up.railway.app` (health 200 commit `512f74d`, ready 200, GitHub callback route answers 400 for an invalid state). The old host `mangucodes-backend-production.up.railway.app` returns 404. Local `GITHUB_OAUTH_CALLBACK_URL`, `eas.json` preview URL and the integration guide were changed to the live host. | LIVE calls to GitHub and the production endpoints. **Owner action still needed:** update the Railway `GITHUB_OAUTH_CALLBACK_URL` variable and the GitHub App registration callback URL if they still name the old host. A full user authorization and App installation need a human GitHub login, so they remain unverified. `tests/github.test.ts` (9 tests) pass. |
+| Supabase Realtime | **Not enabled for private messages, by design.** Supabase's free tier supports Realtime, but the app has no Supabase Auth user, so Realtime RLS cannot check ManguCodes conversation membership. Migration `0004` removed the private tables from the `supabase_realtime` publication; a production read-only check shows 0 tables in that publication. The app receives new messages through the authorised tRPC query poll (4 s) and notifications through a 15 s poll plus an AppState refresh. | PRODUCTION READ-ONLY catalog check; `tests/security-phase2.test.ts` guards the no-subscription rule; new test in `tests/phase4-concurrency-settings.test.ts` proves messages sent while a client is offline are returned on the next poll with no duplicates. |
+
+Updated exit gate:
+
+| Gate | Result |
+|---|---|
+| Critical journeys have automated regression coverage | Pass (practice, projects, events, support, judge retry/timeout, duplicate writes, settings, polling recovery) |
+| Cross-repository contracts consistent | **Pass** — R-17 closed; app repository retired, backend is the single source |
+| Integrations have truthful operational status | Pass — Judge0 CE free host is down; the free OnlineCompiler.io guest path is live; R2 upload is live; GitHub credentials are accepted, user login and App installation remain unverified |
+| Failure and recovery states handled | Pass for judge retry/timeout, event capacity race and polling recovery; device-level network interruption still not tested |
+| No Critical or High functional defect | Pass (local) |
+
+Checks after this round: full suite 102 files, 821 tests pass on the local
+database; `tsc --noEmit` exits 0; plain `npx expo export --platform web`
+exits 0. Dependency upgrades in the same round (Phase 5 §9): `node-forge`
+1.7.0, `@trpc/*` 11.37.2 and `drizzle-orm` 0.45.4.
+
+What is still not verified live, and why:
+
+- A full GitHub user authorization and GitHub App installation need a person to
+  sign in at GitHub. The credentials and callback are accepted.
+- An OnlineCompiler.io API key needs a Google sign-in by the owner. Without it
+  the free guest path works with a limit of 20 runs per hour per address.
+- A real mobile-device network drop is not available in this environment.
+- R-20 (apply migration `0016` to production), R-07 (paid PITR or an owner
+  recovery point) and R-11 (alert destination) are owner/production decisions,
+  not code tasks.

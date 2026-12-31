@@ -121,3 +121,67 @@ policies are not inherited, so step 2 is still manual.
 - App-role password changes need a Railway variable update and a redeploy.
 - If a request fails with `permission denied` or an empty result after a
   migration, check `scripts/rls-coverage.mjs` first.
+
+## Status update 2026-12-30
+
+- Migration 0048 enables FORCE ROW LEVEL SECURITY on auth_sessions,
+  github_connections, bot_tokens, support_tickets and the owner-access commons
+  tables (typing_indicators, user_blocks, notification_prefs, saved_items,
+  saved_collections, thread_followers, poll_votes, moderation_reports,
+  moderation_actions).
+- Coverage verified by scripts/rls-coverage.mjs (exit 0) and
+  tests/commons-rls.test.ts (6/6 pass, SET ROLE mangucodes_app).
+
+## Status update 2026-12-30 (Phase 2 membership-scoped RLS)
+
+- Migration `drizzle/migrations/0050_member_scoped_rls_commons.sql` applied to the
+  production database. Replaces the `app_access` policy on the 13 shared-content
+  commons tables with per-command `member_*` policies scoped to community,
+  channel and conversation membership. SECURITY DEFINER helper functions
+  (`rls_is_community_member`, `rls_is_community_manager`, `rls_is_channel_member`,
+  `rls_can_read_channel`, `rls_is_conversation_member`, `rls_can_read_conversation`)
+  are owned by postgres and bypass RLS to avoid policy recursion.
+- Cross-user reads (admin lists, discover, search, bot posting, relay workers,
+  attachment access) are wrapped in `withServiceAccess()` so the service flag is
+  set inside the request transaction. Verified by `tsc --noEmit` (0 errors) and
+  the focused commons test suite.
+- Tests: `tests/commons-rls.test.ts` extended to 12 cases (non-member sees 0
+  messages, member sees own, public channel visible to anonymous, service sees
+  all, fail-closed without context); `tests/commons-permissions.test.ts` 12/12;
+  `tests/commons-saved-moderation-communities.test.ts` and
+  `tests/commons-profile-privacy.test.ts` pass; `scripts/rls-coverage.mjs` exit 0.
+- Membership scope: profiles readable by any signed-in user or service; communities
+  public or member; channels public, channel member, or community manager;
+  conversations, messages, reactions, threads gated by conversation/channel
+  membership; discussions and polls gated by authorship, null conversation, or a
+  readable conversation.
+
+## Status update 2026-12-30 (Phase 2 closeout)
+
+- Fresh-eyes review wrapped additional cross-user reads in `withServiceAccess()`:
+  `server/rbac/router.ts` (member reads in assignRole, revokeRole, expiring),
+  `server/routers.ts` (discover admin communities, search admin communities,
+  communities.members).
+- Browser check: dev server on port 3002 serves `/api/health` (ok: true) and the
+  app shell; verified in the Cloud browser.
+- Full test suite run under `mangucodes_app` (APP_DATABASE_URL): 94 files,
+  799 tests pass after seeding local DB and adding the missing composite primary
+  key to `idempotency_keys` (schema + local constraint).
+- `drizzle/schema.ts`: added composite primary key (scope, key) to
+  `idempotencyKeys` to match migration 0042.
+- Local rate-limit and storage counters truncated after the run; test data cleaned.
+- Phase 2 per-user policies complete; project ready to enter Phase 3 (FORCE RLS
+  already applied by migration 0048; verification remains).
+
+## Status update 2026-12-30 (Phase 3 FORCE RLS verification)
+
+- Verified `FORCE ROW LEVEL SECURITY` is enabled on all 13 tables in
+  `drizzle/migrations/0048_force_rls_commons_and_sensitive.sql`:
+  `auth_sessions`, `github_connections`, `bot_tokens`, `support_tickets`,
+  `commons_typing_indicators`, `commons_user_blocks`,
+  `commons_notification_prefs`, `commons_saved_items`,
+  `commons_saved_collections`, `commons_thread_followers`,
+  `commons_poll_votes`, `commons_moderation_reports`,
+  `commons_moderation_actions` (`relforcerowsecurity = true`).
+- Full test suite under `mangucodes_app` passes: 94 files, 799 tests.
+- Local rate-limit counters truncated after the run.

@@ -1,8 +1,8 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { getUserMessage } from "@/lib/userError";
 import { Pressable, ScrollView, TextInput, View } from "react-native";
 
-import { BackBar, Badge, Card, EmptyState, ErrorView, LoadingView, Screen, Txt } from "@/components/kit";
+import { BackBar, Badge, Button, Card, EmptyState, ErrorView, LoadingView, Screen, Txt } from "@/components/kit";
 import { CommonsRail } from "@/components/commons-rail";
 import { useAuth } from "@/hooks/use-auth";
 import { useDesignColors } from "@/hooks/use-design-colors";
@@ -32,6 +32,11 @@ export default function CommunityAdminScreen() {
   const [roleFilter, setRoleFilter] = useState<string | null>(null);
   const [expiryDraft, setExpiryDraft] = useState<Record<number, string>>({});
   const [showHistory, setShowHistory] = useState(false);
+  const [guidelines, setGuidelines] = useState("");
+  const [announcements, setAnnouncements] = useState<{ title: string; body: string }[]>([]);
+  const [announcementTitle, setAnnouncementTitle] = useState("");
+  const [announcementBody, setAnnouncementBody] = useState("");
+  const [homeLoadedId, setHomeLoadedId] = useState<number | null>(null);
 
   const communities = trpc.commons.communities.managed.useQuery();
   const members = trpc.commons.communities.members.useQuery({ communityId: selectedId as number }, { enabled: Boolean(selectedId), retry: false });
@@ -43,6 +48,23 @@ export default function CommunityAdminScreen() {
   const approveMember = trpc.commons.communities.approveMember.useMutation({ onSuccess: () => { members.refetch(); toast.show("Member approved", "success"); } });
   const rejectMember = trpc.commons.communities.rejectMember.useMutation({ onSuccess: () => { members.refetch(); toast.show("Member rejected", "success"); } });
   const revokeMember = trpc.rbac.community.revoke.useMutation({ onSuccess: () => { members.refetch(); toast.show("Member revoked", "success"); } });
+  const updateHome = trpc.commons.communities.updateHome.useMutation({ onSuccess: () => { communities.refetch(); toast.show("Community home saved", "success"); }, onError: (error) => toast.show(error.message || "Could not save community home", "danger") });
+
+  const selectedCommunity = (communities.data ?? []).find((c: any) => c.id === selectedId);
+  useEffect(() => {
+    if (!selectedCommunity || selectedCommunity.id === homeLoadedId) return;
+    setGuidelines(selectedCommunity.guidelines ?? "");
+    try {
+      const parsed = JSON.parse(selectedCommunity.announcements ?? "[]");
+      setAnnouncements(Array.isArray(parsed) ? parsed.map((item: any) => ({ title: String(item.title ?? ""), body: String(item.body ?? "") })) : []);
+    } catch {
+      setAnnouncements([]);
+    }
+    setHomeLoadedId(selectedCommunity.id);
+    setAnnouncementTitle("");
+    setAnnouncementBody("");
+  }, [selectedCommunity, homeLoadedId]);
+
 
   if (!user) return <Screen responsive={responsive}><BackBar /><View style={{ padding: 24 }}><Txt variant="heading">Sign in required</Txt></View></Screen>;
 
@@ -79,6 +101,70 @@ export default function CommunityAdminScreen() {
           {(communities.data ?? []).length === 0 ? <EmptyState icon="users" title="No communities yet." /> : null}
         </View>
       )}
+
+      {selectedId ? (
+        <Card style={{ padding: 12, gap: 8, marginTop: 20 }}>
+          <Txt variant="bodyBold">Community home</Txt>
+          <Txt variant="caption" color={C.muted}>Guidelines and announcements appear on the community home page.</Txt>
+          <Txt variant="caption" color={C.ink}>Guidelines</Txt>
+          <TextInput
+            value={guidelines}
+            onChangeText={setGuidelines}
+            placeholder="Write the rules members should follow"
+            placeholderTextColor={C.faint}
+            accessibilityLabel="Community guidelines"
+            multiline
+            style={{ borderWidth: 1, borderColor: C.border, borderRadius: 8, padding: 8, minHeight: 80, color: C.foreground, textAlignVertical: "top" }}
+          />
+          <Txt variant="caption" color={C.ink}>Announcements ({announcements.length})</Txt>
+          {announcements.map((item, index) => (
+            <View key={`${item.title}-${index}`} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Txt variant="bodyBold" numberOfLines={1}>{item.title}</Txt>
+                <Txt variant="caption" color={C.muted} numberOfLines={2}>{item.body}</Txt>
+              </View>
+              <Button title="Remove" small variant="outline" accessibilityLabel={`Remove announcement ${item.title}`} onPress={() => setAnnouncements((prev) => prev.filter((_, i) => i !== index))} />
+            </View>
+          ))}
+          <TextInput
+            value={announcementTitle}
+            onChangeText={setAnnouncementTitle}
+            placeholder="Announcement title"
+            placeholderTextColor={C.faint}
+            accessibilityLabel="Announcement title"
+            style={{ borderWidth: 1, borderColor: C.border, borderRadius: 8, padding: 8, color: C.foreground }}
+          />
+          <TextInput
+            value={announcementBody}
+            onChangeText={setAnnouncementBody}
+            placeholder="Announcement text"
+            placeholderTextColor={C.faint}
+            accessibilityLabel="Announcement text"
+            multiline
+            style={{ borderWidth: 1, borderColor: C.border, borderRadius: 8, padding: 8, minHeight: 60, color: C.foreground, textAlignVertical: "top" }}
+          />
+          <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
+            <Button
+              title="Add announcement"
+              small
+              variant="outline"
+              disabled={!announcementTitle.trim() || !announcementBody.trim() || announcements.length >= 20}
+              onPress={() => {
+                if (!announcementTitle.trim() || !announcementBody.trim()) return;
+                setAnnouncements((prev) => [...prev, { title: announcementTitle.trim(), body: announcementBody.trim() }]);
+                setAnnouncementTitle("");
+                setAnnouncementBody("");
+              }}
+            />
+            <Button
+              title="Save community home"
+              small
+              loading={updateHome.isPending}
+              onPress={() => updateHome.mutate({ communityId: selectedId, guidelines: guidelines.trim(), announcements })}
+            />
+          </View>
+        </Card>
+      ) : null}
 
       {selectedId ? (
         <View style={{ marginTop: 20 }}>

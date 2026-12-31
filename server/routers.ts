@@ -9,6 +9,7 @@ import {
   flashcardDecks,
   githubConnections,
   githubOAuthStates,
+  githubOrgRequests,
   kahootQuizzes,
   kahootRegistrations,
   communities,
@@ -39,6 +40,7 @@ import {
   savedCollections,
   moderationReports,
   moderationActions,
+  moderationAppeals,
   userBlocks,
   userFollows,
   notificationPrefs,
@@ -99,6 +101,12 @@ import {
   isCommonsProfileVisible,
   canManageCommunity,
   canModerateCommunity,
+  assertCommunityPermission,
+  assertChannelPermission,
+  hasPlatformPermission,
+  hasCommunityRole,
+  moderationCommunityId,
+  moderationTargetAuthorId,
   activeCommunityIds,
   getChannel,
   getCommunityMembership,
@@ -110,6 +118,7 @@ import { buildAuditRecord } from "./judge/judgeAudit";
 import { judgeEvaluations } from "../drizzle/schema";
 import { getSearchMeta, runSearch } from "./search/engine";
 import { recordAttempt } from "./_core/rateLimit";
+import { normalizePage, toPage } from "./_core/pagination";
 import { setRetryAfterHeader } from "./_core/retryAfter";
 import { checkDownloadRate, isStorageError, storageGetSignedUrl } from "./storage";
 import {
@@ -121,6 +130,8 @@ import { systemRouter } from "./_core/systemRouter";
 import {
   getAccessibleGithubRepository,
   getGithubConnectionStatus,
+  getGithubRepositoryActivity,
+  getGithubTeams,
   listGithubRepositories,
   redactPrivateGithubProject,
   startGithubConnect,
@@ -171,6 +182,21 @@ type Db = NonNullable<Awaited<ReturnType<typeof getDb>>>;
 function tooManyRequests(res: unknown, retryAfterMs: number, message: string): TRPCError {
   setRetryAfterHeader(res as { setHeader?: (name: string, value: string) => unknown }, retryAfterMs);
   return new TRPCError({ code: "TOO_MANY_REQUESTS", message });
+}
+
+/** Community announcements are stored as a small JSON text array. */
+function parseAnnouncements(raw: string | null | undefined): Array<{ title: string; body: string }> {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((item) => item && typeof item.title === "string" && typeof item.body === "string")
+      .map((item) => ({ title: item.title.slice(0, 160), body: item.body.slice(0, 2000) }))
+      .slice(0, 20);
+  } catch {
+    return [];
+  }
 }
 
 /** Shared AI limits: per-minute rate limit plus a daily token budget. */
@@ -289,11 +315,13 @@ async function listCommonsDirectory(
   viewerId: number | null,
   window: { limit: number; offset?: number },
 ) {
-  const rows = await commonsDirectorySelect(db)
-    .where(commonsDirectoryVisible(viewerId))
-    .orderBy(desc(commonsProfiles.updatedAt))
-    .limit(window.limit)
-    .offset(window.offset ?? 0);
+  const rows = await withServiceAccess(async () =>
+    await commonsDirectorySelect(db)
+      .where(commonsDirectoryVisible(viewerId))
+      .orderBy(desc(commonsProfiles.updatedAt))
+      .limit(window.limit)
+      .offset(window.offset ?? 0),
+  );
   return rows
     .filter((row) => isCommonsProfileVisible({ userId: row.profile.userId, isPrivate: row.isPrivate }, viewerId))
     .map((row) => publicCommonsProfile(row.profile, viewerId));
@@ -502,6 +530,78 @@ export const appRouter = router({
       .query(({ ctx, input }) => listGithubRepositories(ctx.user.id, input.scope, input.page)),
 
     unlink: protectedProcedure.mutation(({ ctx }) => unlinkGithubAccount(ctx.user.id)),
+
+    /** Phase 7: live repository activity for a linked project. */
+    repoActivity: protectedProcedure.input(z.object({ projectId: z.number().int() })).query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
+      const projectRows = await db.select().from(projects).where(eq(projects.id, input.projectId)).limit(1);
+      const project = projectRows[0];
+      if (!project) throw new TRPCError({ code: "NOT_FOUND", message: "Project not found." });
+      if (project.userId !== ctx.user.id && project.githubRepoVisibility !== "public" && ctx.user.role !== "admin") {
+        throw new TRPCError({ code: "FORBIDDEN", message: "This repository activity belongs to the project owner." });
+      }
+      if (!project.githubRepoOwner || !project.githubRepoName) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Link a GitHub repository to this project first." });
+      }
+      return getGithubRepositoryActivity(ctx.user.id, project.githubRepoOwner, project.githubRepoName);
+    }),
+
+    /** Phase 7: teams and repositories in the ManguCodes GitHub organization. */
+    teams: protectedProcedure.query(({ ctx }) => getGithubTeams(ctx.user.id)),
+
+    requestOrgAccess: protectedProcedure
+      .input(z.object({ message: z.string().trim().min(10).max(1000) }))
+      .mutation(async ({ ctx, input }) => {
+        const db = await getDb();
+        if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
+        const connectionRows = await db.select({ id: githubConnections.id }).from(githubConnections).where(eq(githubConnections.userId, ctx.user.id)).limit(1);
+        if (!connectionRows[0]) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Connect GitHub before you request organization access." });
+        const [inserted] = await db
+          .insert(githubOrgRequests)
+          .values({ userId: ctx.user.id, message: input.message })
+          .onConflictDoNothing()
+          .returning({ id: githubOrgRequests.id });
+        if (!inserted) throw new TRPCError({ code: "CONFLICT", message: "You already have a pending organization access request." });
+        return { id: inserted.id, status: "pending" as const };
+      }),
+
+    myOrgRequests: protectedProcedure.query(async ({ ctx }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
+      return db.select().from(githubOrgRequests).where(eq(githubOrgRequests.userId, ctx.user.id)).orderBy(desc(githubOrgRequests.createdAt)).limit(10);
+    }),
+
+    orgRequests: adminProcedure.query(async () => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
+      const rows = await withServiceAccess(async () => await db.select().from(githubOrgRequests).orderBy(desc(githubOrgRequests.createdAt)).limit(100));
+      const userIds = Array.from(new Set(rows.map((row) => row.userId)));
+      const people = userIds.length ? await withServiceAccess(async () => await db.select({ id: users.id, name: users.name, email: users.email }).from(users).where(inArray(users.id, userIds))) : [];
+      const byId = new Map(people.map((person) => [person.id, person]));
+      return rows.map((row) => ({ ...row, requester: byId.get(row.userId) ?? null }));
+    }),
+
+    resolveOrgRequest: adminProcedure
+      .input(z.object({ id: z.number().int(), status: z.enum(["approved", "rejected"]), note: z.string().trim().max(500).optional() }))
+      .mutation(async ({ ctx, input }) => {
+        const db = await getDb();
+        if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
+        const [updated] = await withServiceAccess(async () => await db
+          .update(githubOrgRequests)
+          .set({ status: input.status, reviewedBy: ctx.user.id, reviewNote: input.note ?? null, reviewedAt: new Date() })
+          .where(and(eq(githubOrgRequests.id, input.id), eq(githubOrgRequests.status, "pending")))
+          .returning({ id: githubOrgRequests.id, userId: githubOrgRequests.userId }));
+        if (!updated) throw new TRPCError({ code: "NOT_FOUND", message: "Pending request not found." });
+        await notifyUser({
+          userId: updated.userId,
+          actorId: ctx.user.id,
+          kind: "system",
+          title: input.status === "approved" ? "Your GitHub organization access request was approved" : "Your GitHub organization access request was rejected",
+          link: "/connected-services",
+        }).catch(() => undefined);
+        return { ok: true, status: input.status };
+      }),
   }),
   auth: router({
     me: publicProcedure.query((opts) => opts.ctx.user),
@@ -510,7 +610,7 @@ export const appRouter = router({
       const token = authHeader?.startsWith("Bearer ") ? authHeader.slice(7).trim() : currentSessionCookie(ctx.req);
       if (token) {
         const db = await getDb();
-        if (db) await withServiceAccess(() => db.update(authSessions).set({ revokedAt: new Date() }).where(and(eq(authSessions.tokenHash, createHash("sha256").update(token).digest("hex")), isNull(authSessions.revokedAt))));
+        if (db) await withServiceAccess(async () => await db.update(authSessions).set({ revokedAt: new Date() }).where(and(eq(authSessions.tokenHash, createHash("sha256").update(token).digest("hex")), isNull(authSessions.revokedAt))));
       }
       const cookieOptions = getSessionCookieOptions(ctx.req);
       ctx.res.clearCookie(getSessionCookieName(ctx.req), {
@@ -1068,7 +1168,7 @@ export const appRouter = router({
         db.select().from(learningPaths).where(eq(learningPaths.status, "published")).orderBy(asc(learningPaths.sortOrder)),
         db.select({ pathId: lessons.pathId, c: count() }).from(lessons).where(eq(lessons.status, "published")).groupBy(lessons.pathId),
         cachedAggregate("learn:enrolled-counts", () =>
-          withServiceAccess(() => db.select({ pathId: enrollments.pathId, c: count() }).from(enrollments).groupBy(enrollments.pathId)),
+          withServiceAccess(async () => await db.select({ pathId: enrollments.pathId, c: count() }).from(enrollments).groupBy(enrollments.pathId)),
         ),
       ]);
       const lessonMap = new Map(lessonCounts.map((row) => [row.pathId, Number(row.c)]));
@@ -1087,7 +1187,7 @@ export const appRouter = router({
       if (!path) return null;
       const [lessonRows, enrolledRows] = await Promise.all([
         db.select().from(lessons).where(and(eq(lessons.pathId, path.id), eq(lessons.status, "published"))).orderBy(asc(lessons.sortOrder)),
-        withServiceAccess(() => db.select({ c: count() }).from(enrollments).where(eq(enrollments.pathId, path.id))),
+        withServiceAccess(async () => await db.select({ c: count() }).from(enrollments).where(eq(enrollments.pathId, path.id))),
       ]);
       let completed: number[] = [];
       let enrolled = false;
@@ -1170,7 +1270,7 @@ export const appRouter = router({
           .where(and(eq(lessonProgress.userId, ctx.user.id), eq(lessonProgress.lessonId, input.lessonId)))
           .limit(1);
         if (existing.length) return { alreadyDone: true, xpGained: 0, xp: XP_RULES.lesson };
-        await db.insert(lessonProgress).values({ userId: ctx.user.id, pathId: input.pathId, lessonId: input.lessonId });
+        await withServiceAccess(async () => await db.insert(lessonProgress).values({ userId: ctx.user.id, pathId: input.pathId, lessonId: input.lessonId }));
         const award = await awardXp({
           userId: ctx.user.id,
           activityType: "lesson_complete",
@@ -1251,8 +1351,7 @@ export const appRouter = router({
         if (input?.difficulty) conditions.push(eq(problems.difficulty, input.difficulty));
         if (input?.q) conditions.push(or(ilike(problems.title, `%${input.q}%`), ilike(problems.topic, `%${input.q}%`), ilike(problems.categories, `%${input.q}%`), ilike(problems.externalId, `%${input.q}%`))!);
         const where = and(...conditions);
-        const page = input?.page ?? 1;
-        const pageSize = input?.limit ?? 30;
+        const { page, pageSize, offset } = normalizePage({ page: input?.page, pageSize: input?.limit }, 30, 50);
         const [totalRows, rows, subs, topicRows] = await Promise.all([
           db.select({ total: count() }).from(problems).where(where),
           db
@@ -1272,7 +1371,7 @@ export const appRouter = router({
           .where(where)
           .orderBy(asc(problems.id))
           .limit(pageSize)
-          .offset((page - 1) * pageSize),
+          .offset(offset),
           ctx.user
             ? db
                 .select({ problemId: practiceSubmissions.problemId, status: practiceSubmissions.status })
@@ -1295,13 +1394,19 @@ export const appRouter = router({
         const topics = Array.from(new Set(topicRows.flatMap((row) => {
           try { return [row.topic, ...JSON.parse(row.categories ?? "[]") as string[]]; } catch { return [row.topic]; }
         }))).sort((a, b) => a.localeCompare(b));
+        const pageResult = toPage(
+          rows.map((row) => ({ ...row, solved: solved.has(row.id), attempted: attempted.has(row.id) })),
+          Number(totalRow?.total ?? 0),
+          page,
+          pageSize,
+        );
         return {
-          problems: rows.map((row) => ({ ...row, solved: solved.has(row.id), attempted: attempted.has(row.id) })),
+          problems: pageResult.items,
           topics,
           solvedCount: solved.size,
-          total: Number(totalRow?.total ?? 0),
-          page,
-          pages: Math.max(1, Math.ceil(Number(totalRow?.total ?? 0) / pageSize)),
+          total: pageResult.total,
+          page: pageResult.page,
+          pages: pageResult.totalPages,
         };
       }),
 
@@ -1356,7 +1461,7 @@ export const appRouter = router({
           throw new TRPCError({ code: "BAD_REQUEST", message: "External problems are opened on their original platform and cannot be submitted to the ManguCodes judge." });
         }
 
-        const [inserted] = await db
+        const [inserted] = await withServiceAccess(async () => await db
           .insert(practiceSubmissions)
           .values({
             userId: ctx.user.id,
@@ -1367,7 +1472,7 @@ export const appRouter = router({
             link: input.link ?? null,
             status: "pending_review",
           })
-          .returning();
+          .returning());
 
         const judgeStartedAt = Date.now();
         const result = await judgeCode({ language: input.language, code: input.code, testCases: problem.testCases });
@@ -1573,7 +1678,7 @@ export const appRouter = router({
       const db = await requireDb();
       const [profileRows, lessonRows, submissionRows, projectRows, postRows, answerRows] = await Promise.all([
         db.select().from(profiles),
-        withServiceAccess(() => db.select({ userId: lessonProgress.userId, c: count() }).from(lessonProgress).groupBy(lessonProgress.userId)),
+        withServiceAccess(async () => await db.select({ userId: lessonProgress.userId, c: count() }).from(lessonProgress).groupBy(lessonProgress.userId)),
         withServiceAccess(() =>
           db
             .select({ userId: practiceSubmissions.userId, c: count() })
@@ -1662,7 +1767,7 @@ export const appRouter = router({
           .where(and(eq(problems.contestId, contest.id), eq(problems.status, "published")))
           .orderBy(asc(problems.id)),
         db.select().from(contestStandings).where(eq(contestStandings.contestId, contest.id)).orderBy(asc(contestStandings.rank)),
-        withServiceAccess(() => db.select({ c: count() }).from(contestRegistrations).where(eq(contestRegistrations.contestId, contest.id))),
+        withServiceAccess(async () => await db.select({ c: count() }).from(contestRegistrations).where(eq(contestRegistrations.contestId, contest.id))),
       ]);
       let registered = false;
       if (ctx.user) {
@@ -1858,7 +1963,7 @@ export const appRouter = router({
       const conditions = [];
       if (input?.communityId) conditions.push(eq(clubEvents.communityId, input.communityId));
       const rows = await db.select({ event: clubEvents, community: { name: communities.name, slug: communities.slug, icon: communities.icon } }).from(clubEvents).leftJoin(communities, eq(clubEvents.communityId, communities.id)).where(conditions.length ? and(...conditions) : undefined).orderBy(asc(clubEvents.startsAt));
-      const counts = await withServiceAccess(() => db.select({ eventId: eventRegistrations.eventId, c: count() }).from(eventRegistrations).groupBy(eventRegistrations.eventId));
+      const counts = await withServiceAccess(async () => await db.select({ eventId: eventRegistrations.eventId, c: count() }).from(eventRegistrations).groupBy(eventRegistrations.eventId));
       const countMap = new Map(counts.map((row) => [row.eventId, Number(row.c)]));
       let mine = new Set<number>();
       if (ctx.user) {
@@ -1886,7 +1991,7 @@ export const appRouter = router({
       const event = row?.event;
       if (!event) return null;
       const [countRows, registeredRows] = await Promise.all([
-        withServiceAccess(() => db.select({ c: count() }).from(eventRegistrations).where(eq(eventRegistrations.eventId, event.id))),
+        withServiceAccess(async () => await db.select({ c: count() }).from(eventRegistrations).where(eq(eventRegistrations.eventId, event.id))),
         ctx.user
           ? db.select().from(eventRegistrations).where(and(eq(eventRegistrations.userId, ctx.user.id), eq(eventRegistrations.eventId, event.id))).limit(1)
           : Promise.resolve([]),
@@ -2065,7 +2170,7 @@ export const appRouter = router({
       } else {
         await db.insert(postVotes).values({ postId: input.postId, userId: ctx.user.id, value: input.value });
       }
-      const rows = await withServiceAccess(() => db.select({ value: postVotes.value }).from(postVotes).where(eq(postVotes.postId, input.postId)));
+      const rows = await withServiceAccess(async () => await db.select({ value: postVotes.value }).from(postVotes).where(eq(postVotes.postId, input.postId)));
       return { myVote, voteCount: rows.reduce((sum, row) => sum + row.value, 0) };
     }),
 
@@ -2195,8 +2300,8 @@ export const appRouter = router({
         ctx.user
           ? db.select().from(userFollows).where(and(eq(userFollows.followerId, ctx.user.id), eq(userFollows.followingId, profile.userId))).limit(1)
           : Promise.resolve([]),
-        withServiceAccess(() => db.select({ c: count() }).from(userFollows).where(and(eq(userFollows.followingId, profile.userId), eq(userFollows.status, "accepted")))),
-        withServiceAccess(() => db.select({ c: count() }).from(userFollows).where(and(eq(userFollows.followerId, profile.userId), eq(userFollows.status, "accepted")))),
+        withServiceAccess(async () => await db.select({ c: count() }).from(userFollows).where(and(eq(userFollows.followingId, profile.userId), eq(userFollows.status, "accepted")))),
+        withServiceAccess(async () => await db.select({ c: count() }).from(userFollows).where(and(eq(userFollows.followerId, profile.userId), eq(userFollows.status, "accepted")))),
         ctx.user && ctx.user.id !== profile.userId
           ? db
               .select({ id: userBlocks.id })
@@ -2773,8 +2878,8 @@ export const appRouter = router({
         ctx.user
           ? db.select().from(userFollows).where(and(eq(userFollows.followerId, ctx.user.id), eq(userFollows.followingId, target.userId))).limit(1)
           : Promise.resolve([]),
-        withServiceAccess(() => db.select({ c: count() }).from(userFollows).where(and(eq(userFollows.followingId, target.userId), eq(userFollows.status, "accepted")))),
-        withServiceAccess(() => db.select({ c: count() }).from(userFollows).where(and(eq(userFollows.followerId, target.userId), eq(userFollows.status, "accepted")))),
+        withServiceAccess(async () => await db.select({ c: count() }).from(userFollows).where(and(eq(userFollows.followingId, target.userId), eq(userFollows.status, "accepted")))),
+        withServiceAccess(async () => await db.select({ c: count() }).from(userFollows).where(and(eq(userFollows.followerId, target.userId), eq(userFollows.status, "accepted")))),
       ]);
       return {
         userId: target.userId,
@@ -2983,7 +3088,7 @@ export const appRouter = router({
                 .limit(limit)
             : Promise.resolve([]),
           lessonIds.length
-            ? withServiceAccess(() => db
+            ? withServiceAccess(async () => await db
                 .select({ lessonTitle: lessons.title, lessonSlug: lessons.slug, pathSlug: learningPaths.slug, createdAt: lessonProgress.createdAt, username: profiles.username, displayName: profiles.displayName, avatar: profiles.avatar })
                 .from(lessonProgress)
                 .innerJoin(lessons, eq(lessonProgress.lessonId, lessons.id))
@@ -2994,7 +3099,7 @@ export const appRouter = router({
                 .limit(limit))
             : Promise.resolve([]),
           projectIds.length || postIds.length || lessonIds.length
-            ? withServiceAccess(() => db
+            ? withServiceAccess(async () => await db
                 .select({ contestTitle: contests.title, contestSlug: contests.slug, createdAt: contestRegistrations.createdAt, username: profiles.username, displayName: profiles.displayName, avatar: profiles.avatar })
                 .from(contestRegistrations)
                 .innerJoin(contests, eq(contestRegistrations.contestId, contests.id))
@@ -3062,10 +3167,11 @@ export const appRouter = router({
       create: protectedProcedure.input(z.object({ name: z.string().trim().min(1).max(120), slug: z.string().trim().min(1).max(80), communityId: z.number().int().optional(), type: z.enum(["general", "announcement", "learning", "technical", "project", "social", "support", "temporary"]).default("general"), visibility: z.enum(["public", "private"]).default("public"), description: z.string().max(500).optional() })).mutation(async ({ ctx, input }) => {
         const db = await requireDb();
         if (input.communityId) {
-          const community = await db.select().from(commonsCommunities).where(eq(commonsCommunities.id, input.communityId)).limit(1);
+          const community = await withServiceAccess(async () => await db.select().from(commonsCommunities).where(eq(commonsCommunities.id, input.communityId as number)).limit(1));
           if (!community[0]) throw new TRPCError({ code: "NOT_FOUND", message: "Community not found." });
-          const allowed = await canManageCommunity(db, input.communityId, ctx.user.id, ctx.user.role);
-          if (!allowed) throw new TRPCError({ code: "FORBIDDEN", message: "You do not have permission to create channels in this community." });
+          await assertCommunityPermission(db, input.communityId, ctx.user, "community.channels.manage");
+        } else if (!hasPlatformPermission(ctx.user, "platform.admin")) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "Only platform administrators can create a channel outside a community." });
         }
         // Batch 1, item 7: one transaction covers the channel, its
         // conversation and both creator membership rows. A failure at any step
@@ -3073,17 +3179,17 @@ export const appRouter = router({
         const channelId = await db.transaction(async (tx) => {
           let inserted;
           try {
-            [inserted] = await tx
+            [inserted] = await withServiceAccess(async () => await tx
               .insert(channels)
               .values({ name: input.name, slug: input.slug, communityId: input.communityId ?? null, type: input.type, visibility: input.visibility, description: input.description ?? null })
-              .returning();
+              .returning());
           } catch (error) {
             if ((error as { cause?: { code?: string } })?.cause?.code === "23505") {
               throw new TRPCError({ code: "CONFLICT", message: "A channel with this slug already exists." });
             }
             throw error;
           }
-          const [conv] = await tx.insert(conversations).values({ kind: "channel", channelId: inserted.id, title: input.name }).returning();
+          const [conv] = await withServiceAccess(async () => await tx.insert(conversations).values({ kind: "channel", channelId: inserted.id, title: input.name }).returning());
           // Keep channel and conversation membership in step from the start.
           // H2: conflict-safe, so a retry or a race cannot raise the unique index.
           await tx.insert(channelMembers).values({ channelId: inserted.id, userId: ctx.user.id }).onConflictDoNothing();
@@ -3156,16 +3262,16 @@ export const appRouter = router({
         await validateDirectTarget(db, ctx.user.id, input.userId);
         const dmKey = directConversationKey(ctx.user.id, input.userId);
         return db.transaction(async (tx) => {
-          const [inserted] = await tx
+          const [inserted] = await withServiceAccess(async () => await tx
             .insert(conversations)
             .values({ kind: "direct", title: null, dmKey })
             .onConflictDoNothing({ target: conversations.dmKey })
-            .returning();
+            .returning());
           if (inserted) {
-            await tx.insert(conversationMembers).values([
+            await withServiceAccess(() => tx.insert(conversationMembers).values([
               { conversationId: inserted.id, userId: ctx.user.id, requestStatus: "accepted" },
               { conversationId: inserted.id, userId: input.userId, requestStatus: "pending" },
-            ]).onConflictDoNothing();
+            ]).onConflictDoNothing());
             return { id: inserted.id };
           }
           const existingRows = await tx
@@ -3231,8 +3337,8 @@ export const appRouter = router({
             if (blockRows.some((row) => inside.has(row.blockerId) && inside.has(row.blockedId))) {
               throw new TRPCError({ code: "FORBIDDEN", message: "One or more members cannot be in a group together." });
             }
-            const [conv] = await tx.insert(conversations).values({ kind: "group", title: input.title }).returning();
-            await tx.insert(conversationMembers).values(participants.map((userId) => ({ conversationId: conv.id, userId })));
+            const [conv] = await withServiceAccess(async () => await tx.insert(conversations).values({ kind: "group", title: input.title }).returning());
+            await withServiceAccess(() => tx.insert(conversationMembers).values(participants.map((userId) => ({ conversationId: conv.id, userId }))));
             return { id: conv.id };
           });
         }),
@@ -3393,11 +3499,11 @@ export const appRouter = router({
         if (isBot) {
           if (input.content.length > 4000) throw new TRPCError({ code: "BAD_REQUEST", message: "Bot message too long." });
           // resolve community from conversation
-          const convRows = await db.select().from(conversations).where(eq(conversations.id, input.conversationId)).limit(1);
+          const convRows = await withServiceAccess(async () => await db.select().from(conversations).where(eq(conversations.id, input.conversationId)).limit(1));
           const conv = convRows[0];
           let communityId: number | null = null;
           if (conv?.channelId) {
-            const chRows = await db.select().from(channels).where(eq(channels.id, conv.channelId)).limit(1);
+            const chRows = await withServiceAccess(async () => await db.select().from(channels).where(eq(channels.id, conv.channelId as number)).limit(1));
             communityId = chRows[0]?.communityId ?? null;
           }
           if (!communityId) throw new TRPCError({ code: "BAD_REQUEST", message: "Bot can only post in community channels." });
@@ -3411,12 +3517,12 @@ export const appRouter = router({
           const rl = checkBotRateLimit(ctx.bot!.botId, conv.channelId ?? undefined);
           if (!rl.ok) throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: rl.reason ?? "Rate limited." });
           // 2s cooldown between messages in same channel
-          const lastMsg = await db.select().from(messages).where(eq(messages.conversationId, input.conversationId)).orderBy(desc(messages.createdAt)).limit(1);
+          const lastMsg = await withServiceAccess(async () => await db.select().from(messages).where(eq(messages.conversationId, input.conversationId)).orderBy(desc(messages.createdAt)).limit(1));
           if (lastMsg[0] && lastMsg[0].authorId === actorId) {
             const ago = Date.now() - new Date(lastMsg[0].createdAt).getTime();
             if (ago < 2000) throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "Wait before posting again." });
             // max 5 in a row
-            const recent = await db.select().from(messages).where(eq(messages.conversationId, input.conversationId)).orderBy(desc(messages.id)).limit(5);
+            const recent = await withServiceAccess(async () => await db.select().from(messages).where(eq(messages.conversationId, input.conversationId)).orderBy(desc(messages.id)).limit(5));
             const consecutive = recent.filter((m) => m.authorId === actorId).length;
             if (consecutive >= 5 && recent.every((m) => m.authorId === actorId)) throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "Too many consecutive bot messages." });
           }
@@ -3425,18 +3531,33 @@ export const appRouter = router({
           const existing = await db.select().from(messages).where(and(eq(messages.idempotencyKey, input.idempotencyKey), eq(messages.authorId, actorId))).limit(1);
           if (existing[0]) return { id: existing[0].id };
         }
-        const [inserted] = await db.insert(messages).values({ conversationId: input.conversationId, authorId: actorId, content: input.content, contentFormat: input.contentFormat ?? "plain", parentMessageId: input.parentMessageId ?? null, messageType: input.messageType, metadata: input.metadata ?? null, idempotencyKey: input.idempotencyKey ?? null, deliveryStatus: "sent" }).returning();
-        if (input.parentMessageId) {
-          const existing = await db.select().from(threads).where(eq(threads.messageId, input.parentMessageId)).limit(1);
-          if (existing[0]) {
-            await db.update(threads).set({ replyCount: (existing[0].replyCount ?? 0) + 1, lastReplyAt: new Date() }).where(eq(threads.id, existing[0].id));
-          } else {
-            await db.insert(threads).values({ messageId: input.parentMessageId, replyCount: 1, lastReplyAt: new Date() });
+        const insertMessage = () => db.insert(messages).values({ conversationId: input.conversationId, authorId: actorId, content: input.content, contentFormat: input.contentFormat ?? "plain", parentMessageId: input.parentMessageId ?? null, messageType: input.messageType, metadata: input.metadata ?? null, idempotencyKey: input.idempotencyKey ?? null, deliveryStatus: "sent" }).returning();
+        let insertedRows;
+        try {
+          insertedRows = isBot ? await withServiceAccess(insertMessage) : await insertMessage();
+        } catch (error) {
+          // Two sends with the same key can race; the unique index keeps one row.
+          if (input.idempotencyKey && (error as { cause?: { code?: string } })?.cause?.code === "23505") {
+            const existing = await db.select().from(messages).where(and(eq(messages.idempotencyKey, input.idempotencyKey), eq(messages.authorId, actorId))).limit(1);
+            if (existing[0]) return { id: existing[0].id };
           }
+          throw error;
+        }
+        const [inserted] = insertedRows;
+        if (input.parentMessageId) {
+          const runThreads = async () => {
+            const existing = await db.select().from(threads).where(eq(threads.messageId, input.parentMessageId as number)).limit(1);
+            if (existing[0]) {
+              await db.update(threads).set({ replyCount: (existing[0].replyCount ?? 0) + 1, lastReplyAt: new Date() }).where(eq(threads.id, existing[0].id));
+            } else {
+              await db.insert(threads).values({ messageId: input.parentMessageId as number, replyCount: 1, lastReplyAt: new Date() });
+            }
+          };
+          if (isBot) await withServiceAccess(runThreads); else await runThreads();
         }
         // Mirror the message into Discord when the channel has a bridge.
         try {
-          const convRows = await db.select({ channelId: conversations.channelId }).from(conversations).where(eq(conversations.id, input.conversationId)).limit(1);
+          const convRows = await withServiceAccess(async () => await db.select({ channelId: conversations.channelId }).from(conversations).where(eq(conversations.id, input.conversationId)).limit(1));
           if (convRows[0]?.channelId) await enqueueDiscordRelay(db, convRows[0].channelId, inserted.id);
           if (convRows[0]?.channelId) await enqueueSlackRelay(db, convRows[0].channelId, inserted.id);
         } catch (e) {
@@ -3488,10 +3609,10 @@ export const appRouter = router({
         let communityId: number | null = null;
         if (isBot) {
           // resolve community
-          const convRows = await db.select().from(conversations).where(eq(conversations.id, msg.conversationId)).limit(1);
+          const convRows = await withServiceAccess(async () => await db.select().from(conversations).where(eq(conversations.id, msg.conversationId)).limit(1));
           const conv = convRows[0];
           if (conv?.channelId) {
-            const chRows = await db.select().from(channels).where(eq(channels.id, conv.channelId)).limit(1);
+            const chRows = await withServiceAccess(async () => await db.select().from(channels).where(eq(channels.id, conv.channelId as number)).limit(1));
             communityId = chRows[0]?.communityId ?? null;
           }
           if (!communityId || !ctx.bot!.scopes.has(communityId) || !ctx.bot!.scopes.get(communityId)!.has("mod.delete_message")) {
@@ -3502,7 +3623,7 @@ export const appRouter = router({
           // block actions on moderator/admin authors
           const authorRows = await db.select().from(users).where(eq(users.id, msg.authorId)).limit(1);
           // check if author is community moderator/admin
-          const memberRows = await db.select().from(commonsCommunityMembers).where(and(eq(commonsCommunityMembers.communityId, communityId), eq(commonsCommunityMembers.userId, msg.authorId))).limit(1);
+          const memberRows = await withServiceAccess(async () => await db.select().from(commonsCommunityMembers).where(and(eq(commonsCommunityMembers.communityId, communityId as number), eq(commonsCommunityMembers.userId, msg.authorId))).limit(1));
           const role = memberRows[0]?.role;
           if (role === "owner" || role === "admin" || role === "moderator") {
             throw new TRPCError({ code: "FORBIDDEN", message: "Cannot act on moderator/admin messages." });
@@ -3634,16 +3755,52 @@ export const appRouter = router({
     }),
 
     moderation: router({
-      report: actorProcedure.input(z.object({ targetType: z.enum(["message", "user", "community", "channel"]), targetId: z.number().int(), reason: z.string().trim().min(3).max(2000) })).mutation(async ({ ctx, input }) => {
+      report: actorProcedure.input(z.object({ targetType: z.enum(["message", "user", "community", "channel"]), targetId: z.number().int(), reason: z.string().trim().min(3).max(2000), communityId: z.number().int().optional() })).mutation(async ({ ctx, input }) => {
         const db = await requireDb();
         const actorId = ctx.bot ? ctx.bot.userId : ctx.user!.id;
-        const [inserted] = await withServiceAccess(() => db.insert(moderationReports).values({ reporterId: actorId, targetType: input.targetType, targetId: input.targetId, reason: input.reason }).returning());
+        const communityId = input.communityId ?? (await moderationCommunityId(db, input.targetType, input.targetId));
+        if (communityId && ctx.user) {
+          await assertCommunityPermission(db, communityId, ctx.user, "community.view");
+        }
+        const [inserted] = await withServiceAccess(async () => await db.insert(moderationReports).values({ reporterId: actorId, targetType: input.targetType, targetId: input.targetId, communityId, reason: input.reason }).returning());
         return { id: inserted.id };
       }),
       list: protectedProcedure.query(async ({ ctx }) => {
         if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "Only an administrator can view moderation reports." });
         const db = await requireDb();
-        return withServiceAccess(() => db.select().from(moderationReports).orderBy(desc(moderationReports.createdAt)).limit(100));
+        return withServiceAccess(async () => await db.select().from(moderationReports).orderBy(desc(moderationReports.createdAt)).limit(100));
+      }),
+      /** Community moderators see only the reports for their own community. */
+      listCommunity: protectedProcedure.input(z.object({ communityId: z.number().int() })).query(async ({ ctx, input }) => {
+        const db = await requireDb();
+        await assertCommunityPermission(db, input.communityId, ctx.user, "community.moderate");
+        return withServiceAccess(async () => await db
+          .select()
+          .from(moderationReports)
+          .where(eq(moderationReports.communityId, input.communityId))
+          .orderBy(desc(moderationReports.createdAt))
+          .limit(100));
+      }),
+      /** Reports a signed-in member filed, with any appeal on each report. */
+      myReports: protectedProcedure.query(async ({ ctx }) => {
+        const db = await requireDb();
+        const reports = await withServiceAccess(async () => await db
+          .select()
+          .from(moderationReports)
+          .where(eq(moderationReports.reporterId, ctx.user.id))
+          .orderBy(desc(moderationReports.createdAt))
+          .limit(50));
+        const reportIds = reports.map((row) => row.id);
+        const appeals = await withServiceAccess(async () => await db
+          .select()
+          .from(moderationAppeals)
+          .where(reportIds.length ? or(eq(moderationAppeals.userId, ctx.user.id), inArray(moderationAppeals.reportId, reportIds))! : eq(moderationAppeals.userId, ctx.user.id))
+          .orderBy(desc(moderationAppeals.createdAt))
+          .limit(100));
+        return reports.map((report) => ({
+          ...report,
+          appeal: appeals.find((appeal) => appeal.reportId === report.id && appeal.userId === ctx.user.id) ?? null,
+        }));
       }),
       resolve: actorProcedure.input(z.object({ reportId: z.number().int(), action: z.enum(["warn", "remove", "restrict", "suspend", "ban"]), scope: z.enum(["message", "community", "platform"]), reason: z.string().trim().min(3).max(2000) })).mutation(async ({ ctx, input }) => {
         if (ctx.user) {
@@ -3660,10 +3817,85 @@ export const appRouter = router({
         });
         return { ok: true };
       }),
+      /** A community moderator resolves a report inside their own community. */
+      resolveCommunity: protectedProcedure.input(z.object({ reportId: z.number().int(), action: z.enum(["warn", "remove", "restrict", "suspend", "ban"]), scope: z.enum(["message", "community"]).default("message"), reason: z.string().trim().min(3).max(2000) })).mutation(async ({ ctx, input }) => {
+        const db = await requireDb();
+        const rows = await withServiceAccess(async () => await db.select().from(moderationReports).where(eq(moderationReports.id, input.reportId)).limit(1));
+        const report = rows[0];
+        if (!report) throw new TRPCError({ code: "NOT_FOUND", message: "Report not found." });
+        if (!report.communityId) throw new TRPCError({ code: "FORBIDDEN", message: "This report is not in a community." });
+        await assertCommunityPermission(db, report.communityId, ctx.user, "community.moderate");
+        await withServiceAccess(async () => {
+          await db.insert(moderationActions).values({ reportId: report.id, actorId: ctx.user.id, action: input.action, scope: input.scope, reason: input.reason });
+          await db.update(moderationReports).set({ status: "resolved" }).where(eq(moderationReports.id, report.id));
+        });
+        return { ok: true };
+      }),
       audit: protectedProcedure.query(async ({ ctx }) => {
         if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "Only an administrator can view audit logs." });
         const db = await requireDb();
-        return withServiceAccess(() => db.select().from(moderationActions).orderBy(desc(moderationActions.createdAt)).limit(200));
+        return withServiceAccess(async () => await db.select().from(moderationActions).orderBy(desc(moderationActions.createdAt)).limit(200));
+      }),
+      /** A reporter or the message author asks for a second look at a closed report. */
+      appeal: protectedProcedure.input(z.object({ reportId: z.number().int(), reason: z.string().trim().min(3).max(2000) })).mutation(async ({ ctx, input }) => {
+        const db = await requireDb();
+        const rows = await withServiceAccess(async () => await db.select().from(moderationReports).where(eq(moderationReports.id, input.reportId)).limit(1));
+        const report = rows[0];
+        if (!report) throw new TRPCError({ code: "NOT_FOUND", message: "Report not found." });
+        if (report.status === "open" || report.status === "reviewing") {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "You can appeal after the report is closed." });
+        }
+        const targetAuthor = await moderationTargetAuthorId(db, report.targetType, report.targetId);
+        if (report.reporterId !== ctx.user.id && targetAuthor !== ctx.user.id) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "Only the reporter or the message author can appeal this report." });
+        }
+        const open = await withServiceAccess(async () => await db
+          .select({ id: moderationAppeals.id })
+          .from(moderationAppeals)
+          .where(and(eq(moderationAppeals.reportId, report.id), eq(moderationAppeals.userId, ctx.user.id), eq(moderationAppeals.status, "open")))
+          .limit(1));
+        if (open[0]) throw new TRPCError({ code: "CONFLICT", message: "You already have an open appeal for this report." });
+        const [inserted] = await withServiceAccess(async () => await db
+          .insert(moderationAppeals)
+          .values({ reportId: report.id, userId: ctx.user.id, reason: input.reason })
+          .returning());
+        return { id: inserted.id };
+      }),
+      appeals: protectedProcedure.input(z.object({ communityId: z.number().int().optional() }).optional()).query(async ({ ctx, input }) => {
+        const db = await requireDb();
+        if (input?.communityId) {
+          await assertCommunityPermission(db, input.communityId, ctx.user, "community.moderate");
+        } else if (ctx.user.role !== "admin") {
+          throw new TRPCError({ code: "FORBIDDEN", message: "Only an administrator or community moderator can view appeals." });
+        }
+        const reports = await withServiceAccess(async () => await db.select().from(moderationReports).orderBy(desc(moderationReports.createdAt)).limit(500));
+        const reportMap = new Map(reports.map((report) => [report.id, report]));
+        const allowedIds = input?.communityId
+          ? new Set(reports.filter((report) => report.communityId === input.communityId).map((report) => report.id))
+          : null;
+        const rows = await withServiceAccess(async () => await db.select().from(moderationAppeals).orderBy(desc(moderationAppeals.createdAt)).limit(200));
+        return rows
+          .filter((row) => !allowedIds || allowedIds.has(row.reportId))
+          .map((row) => ({ ...row, report: reportMap.get(row.reportId) ?? null }));
+      }),
+      resolveAppeal: protectedProcedure.input(z.object({ appealId: z.number().int(), status: z.enum(["upheld", "overturned", "dismissed"]), note: z.string().trim().max(2000).optional() })).mutation(async ({ ctx, input }) => {
+        const db = await requireDb();
+        const rows = await withServiceAccess(async () => await db.select().from(moderationAppeals).where(eq(moderationAppeals.id, input.appealId)).limit(1));
+        const appeal = rows[0];
+        if (!appeal) throw new TRPCError({ code: "NOT_FOUND", message: "Appeal not found." });
+        const reportRows = await withServiceAccess(async () => await db.select().from(moderationReports).where(eq(moderationReports.id, appeal.reportId)).limit(1));
+        const report = reportRows[0];
+        if (!report) throw new TRPCError({ code: "NOT_FOUND", message: "Report not found." });
+        if (report.communityId) {
+          await assertCommunityPermission(db, report.communityId, ctx.user, "community.appeals.resolve");
+        } else if (ctx.user.role !== "admin") {
+          throw new TRPCError({ code: "FORBIDDEN", message: "Only an administrator can resolve this appeal." });
+        }
+        await withServiceAccess(async () => await db
+          .update(moderationAppeals)
+          .set({ status: input.status, resolutionNote: input.note ?? null, resolvedBy: ctx.user.id, resolvedAt: new Date() })
+          .where(eq(moderationAppeals.id, appeal.id)));
+        return { ok: true };
       }),
     }),
 
@@ -3720,7 +3952,7 @@ export const appRouter = router({
         if (existing[0]) {
           await db.update(commonsProfiles).set({ username: input.username, bio: input.bio ?? null, skills: input.skills ?? null, presence: input.presence ?? existing[0].presence, updatedAt: new Date() }).where(eq(commonsProfiles.userId, ctx.user.id));
         } else {
-          await db.insert(commonsProfiles).values({ userId: ctx.user.id, username: input.username, bio: input.bio ?? null, skills: input.skills ?? null, presence: input.presence ?? "online" });
+          await withServiceAccess(async () => await db.insert(commonsProfiles).values({ userId: ctx.user.id, username: input.username, bio: input.bio ?? null, skills: input.skills ?? null, presence: input.presence ?? "online" }));
         }
         return { ok: true };
       }),
@@ -3745,7 +3977,9 @@ export const appRouter = router({
           .innerJoin(channels, eq(conversations.channelId, channels.id))
           .where(and(isNull(messages.deletedAt), eq(conversations.kind, "channel"), eq(channels.visibility, "public"), ilike(messages.content, term)))
           .limit(20),
-        db.select().from(commonsCommunities).where(and(communityFilter, ilike(commonsCommunities.name, term))).limit(20),
+        ctx.user?.role === "admin"
+          ? withServiceAccess(async () => await db.select().from(commonsCommunities).where(ilike(commonsCommunities.name, term)).limit(20))
+          : db.select().from(commonsCommunities).where(and(communityFilter, ilike(commonsCommunities.name, term))).limit(20),
       ]);
       return { channels: channelsRes, messages: messagesRes, communities: communitiesRes };
     }),
@@ -3767,7 +4001,7 @@ export const appRouter = router({
         const db = await requireDb();
         await assertConversationRead(db, input.conversationId, ctx.user.id, ctx.user.role);
         const cutoff = new Date(Date.now() - 5000);
-        return withServiceAccess(() => db.select().from(typingIndicators).where(and(eq(typingIndicators.conversationId, input.conversationId), gte(typingIndicators.updatedAt, cutoff))));
+        return withServiceAccess(async () => await db.select().from(typingIndicators).where(and(eq(typingIndicators.conversationId, input.conversationId), gte(typingIndicators.updatedAt, cutoff))));
       }),
     }),
 
@@ -3786,7 +4020,9 @@ export const appRouter = router({
           ? or(eq(commonsCommunities.visibility, "public"), inArray(commonsCommunities.id, memberCommunityIds))
           : eq(commonsCommunities.visibility, "public");
       const communitiesRes = (cat === "all" || cat === "communities")
-        ? await db.select().from(commonsCommunities).where(communityFilter).orderBy(desc(commonsCommunities.createdAt)).limit(limit).offset(offset)
+        ? (ctx.user?.role === "admin"
+            ? await withServiceAccess(async () => await db.select().from(commonsCommunities).orderBy(desc(commonsCommunities.createdAt)).limit(limit).offset(offset))
+            : await db.select().from(commonsCommunities).where(communityFilter).orderBy(desc(commonsCommunities.createdAt)).limit(limit).offset(offset))
         : [];
       const channelsRes = (cat === "all" || cat === "channels")
         ? await db.select().from(channels).where(eq(channels.visibility, "public")).orderBy(desc(channels.createdAt)).limit(limit).offset(offset)
@@ -3816,19 +4052,80 @@ export const appRouter = router({
           : memberCommunityIds.length
             ? or(eq(commonsCommunities.visibility, "public"), inArray(commonsCommunities.id, memberCommunityIds))
             : eq(commonsCommunities.visibility, "public");
-        return db.select().from(commonsCommunities).where(communityFilter).orderBy(desc(commonsCommunities.createdAt)).limit(100);
+        if (ctx.user?.role === "admin") {
+          return withServiceAccess(async () => await db.select().from(commonsCommunities).orderBy(desc(commonsCommunities.createdAt)).limit(100));
+        }
+        return db.select().from(commonsCommunities).where(communityFilter!).orderBy(desc(commonsCommunities.createdAt)).limit(100);
       }),
       managed: protectedProcedure.query(async ({ ctx }) => {
         const db = await requireDb();
-        if (ctx.user.role === "admin") return db.select().from(commonsCommunities).orderBy(desc(commonsCommunities.createdAt)).limit(100);
+        if (ctx.user.role === "admin") return withServiceAccess(async () => await db.select().from(commonsCommunities).orderBy(desc(commonsCommunities.createdAt)).limit(100));
         const memberships = await db.select({ communityId: commonsCommunityMembers.communityId }).from(commonsCommunityMembers).where(and(eq(commonsCommunityMembers.userId, ctx.user.id), eq(commonsCommunityMembers.status, "active"), inArray(commonsCommunityMembers.role, ["owner", "admin"])));
         const ids = memberships.map((m) => m.communityId);
         if (ids.length === 0) return [];
         return db.select().from(commonsCommunities).where(inArray(commonsCommunities.id, ids)).orderBy(desc(commonsCommunities.createdAt)).limit(100);
       }),
+      managedModeration: protectedProcedure.query(async ({ ctx }) => {
+        const db = await requireDb();
+        if (ctx.user.role === "admin") return withServiceAccess(async () => await db.select().from(commonsCommunities).orderBy(desc(commonsCommunities.createdAt)).limit(100));
+        const memberships = await withServiceAccess(async () => await db.select({ communityId: commonsCommunityMembers.communityId }).from(commonsCommunityMembers).where(and(eq(commonsCommunityMembers.userId, ctx.user.id), eq(commonsCommunityMembers.status, "active"), inArray(commonsCommunityMembers.role, ["owner", "admin", "moderator"]))));
+        const ids = memberships.map((m) => m.communityId);
+        if (ids.length === 0) return [];
+        return withServiceAccess(async () => await db.select().from(commonsCommunities).where(inArray(commonsCommunities.id, ids)).orderBy(desc(commonsCommunities.createdAt)).limit(100));
+      }),
+      /** Community home: identity, guidelines, announcements, channels, events, projects and resources. */
+      home: publicProcedure.input(z.object({ communityId: z.number().int() })).query(async ({ ctx, input }) => {
+        const db = await requireDb();
+        const rows = await withServiceAccess(async () => await db.select().from(commonsCommunities).where(eq(commonsCommunities.id, input.communityId)).limit(1));
+        const community = rows[0];
+        if (!community) throw new TRPCError({ code: "NOT_FOUND", message: "Community not found." });
+        let canView = community.visibility === "public" || ctx.user?.role === "admin";
+        if (!canView && ctx.user) canView = await hasCommunityRole(db, community.id, ctx.user.id, ["owner", "admin", "moderator", "mentor", "contributor", "member", "guest"]);
+        if (!canView) throw new TRPCError({ code: "FORBIDDEN", message: "You do not have access to this community." });
+        const [channelRows, eventRows, projectRows, resourceRows, memberRows] = await Promise.all([
+          withServiceAccess(async () => await db.select().from(channels).where(eq(channels.communityId, community.id)).orderBy(asc(channels.name))),
+          db.select().from(clubEvents).where(and(eq(clubEvents.communityId, community.id), eq(clubEvents.status, "scheduled"))).orderBy(asc(clubEvents.startsAt)).limit(20),
+          db.select({ id: projects.id, title: projects.title, slug: projects.slug, summary: projects.summary, status: projects.status, repoUrl: projects.repoUrl }).from(projects).where(eq(projects.communityId, community.id)).orderBy(desc(projects.updatedAt)).limit(12),
+          db.select().from(resources).where(or(eq(resources.communityId, community.id), eq(resources.pinned, true))).orderBy(desc(resources.pinned), desc(resources.popularity)).limit(8),
+          withServiceAccess(async () => await db.select({ userId: commonsCommunityMembers.userId }).from(commonsCommunityMembers).where(and(eq(commonsCommunityMembers.communityId, community.id), eq(commonsCommunityMembers.status, "active")))),
+        ]);
+        const userId = ctx.user?.id;
+        const visibleChannels = [] as typeof channelRows;
+        for (const row of channelRows) {
+          if (row.visibility === "public") { visibleChannels.push(row); continue; }
+          const allowed = ctx.user?.role === "admin" || (ctx.user ? await canManageCommunity(db, community.id, ctx.user.id, ctx.user.role) : false) || (userId ? await isChannelMember(db, row.id, userId) : false);
+          if (allowed) visibleChannels.push(row);
+        }
+        const canManage = ctx.user ? await canManageCommunity(db, community.id, ctx.user.id, ctx.user.role) : false;
+        const announcements = parseAnnouncements(community.announcements);
+        return {
+          community: { ...community, announcements },
+          channels: visibleChannels,
+          events: eventRows,
+          projects: projectRows,
+          resources: resourceRows,
+          memberCount: memberRows.length,
+          members: canManage ? memberRows.slice(0, 20) : [],
+          canManage,
+        };
+      }),
+      updateHome: protectedProcedure.input(z.object({
+        communityId: z.number().int(),
+        guidelines: z.string().max(5000).optional(),
+        announcements: z.array(z.object({ title: z.string().trim().min(1).max(160), body: z.string().trim().min(1).max(2000) })).max(20).optional(),
+      })).mutation(async ({ ctx, input }) => {
+        const db = await requireDb();
+        await assertCommunityPermission(db, input.communityId, ctx.user, "community.home.manage");
+        const updates: Partial<typeof commonsCommunities.$inferInsert> = {};
+        if (input.guidelines !== undefined) updates.guidelines = input.guidelines;
+        if (input.announcements !== undefined) updates.announcements = JSON.stringify(input.announcements);
+        if (Object.keys(updates).length === 0) return { ok: true };
+        await withServiceAccess(async () => await db.update(commonsCommunities).set(updates).where(eq(commonsCommunities.id, input.communityId)));
+        return { ok: true };
+      }),
       create: protectedProcedure.input(z.object({ name: z.string().trim().min(1).max(120), slug: z.string().trim().min(1).max(80), description: z.string().max(500).optional() })).mutation(async ({ ctx, input }) => {
         const db = await requireDb();
-        const [inserted] = await db.insert(commonsCommunities).values({ name: input.name, slug: input.slug, description: input.description ?? null }).returning();
+        const [inserted] = await withServiceAccess(async () => await db.insert(commonsCommunities).values({ name: input.name, slug: input.slug, description: input.description ?? null }).returning());
         await db.insert(commonsCommunityMembers).values({ communityId: inserted.id, userId: ctx.user.id, role: "owner" });
         return { id: inserted.id };
       }),
@@ -3836,16 +4133,16 @@ export const appRouter = router({
         const db = await requireDb();
         const allowed = await canManageCommunity(db, input.communityId, ctx.user.id, ctx.user.role);
         if (!allowed) throw new TRPCError({ code: "FORBIDDEN", message: "You do not have permission to view members." });
-        return db.select().from(commonsCommunityMembers).where(eq(commonsCommunityMembers.communityId, input.communityId));
+        return withServiceAccess(async () => await db.select().from(commonsCommunityMembers).where(eq(commonsCommunityMembers.communityId, input.communityId)));
       }),
       updateMemberRole: protectedProcedure.input(z.object({ communityId: z.number().int(), userId: z.number().int(), role: z.enum(["owner", "admin", "moderator", "mentor", "contributor", "member", "guest"]) })).mutation(async ({ ctx, input }) => {
         const db = await requireDb();
         return db.transaction(async (tx) => {
           // Lock the community row so concurrent role changes are serialised and
           // the final-owner check cannot be raced.
-          const communityRows = await tx.select({ id: commonsCommunities.id }).from(commonsCommunities).where(eq(commonsCommunities.id, input.communityId)).for("update").limit(1);
+          const communityRows = await withServiceAccess(async () => await tx.select({ id: commonsCommunities.id }).from(commonsCommunities).where(eq(commonsCommunities.id, input.communityId)).for("update").limit(1));
           if (!communityRows[0]) throw new TRPCError({ code: "NOT_FOUND", message: "Community not found." });
-          const members = await tx.select().from(commonsCommunityMembers).where(eq(commonsCommunityMembers.communityId, input.communityId)).for("update");
+          const members = await withServiceAccess(async () => await tx.select().from(commonsCommunityMembers).where(eq(commonsCommunityMembers.communityId, input.communityId)).for("update"));
           const actor = members.find((member) => member.userId === ctx.user.id);
           const platformAdmin = ctx.user.role === "admin";
           const actorIsManager = platformAdmin || (!!actor && actor.status === "active" && (actor.role === "owner" || actor.role === "admin"));
@@ -3862,16 +4159,16 @@ export const appRouter = router({
           if (target.role === "owner" && input.role !== "owner" && activeOwners.length <= 1) {
             throw new TRPCError({ code: "BAD_REQUEST", message: "A community must keep at least one owner. Transfer ownership first." });
           }
-          await tx.update(commonsCommunityMembers).set({ role: input.role }).where(and(eq(commonsCommunityMembers.communityId, input.communityId), eq(commonsCommunityMembers.userId, input.userId)));
+          await withServiceAccess(async () => await tx.update(commonsCommunityMembers).set({ role: input.role }).where(and(eq(commonsCommunityMembers.communityId, input.communityId), eq(commonsCommunityMembers.userId, input.userId))));
           return { ok: true };
         });
       }),
       removeMember: protectedProcedure.input(z.object({ communityId: z.number().int(), userId: z.number().int() })).mutation(async ({ ctx, input }) => {
         const db = await requireDb();
         return db.transaction(async (tx) => {
-          const communityRows = await tx.select({ id: commonsCommunities.id }).from(commonsCommunities).where(eq(commonsCommunities.id, input.communityId)).for("update").limit(1);
+          const communityRows = await withServiceAccess(async () => await tx.select({ id: commonsCommunities.id }).from(commonsCommunities).where(eq(commonsCommunities.id, input.communityId)).for("update").limit(1));
           if (!communityRows[0]) throw new TRPCError({ code: "NOT_FOUND", message: "Community not found." });
-          const members = await tx.select().from(commonsCommunityMembers).where(eq(commonsCommunityMembers.communityId, input.communityId)).for("update");
+          const members = await withServiceAccess(async () => await tx.select().from(commonsCommunityMembers).where(eq(commonsCommunityMembers.communityId, input.communityId)).for("update"));
           const actor = members.find((member) => member.userId === ctx.user.id);
           const platformAdmin = ctx.user.role === "admin";
           const actorIsManager = platformAdmin || (!!actor && actor.status === "active" && (actor.role === "owner" || actor.role === "admin"));
@@ -3884,13 +4181,13 @@ export const appRouter = router({
             const activeOwners = members.filter((member) => member.role === "owner" && member.status === "active");
             if (activeOwners.length <= 1) throw new TRPCError({ code: "BAD_REQUEST", message: "A community must keep at least one owner. Transfer ownership first." });
           }
-          await tx.delete(commonsCommunityMembers).where(and(eq(commonsCommunityMembers.communityId, input.communityId), eq(commonsCommunityMembers.userId, input.userId)));
+          await withServiceAccess(async () => await tx.delete(commonsCommunityMembers).where(and(eq(commonsCommunityMembers.communityId, input.communityId), eq(commonsCommunityMembers.userId, input.userId))));
           return { ok: true };
         });
       }),
       requestJoin: protectedProcedure.input(z.object({ communityId: z.number().int() })).mutation(async ({ ctx, input }) => {
         const db = await requireDb();
-        const community = await db.select().from(commonsCommunities).where(eq(commonsCommunities.id, input.communityId)).limit(1);
+        const community = await withServiceAccess(async () => await db.select().from(commonsCommunities).where(eq(commonsCommunities.id, input.communityId)).limit(1));
         if (!community[0]) throw new TRPCError({ code: "NOT_FOUND", message: "Community not found." });
         const existing = await db.select().from(commonsCommunityMembers).where(and(eq(commonsCommunityMembers.communityId, input.communityId), eq(commonsCommunityMembers.userId, ctx.user.id))).limit(1);
         if (existing[0]) return { ok: true, status: existing[0].status };
@@ -3919,19 +4216,48 @@ export const appRouter = router({
         const db = await requireDb();
         const limit = input?.limit ?? 20;
         const rows = await db.select().from(discussions).orderBy(desc(discussions.createdAt)).limit(limit);
-        // Attach poll info where present.
-        const out = [];
-        for (const d of rows) {
-          const pollRows = await db.select().from(polls).where(eq(polls.discussionId, d.id)).limit(1);
-          let poll = null;
-          if (pollRows[0]) {
-            const opts = await db.select().from(pollOptions).where(eq(pollOptions.pollId, pollRows[0].id));
-            const votes = await withServiceAccess(() => db.select().from(pollVotes).where(eq(pollVotes.pollId, pollRows[0].id)));
-            poll = { id: pollRows[0].id, question: pollRows[0].question, options: opts.map((o) => ({ ...o, votes: votes.filter((v) => v.optionId === o.id).length })), totalVotes: votes.length };
-          }
-          out.push({ ...d, poll });
+        if (!rows.length) return [];
+        // One batched read per table instead of three reads for every discussion.
+        const discussionIds = rows.map((row) => row.id);
+        const pollRows = await db.select().from(polls).where(inArray(polls.discussionId, discussionIds));
+        const pollIds = pollRows.map((poll) => poll.id);
+        const [optionRows, voteRows] = pollIds.length
+          ? await Promise.all([
+              db.select().from(pollOptions).where(inArray(pollOptions.pollId, pollIds)),
+              withServiceAccess(async () => await db.select().from(pollVotes).where(inArray(pollVotes.pollId, pollIds))),
+            ])
+          : [[], []];
+        const pollByDiscussion = new Map<number, (typeof pollRows)[number]>();
+        for (const poll of pollRows) {
+          if (!pollByDiscussion.has(poll.discussionId)) pollByDiscussion.set(poll.discussionId, poll);
         }
-        return out;
+        const optionsByPoll = new Map<number, Array<(typeof optionRows)[number]>>();
+        for (const option of optionRows) {
+          const list = optionsByPoll.get(option.pollId) ?? [];
+          list.push(option);
+          optionsByPoll.set(option.pollId, list);
+        }
+        const votesByPoll = new Map<number, Array<(typeof voteRows)[number]>>();
+        for (const vote of voteRows) {
+          const list = votesByPoll.get(vote.pollId) ?? [];
+          list.push(vote);
+          votesByPoll.set(vote.pollId, list);
+        }
+        return rows.map((discussion) => {
+          const poll = pollByDiscussion.get(discussion.id);
+          if (!poll) return { ...discussion, poll: null };
+          const opts = optionsByPoll.get(poll.id) ?? [];
+          const votes = votesByPoll.get(poll.id) ?? [];
+          return {
+            ...discussion,
+            poll: {
+              id: poll.id,
+              question: poll.question,
+              options: opts.map((option) => ({ ...option, votes: votes.filter((vote) => vote.optionId === option.id).length })),
+              totalVotes: votes.length,
+            },
+          };
+        });
       }),
       create: protectedProcedure.input(z.object({ title: z.string().trim().min(1).max(200), body: z.string().trim().min(1).max(4000), kind: z.enum(["question", "discussion", "poll", "collaboration"]).default("discussion"), conversationId: z.number().int().optional(), pollQuestion: z.string().trim().max(500).optional(), pollOptions: z.array(z.string().trim().min(1).max(200)).max(10).optional() })).mutation(async ({ ctx, input }) => {
         const db = await requireDb();

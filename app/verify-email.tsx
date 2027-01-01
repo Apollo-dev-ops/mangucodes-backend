@@ -42,7 +42,7 @@ export default function VerifyEmail() {
     <Screen responsive={responsive}>
       <BackBar onBack={() => router.back()} />
       <ScrollView contentContainerStyle={{ padding: 24 }}>
-        <Txt variant="label" color={C.cobalt}>EMAIL VERIFICATION</Txt>
+        <Txt variant="label" color={C.primary}>EMAIL VERIFICATION</Txt>
         <Txt variant="display" level={1} style={{ marginTop: 8 }}>Verify email.</Txt>
         {status === "verifying" ? <Txt variant="body" color={C.muted} style={{ marginTop: 16 }}>Verifying…</Txt> : null}
         {status === "success" ? <Txt variant="body" color={C.green} style={{ marginTop: 16 }}>{message}</Txt> : null}

@@ -120,7 +120,7 @@ export default function ModerationScreen() {
 
   const body = (
     <ScrollView contentContainerStyle={{ paddingHorizontal: responsive.isDesktop ? 0 : gutter, paddingBottom: 36 }}>
-      <Txt variant="caption" color={C.cobalt}>Commons</Txt>
+      <Txt variant="caption" color={C.primary}>Commons</Txt>
       <Txt variant="display" style={{ marginTop: 4 }}>Moderation.</Txt>
       <Txt variant="body" color={C.muted} style={{ marginTop: 6 }}>Reports, community decisions, appeals and the audit trail.</Txt>
 

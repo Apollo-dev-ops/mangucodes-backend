@@ -5,7 +5,6 @@ import { useColors } from "@/hooks/use-colors";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { useAuth } from "@/hooks/use-auth";
 import type { CodeEditorProps } from "./code-editor-base";
-import { C as DESIGN } from "@/constants/design";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { requestCompletion } from "@/lib/editor/completion";
 import { streamEditorAssist, type AssistMode } from "@/lib/editor/assist";
@@ -24,11 +23,12 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirro
 import {
   bracketMatching,
   foldGutter,
+  HighlightStyle,
   indentOnInput,
   indentUnit,
   syntaxHighlighting,
-  defaultHighlightStyle,
 } from "@codemirror/language";
+import { tags } from "@lezer/highlight";
 import { indentUnitFor } from "@/lib/editor/indent";
 import { closeBrackets, closeBracketsKeymap, completionKeymap } from "@codemirror/autocomplete";
 import { search, searchKeymap, highlightSelectionMatches } from "@codemirror/search";
@@ -68,14 +68,14 @@ function languageExtension(lang?: string) {
   }
 }
 
-/** CodeMirror theme built from the active design tokens, with light-theme token fallbacks. */
-function buildTheme(p: any, dark: boolean) {
-  const bg = p.surface ?? DESIGN.cream;
-  const fg = p.foreground ?? DESIGN.ink;
-  const subtle = p.subtle ?? DESIGN.paper;
-  const muted = p.muted ?? DESIGN.muted;
-  const accent = p.accent ?? DESIGN.cobalt;
-  const warningSurface = p.warningSurface ?? DESIGN.amberSoft;
+/** CodeMirror theme built from the active design tokens. */
+function buildTheme(p: ReturnType<typeof useColors>, dark: boolean) {
+  const bg = p.surface;
+  const fg = p.foreground;
+  const subtle = p.surfaceSecondary;
+  const muted = p.mutedText;
+  const accent = p.accent;
+  const warningSurface = p.warningSurface;
   return EditorView.theme(
     {
       "&": { backgroundColor: bg, color: fg },
@@ -91,6 +91,28 @@ function buildTheme(p: any, dark: boolean) {
     },
     { dark },
   );
+}
+
+/** Syntax colours built from the active design tokens for readable contrast in both themes. */
+function buildHighlight(p: ReturnType<typeof useColors>, dark: boolean) {
+  const keyword = dark ? p["accent-300"] : p["accent-800"];
+  const name = dark ? p["primary-300"] : p.primary;
+  const property = dark ? p["primary-200"] : p["primary-700"];
+  return HighlightStyle.define([
+    { tag: [tags.keyword, tags.controlKeyword, tags.definitionKeyword, tags.moduleKeyword, tags.operatorKeyword], color: keyword },
+    { tag: [tags.function(tags.variableName), tags.function(tags.propertyName), tags.labelName], color: name },
+    { tag: [tags.typeName, tags.className, tags.namespace, tags.tagName], color: name },
+    { tag: [tags.variableName, tags.definition(tags.variableName)], color: p.foreground },
+    { tag: [tags.propertyName, tags.attributeName], color: property },
+    { tag: [tags.number, tags.bool, tags.null, tags.atom], color: p.warning },
+    { tag: [tags.string, tags.special(tags.string), tags.regexp, tags.escape], color: p.success },
+    { tag: [tags.comment, tags.lineComment, tags.blockComment, tags.docComment], color: p.mutedText, fontStyle: "italic" },
+    { tag: [tags.operator, tags.punctuation, tags.bracket, tags.angleBracket, tags.squareBracket, tags.paren, tags.brace, tags.separator], color: p.secondaryText },
+    { tag: [tags.meta, tags.heading, tags.link, tags.url], color: keyword },
+    { tag: tags.emphasis, fontStyle: "italic" },
+    { tag: tags.strong, fontWeight: "bold" },
+    { tag: tags.invalid, color: p.error },
+  ]);
 }
 
 class GhostWidget extends WidgetType {
@@ -258,7 +280,7 @@ export function CodeMirrorEditor(props: CodeEditorProps) {
       highlightActiveLine(),
       highlightSelectionMatches(),
       highlightComp.current.of(
-        (value ?? "").split("\n").length > 5000 ? [] : syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
+        (value ?? "").split("\n").length > 5000 ? [] : syntaxHighlighting(buildHighlight(colors, dark)),
       ),
       search({ top: true }),
       keymap.of([
@@ -319,7 +341,7 @@ export function CodeMirrorEditor(props: CodeEditorProps) {
           },
         },
       ]),
-      themeComp.current.of(buildTheme(C, dark)),
+      themeComp.current.of(buildTheme(colors, dark)),
       languageComp.current.of(
         (value ?? "").split("\n").length > 5000 ? [] : languageExtension(language),
       ),
@@ -419,9 +441,9 @@ export function CodeMirrorEditor(props: CodeEditorProps) {
     if (!view) return;
     const large = (value ?? "").split("\n").length > 5000;
     view.dispatch({
-      effects: highlightComp.current.reconfigure(large ? [] : syntaxHighlighting(defaultHighlightStyle, { fallback: true })),
-    });
-  }, [value]);
+      effects: highlightComp.current.reconfigure(large ? [] : syntaxHighlighting(buildHighlight(colors, dark))),
+      });
+  }, [value, colors, dark]);
 
   useEffect(() => {
     const view = viewRef.current;
@@ -437,8 +459,14 @@ export function CodeMirrorEditor(props: CodeEditorProps) {
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return;
-    view.dispatch({ effects: themeComp.current.reconfigure(buildTheme(C, dark)) });
-  }, [colors, dark]);
+    const large = (value ?? "").split("\n").length > 5000;
+    view.dispatch({
+      effects: [
+        themeComp.current.reconfigure(buildTheme(colors, dark)),
+        ...(large ? [] : [highlightComp.current.reconfigure(syntaxHighlighting(buildHighlight(colors, dark)))]),
+      ],
+    });
+  }, [colors, dark, value]);
 
   useEffect(() => {
     const view = viewRef.current;
@@ -507,7 +535,7 @@ export function CodeMirrorEditor(props: CodeEditorProps) {
             <>
               <Pressable
                 onPress={() => setAiOn((v) => !v)}
-                style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6, backgroundColor: aiOn ? C.cobalt : C.surface, borderWidth: 1, borderColor: C.border }}
+                style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6, backgroundColor: aiOn ? C.primary : C.surface, borderWidth: 1, borderColor: C.border }}
               >
                 <Text style={{ color: aiOn ? C.onAccent : C.foreground, fontSize: 12, fontWeight: "600" }}>AI {aiOn ? "on" : "off"}</Text>
               </Pressable>
@@ -521,7 +549,7 @@ export function CodeMirrorEditor(props: CodeEditorProps) {
           ) : null}
           <Pressable
             onPress={() => setWrap((v) => !v)}
-            style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6, backgroundColor: wrap ? C.cobalt : C.surface, borderWidth: 1, borderColor: C.border }}
+            style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6, backgroundColor: wrap ? C.primary : C.surface, borderWidth: 1, borderColor: C.border }}
           >
             <Text style={{ color: wrap ? C.onAccent : C.foreground, fontSize: 12, fontWeight: "600" }}>Wrap {wrap ? "on" : "off"}</Text>
           </Pressable>
@@ -545,7 +573,7 @@ export function CodeMirrorEditor(props: CodeEditorProps) {
               <Pressable
                 key={m}
                 onPress={() => setAskMode(m)}
-                style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6, backgroundColor: askMode === m ? C.cobalt : C.surface, borderWidth: 1, borderColor: C.border }}
+                style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6, backgroundColor: askMode === m ? C.primary : C.surface, borderWidth: 1, borderColor: C.border }}
               >
                 <Text style={{ color: askMode === m ? C.onAccent : C.foreground, fontSize: 12, fontWeight: "600" }}>{m}</Text>
               </Pressable>
@@ -572,7 +600,7 @@ export function CodeMirrorEditor(props: CodeEditorProps) {
           <Pressable
             onPress={() => void askAi()}
             disabled={askLoading}
-            style={{ alignSelf: "flex-start", paddingHorizontal: 12, paddingVertical: 6, borderRadius: 6, backgroundColor: C.cobalt, opacity: askLoading ? 0.6 : 1 }}
+            style={{ alignSelf: "flex-start", paddingHorizontal: 12, paddingVertical: 6, borderRadius: 6, backgroundColor: C.primary, opacity: askLoading ? 0.6 : 1 }}
           >
             <Text style={{ color: C.onAccent, fontSize: 12, fontWeight: "600" }}>{askLoading ? "Thinking…" : "Ask"}</Text>
           </Pressable>

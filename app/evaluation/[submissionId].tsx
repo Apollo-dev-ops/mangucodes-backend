@@ -67,7 +67,7 @@ export default function EvaluationReportScreen() {
         showsVerticalScrollIndicator={false}
       >
         <View>
-          <Txt variant="label" color={C.cobalt}>JUDGE RESULT</Txt>
+          <Txt variant="label" color={C.primary}>JUDGE RESULT</Txt>
           <Txt variant="display" level={1} style={{ marginTop: 4 }}>Your result.</Txt>
           <Txt variant="body" color={C.muted} style={{ marginTop: 6 }}>
             Tests decide the score. An appeal goes to a person, not to the model.

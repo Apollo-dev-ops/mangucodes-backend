@@ -20,7 +20,7 @@ function DayBars({ title, data }: { title: string; data: { date: string; count: 
         <View key={item.date} style={{ flexDirection: "row", alignItems: "center", gap: 8 }} accessibilityLabel={`${item.date}: ${item.count}`}>
           <Txt variant="caption" color={C.muted} style={{ width: 82 }}>{item.date.slice(5)}</Txt>
           <View style={{ flex: 1, height: 8, borderRadius: 4, backgroundColor: C.subtle, overflow: "hidden" }}>
-            <View style={{ width: `${Math.max(item.count > 0 ? 4 : 0, (item.count / max) * 100)}%`, height: 8, borderRadius: 4, backgroundColor: C.cobalt }} />
+            <View style={{ width: `${Math.max(item.count > 0 ? 4 : 0, (item.count / max) * 100)}%`, height: 8, borderRadius: 4, backgroundColor: C.primary }} />
           </View>
           <Txt variant="caption" color={C.ink} style={{ width: 30, textAlign: "right" }}>{item.count}</Txt>
         </View>

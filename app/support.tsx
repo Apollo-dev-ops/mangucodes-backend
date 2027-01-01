@@ -73,13 +73,13 @@ export default function SupportScreen() {
     <Screen responsive={responsive}>
       <BackBar />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 32 }} showsVerticalScrollIndicator={false}>
-        <Txt variant="label" color={C.cobalt}>HELP DESK</Txt>
+        <Txt variant="label" color={C.primary}>HELP DESK</Txt>
         <Txt variant="display" style={{ marginTop: 4 }}>Support.</Txt>
         <Txt variant="body" color={C.muted} style={{ marginTop: 6, maxWidth: 340 }}>
           Stuck on a lesson, a login or a broken build? Ask here and a mentor will pick it up.
         </Txt>
 
-        <Card tone="lime" style={{ marginTop: 18, borderColor: C.ink }}>
+        <Card tone="accent" style={{ marginTop: 18, borderColor: C.ink }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 9 }}>
             <Feather name="users" size={17} color={C.ink} />
             <Txt variant="bodyBold" style={{ flex: 1 }}>Fastest help: Friday lab</Txt>
@@ -94,7 +94,7 @@ export default function SupportScreen() {
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 24 }}>
               <Txt variant="heading">Your tickets</Txt>
               <Pressable onPress={() => setShowForm(!showForm)}>
-                <Txt variant="label" color={C.cobalt}>{showForm ? "CLOSE FORM" : "+ NEW TICKET"}</Txt>
+                <Txt variant="label" color={C.primary}>{showForm ? "CLOSE FORM" : "+ NEW TICKET"}</Txt>
               </Pressable>
             </View>
 
@@ -161,7 +161,7 @@ export default function SupportScreen() {
           </Card>
         )}
 
-        <Txt variant="label" color={C.cobalt} style={{ marginTop: 28 }}>THE RESOURCE SHELF</Txt>
+        <Txt variant="label" color={C.primary} style={{ marginTop: 28 }}>THE RESOURCE SHELF</Txt>
         <Txt variant="heading" style={{ marginTop: 3 }}>Guides, tools and links</Txt>
 
         {resources.isLoading ? (
@@ -178,7 +178,7 @@ export default function SupportScreen() {
                     <Card style={{ padding: 12 }}>
                       <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
                         <View style={styles.resourceIcon}>
-                          <Feather name={resource.kind === "video" ? "play" : resource.kind === "tool" ? "tool" : "file-text"} size={14} color={C.cobalt} />
+                          <Feather name={resource.kind === "video" ? "play" : resource.kind === "tool" ? "tool" : "file-text"} size={14} color={C.primary} />
                         </View>
                         <View style={{ flex: 1 }}>
                           <Txt variant="bodyBold">{resource.title}</Txt>
@@ -199,5 +199,5 @@ export default function SupportScreen() {
 }
 
 const createStyles = (C: ReturnType<typeof useDesignColors>) => ({
-  resourceIcon: { width: 32, height: 32, borderRadius: 9, backgroundColor: C.cobaltSoft, alignItems: "center" as const, justifyContent: "center" as const },
+  resourceIcon: { width: 32, height: 32, borderRadius: 9, backgroundColor: C.accentSurface, alignItems: "center" as const, justifyContent: "center" as const },
 });

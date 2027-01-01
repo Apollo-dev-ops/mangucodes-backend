@@ -133,7 +133,7 @@ export default function LibraryScreen() {
         </View>
 
         <View style={{ paddingHorizontal: gutter, paddingTop: SPACE.md, paddingBottom: SPACE.sm }}>
-          <Txt variant="label" color={C.cobalt}>{tab === "shelf" ? "SHELF" : "DISCOVER"}</Txt>
+          <Txt variant="label" color={C.primary}>{tab === "shelf" ? "SHELF" : "DISCOVER"}</Txt>
           <Txt variant="display" style={{ marginTop: 2 }}>{tab === "shelf" ? "Your books" : "Super search"}</Txt>
           <Txt variant="body" color={C.muted} style={{ marginTop: SPACE.xxs }}>
             {tab === "shelf" ? "Pick up where you left off." : "Find books by title, tag, category or popularity."}
@@ -165,7 +165,7 @@ export default function LibraryScreen() {
                   const isSaved = book.status === "saved";
                   const isDownloaded = book.status === "downloaded";
                   const progress = book.progress;
-                  const statusColor = book.status === "completed" ? C.green : book.status === "reading" ? C.cobalt : C.muted;
+                  const statusColor = book.status === "completed" ? C.green : book.status === "reading" ? C.primary : C.muted;
                   return (
                     <Card key={book.bookId} style={{ padding: SPACE.md, gap: SPACE.sm }}>
                       <View style={{ flexDirection: "row", gap: SPACE.xs, alignItems: "flex-start" }}>
@@ -226,7 +226,7 @@ export default function LibraryScreen() {
               {/* SuperSearch card — the tag picker from the prototype. */}
               <Card style={{ padding: SPACE.md }}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: SPACE.xs }}>
-                  <View style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: C.cobalt, alignItems: "center", justifyContent: "center" }}>
+                  <View style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: C.primary, alignItems: "center", justifyContent: "center" }}>
                     <Feather name="sliders" size={15} color={C.onAccent} />
                   </View>
                   <View style={{ flex: 1 }}>

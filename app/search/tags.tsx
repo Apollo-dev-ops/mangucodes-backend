@@ -93,7 +93,7 @@ export default function SearchTagsScreen() {
         keyboardShouldPersistTaps="handled"
       >
         <View style={contentWidth}>
-          <Txt variant="label" color={C.cobalt}>
+          <Txt variant="label" color={C.primary}>
             Tags
           </Txt>
           <Txt variant="h2" style={{ marginTop: 2 }}>
@@ -117,7 +117,7 @@ export default function SearchTagsScreen() {
                   onPress={() => setMode(value)}
                   style={({ pressed }) => [
                     styles.tab,
-                    active && { backgroundColor: value === "include" ? C.cobalt : C.ink },
+                    active && { backgroundColor: value === "include" ? C.primary : C.ink },
                     pressed && !reduceMotion && { opacity: 0.85 },
                   ]}
                 >
@@ -142,7 +142,7 @@ export default function SearchTagsScreen() {
               <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
                 <Txt variant="subhead">Selected tags ({selectedCount})</Txt>
                 <Pressable accessibilityRole="button" accessibilityLabel="Clear all selected tags" onPress={reset} hitSlop={6} style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 4 }}>
-                  <Text style={[styles.linkText, { color: C.cobalt }]}>Clear all</Text>
+                  <Text style={[styles.linkText, { color: C.primary }]}>Clear all</Text>
                 </Pressable>
               </View>
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
@@ -155,7 +155,7 @@ export default function SearchTagsScreen() {
               </View>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 14, marginTop: 8 }}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
-                  <View style={[styles.legendDot, { backgroundColor: C.cobalt }]} />
+                  <View style={[styles.legendDot, { backgroundColor: C.primary }]} />
                   <Txt variant="caption" color={C.inkSoft}>
                     Included
                   </Txt>
@@ -185,12 +185,12 @@ export default function SearchTagsScreen() {
                     onPress={() => setSort(value)}
                     style={({ pressed }) => [
                       styles.sortChip,
-                      { backgroundColor: active ? C.cobaltSoft : C.cream, borderColor: active ? C.cobalt : C.line },
+                      { backgroundColor: active ? C.accentSurface : C.cream, borderColor: active ? C.primary : C.line },
                       pressed && !reduceMotion && { opacity: 0.85 },
                     ]}
                   >
-                    <Feather name={value === "popular" ? "trending-up" : "type"} size={13} color={active ? C.cobalt : C.inkSoft} />
-                    <Text style={[styles.sortText, { color: active ? C.cobalt : C.inkSoft }]}>{value === "popular" ? "Popular" : "A–Z"}</Text>
+                    <Feather name={value === "popular" ? "trending-up" : "type"} size={13} color={active ? C.primary : C.inkSoft} />
+                    <Text style={[styles.sortText, { color: active ? C.primary : C.inkSoft }]}>{value === "popular" ? "Popular" : "A–Z"}</Text>
                   </Pressable>
                 );
               })}
@@ -251,7 +251,7 @@ export default function SearchTagsScreen() {
                               const inExclude = exclude.includes(tag.key);
                               const active = mode === "include" ? inInclude : inExclude;
                               const other = mode === "include" ? inExclude : inInclude;
-                              const bg = active ? (mode === "include" ? C.cobalt : C.ink) : other ? C.subtle : C.cream;
+                              const bg = active ? (mode === "include" ? C.primary : C.ink) : other ? C.subtle : C.cream;
                               const fg = active ? (mode === "include" ? C.onAccent : C.paper) : other ? C.inkSoft : C.ink;
                               return (
                                 <Pressable
@@ -262,11 +262,11 @@ export default function SearchTagsScreen() {
                                   onPress={() => toggle(tag.key)}
                                   style={({ pressed }) => [
                                     styles.tagOption,
-                                    { backgroundColor: bg, borderColor: active ? (mode === "include" ? C.cobalt : C.ink) : other ? C.cobalt : C.line },
+                                    { backgroundColor: bg, borderColor: active ? (mode === "include" ? C.primary : C.ink) : other ? C.primary : C.line },
                                     pressed && !reduceMotion && { opacity: 0.85 },
                                   ]}
                                 >
-                                  {active ? <Feather name={mode === "include" ? "check" : "x"} size={13} color={fg} /> : other ? <Feather name={mode === "include" ? "x" : "plus"} size={12} color={C.cobalt} /> : null}
+                                  {active ? <Feather name={mode === "include" ? "check" : "x"} size={13} color={fg} /> : other ? <Feather name={mode === "include" ? "x" : "plus"} size={12} color={C.primary} /> : null}
                                   <Text style={[styles.tagOptionText, { color: fg }]} numberOfLines={1}>
                                     {tag.label}
                                   </Text>

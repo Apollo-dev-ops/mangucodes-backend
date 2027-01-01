@@ -106,7 +106,7 @@ export default function CourseBuilderScreen() {
     <Screen responsive={responsive}>
       <BackBar right={<Chip label={isPublished ? "PUBLISHED" : inReview ? "IN REVIEW" : "DRAFT"} tone={isPublished ? "success" : "warning"} />} />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 48 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-        <Txt variant="label" color={C.cobalt} style={{ marginTop: 8 }}>COURSE BUILDER</Txt>
+        <Txt variant="label" color={C.primary} style={{ marginTop: 8 }}>COURSE BUILDER</Txt>
         <Txt variant="title" style={{ marginTop: 4 }}>{courseId ? "Edit course" : "New course"}</Txt>
 
         <View style={{ gap: 12, marginTop: 18 }}>
@@ -123,10 +123,10 @@ export default function CourseBuilderScreen() {
 
         {error ? <Txt variant="caption" color={C.red} style={{ marginTop: 12 }}>{error}</Txt> : null}
         {notice ? <Txt variant="caption" color={C.green} style={{ marginTop: 12 }}>{notice}</Txt> : null}
-        <Button title={courseId ? "Save details" : "Create draft"} variant="lime" icon="check" onPress={save} loading={create.isPending || update.isPending} style={{ marginTop: 16 }} />
+        <Button title={courseId ? "Save details" : "Create draft"} variant="primary" icon="check" onPress={save} loading={create.isPending || update.isPending} style={{ marginTop: 16 }} />
 
         <Card style={{ marginTop: 22 }}>
-          <Txt variant="label" color={C.cobalt}>LEARNING PATHS</Txt>
+          <Txt variant="label" color={C.primary}>LEARNING PATHS</Txt>
           <Txt variant="caption" color={C.muted} style={{ marginTop: 4 }}>
             {courseId ? "Tap a path to add it or remove it. The order follows the taps." : "Create the draft first. Then add learning paths."}
           </Txt>
@@ -152,7 +152,7 @@ export default function CourseBuilderScreen() {
                   }}
                   style={{ flexDirection: "row", alignItems: "center", gap: 9, paddingVertical: 10, opacity: courseId ? 1 : 0.5 }}
                 >
-                  <Feather name={on ? "check-square" : "square"} size={17} color={on ? C.cobalt : C.line} />
+                  <Feather name={on ? "check-square" : "square"} size={17} color={on ? C.primary : C.line} />
                   <View style={{ flex: 1 }}>
                     <Txt variant="bodyBold" numberOfLines={1}>{path.title}</Txt>
                     <Txt variant="monoSm" color={C.faint}>{path.lessonsCount} LESSONS · {path.subject.toUpperCase()}</Txt>
@@ -189,7 +189,7 @@ export default function CourseBuilderScreen() {
         {courseId && inReview && canApprove ? (
           <Button
             title="Approve and publish"
-            variant="lime"
+            variant="primary"
             icon="check-circle"
             style={{ marginTop: 18 }}
             onPress={() => {

@@ -28,7 +28,7 @@ export default function GroupAdminScreen() {
     <Screen responsive={responsive}>
       <BackBar />
       <ScrollView contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: 36 }}>
-        <Txt variant="label" color={C.cobalt}>GROUP ADMIN</Txt>
+        <Txt variant="label" color={C.primary}>GROUP ADMIN</Txt>
         <Txt variant="display" style={{ marginTop: 4 }}>Group conversation roles.</Txt>
         <TextInput value={conversationId} onChangeText={setConversationId} placeholder="Conversation id" keyboardType="numeric" accessibilityLabel="Conversation id" style={{ borderWidth: 1, borderColor: C.border, borderRadius: 8, padding: 8, marginTop: 12, color: C.foreground }} />
         {valid && (members.isLoading ? <LoadingView label="Loading members" /> : members.isError ? <ErrorView message={getUserMessage(members.error)} onRetry={() => members.refetch()} /> : (

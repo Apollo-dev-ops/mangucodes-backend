@@ -18,7 +18,7 @@ export default function ContestsManageScreen() {
     <Screen responsive={responsive}>
       <BackBar />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 30 }}>
-        <Txt variant="label" color={C.cobalt}>ACCESS MANAGEMENT</Txt>
+        <Txt variant="label" color={C.primary}>ACCESS MANAGEMENT</Txt>
         <Txt variant="display" style={{ marginTop: 4 }}>Contest access.</Txt>
         <Txt variant="body" color={C.muted} style={{ marginTop: 6, maxWidth: 340 }}>
           Assign and revoke roles for each contest. Each contest is its own scope.
@@ -38,7 +38,7 @@ export default function ContestsManageScreen() {
                     <Txt variant="caption" color={C.muted}>Contest #{contest.id}</Txt>
                   </View>
                   <Pressable onPress={() => router.push(`/scope-access?scopeType=contest&scopeId=${contest.id}`)}>
-                    <Txt variant="caption" color={C.cobalt}>Manage access</Txt>
+                    <Txt variant="caption" color={C.primary}>Manage access</Txt>
                   </Pressable>
                 </View>
               </Card>

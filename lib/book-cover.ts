@@ -3,7 +3,7 @@ import type { useDesignColors } from "@/hooks/use-design-colors";
 type DesignColors = ReturnType<typeof useDesignColors>;
 
 /** Cover fills use semantic theme tokens, so every cover follows light and dark mode. */
-const COVER_KEYS = ["accent", "terracotta", "green", "amber", "red", "teal", "ochre", "accentHover"] as const;
+const COVER_KEYS = ["accent", "primary", "green", "amber", "red", "teal", "accentHover"] as const;
 
 export function bookCoverColor(id: number, C: DesignColors): string {
   const key = COVER_KEYS[Math.abs(id) % COVER_KEYS.length];

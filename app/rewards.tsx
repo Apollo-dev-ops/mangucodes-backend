@@ -58,9 +58,9 @@ export default function RewardsScreen() {
       <BackBar />
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: 40 }}
-        refreshControl={<RefreshControl refreshing={unlocks.isRefetching} onRefresh={() => { void unlocks.refetch(); }} tintColor={C.cobalt} />}
+        refreshControl={<RefreshControl refreshing={unlocks.isRefetching} onRefresh={() => { void unlocks.refetch(); }} tintColor={C.primary} />}
       >
-        <Txt variant="label" color={C.cobalt}>REWARDS</Txt>
+        <Txt variant="label" color={C.primary}>REWARDS</Txt>
         <Txt variant="display" style={{ marginTop: 4 }}>Cosmetic collection.</Txt>
 
         <Card style={{ marginTop: 18, padding: 0 }}>

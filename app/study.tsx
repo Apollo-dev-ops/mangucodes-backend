@@ -42,9 +42,9 @@ export default function StudyScreen() {
 
   return (
     <Screen responsive={responsive}>
-      <BackBar right={<Chip label="FLASHCARDS" tone="lime" />} />
+      <BackBar right={<Chip label="FLASHCARDS" tone="primary" />} />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40, width: "100%", maxWidth: 900, alignSelf: "center" }} showsVerticalScrollIndicator={false}>
-        <Txt variant="label" color={C.cobalt} style={{ marginTop: 8 }}>RECALL DRILLS</Txt>
+        <Txt variant="label" color={C.primary} style={{ marginTop: 8 }}>RECALL DRILLS</Txt>
         <Txt variant="display" style={{ marginTop: 4 }}>Flashcards.</Txt>
         <Txt variant="body" color={C.muted} style={{ marginTop: 6, maxWidth: 560 }}>
           Flip a card, say the answer in your head, then grade yourself. Repeat the hard ones.
@@ -67,7 +67,7 @@ export default function StudyScreen() {
         ) : null}
 
         <View style={{ flexDirection: "row", gap: 8, marginTop: 16 }}>
-          <Button title="New deck" icon="plus" variant="lime" onPress={() => setShowForm((value) => !value)} style={responsive.isMobile ? { flex: 1 } : undefined} />
+          <Button title="New deck" icon="plus" variant="primary" onPress={() => setShowForm((value) => !value)} style={responsive.isMobile ? { flex: 1 } : undefined} />
         </View>
 
         {showForm ? (
@@ -99,8 +99,8 @@ export default function StudyScreen() {
               <Pressable key={deck.id} onPress={() => router.push(`/study/${deck.id}`)}>
                 <Card style={{ padding: 13 }}>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-                    <View style={{ width: 36, height: 36, borderRadius: 11, backgroundColor: C.cobaltSoft, alignItems: "center", justifyContent: "center" }}>
-                      <Feather name="layers" size={16} color={C.cobalt} />
+                    <View style={{ width: 36, height: 36, borderRadius: 11, backgroundColor: C.accentSurface, alignItems: "center", justifyContent: "center" }}>
+                      <Feather name="layers" size={16} color={C.primary} />
                     </View>
                     <View style={{ flex: 1 }}>
                       <Txt variant="bodyBold" numberOfLines={1}>{deck.title}</Txt>

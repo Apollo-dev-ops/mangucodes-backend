@@ -75,15 +75,15 @@ export default function ProgressScreen() {
       <BackBar />
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: 40 }}
-        refreshControl={<RefreshControl refreshing={profile.isRefetching} onRefresh={refetchAll} tintColor={C.cobalt} />}
+        refreshControl={<RefreshControl refreshing={profile.isRefetching} onRefresh={refetchAll} tintColor={C.primary} />}
       >
-        <Txt variant="label" color={C.cobalt}>YOUR PROGRESS</Txt>
+        <Txt variant="label" color={C.primary}>YOUR PROGRESS</Txt>
         <Txt variant="display" style={{ marginTop: 4 }}>Progress.</Txt>
 
         <Card style={{ marginTop: 18 }}>
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
             <View>
-              <Txt variant="label" color={C.cobalt}>Level {level.n}</Txt>
+              <Txt variant="label" color={C.primary}>Level {level.n}</Txt>
               <Txt variant="h2" style={{ marginTop: 2 }}>{level.name}</Txt>
             </View>
             <View style={{ alignItems: "flex-end" }}>
@@ -92,7 +92,7 @@ export default function ProgressScreen() {
             </View>
           </View>
           <View style={{ marginTop: 14 }}>
-            <ProgressBar value={level.progress} color={C.cobalt} height={6} />
+            <ProgressBar value={level.progress} color={C.primary} height={6} />
           </View>
           <Txt variant="caption" color={C.muted} style={{ marginTop: 7 }}>
             {level.nextMin ? `${level.nextMin - xp} XP to next level` : "Top level."}
@@ -122,10 +122,10 @@ export default function ProgressScreen() {
                   <Txt variant="bodyBold">{q.quest.title}</Txt>
                   <Txt variant="caption" color={C.muted}>{q.quest.description}</Txt>
                 </View>
-                <Txt variant="monoSm" color={C.cobalt}>{q.progress}/{q.quest.targetCount}</Txt>
+                <Txt variant="monoSm" color={C.primary}>{q.progress}/{q.quest.targetCount}</Txt>
               </View>
               <View style={{ marginTop: 8 }}>
-                <ProgressBar value={Math.min(100, Math.round((q.progress / q.quest.targetCount) * 100))} color={C.cobalt} height={4} />
+                <ProgressBar value={Math.min(100, Math.round((q.progress / q.quest.targetCount) * 100))} color={C.primary} height={4} />
               </View>
               {q.completed && !q.claimed ? (
                 <Button
@@ -160,8 +160,8 @@ export default function ProgressScreen() {
         <Card>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
             {(achievements.data ?? []).slice(0, 12).map((a: any) => (
-              <View key={a.id} style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, backgroundColor: C.cobaltSoft }}>
-                <Txt variant="caption" color={C.cobalt}>{a.achievementKey}</Txt>
+              <View key={a.id} style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, backgroundColor: C.accentSurface }}>
+                <Txt variant="caption" color={C.primary}>{a.achievementKey}</Txt>
               </View>
             ))}
           </View>

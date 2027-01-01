@@ -29,7 +29,7 @@ function statusIcon(status: MikoActivityStatus): { name: React.ComponentProps<ty
     case "failed":
       return { name: "alert-circle", color: "error" };
     case "running":
-      return { name: "circle", color: "cobalt" };
+      return { name: "circle", color: "primary" };
     default:
       return { name: "circle", color: "faint" };
   }
@@ -62,8 +62,8 @@ export function MikoActivityPanel({ events, running, label = "Miko is working…
         return C.green;
       case "error":
         return C.error;
-      case "cobalt":
-        return C.cobalt;
+      case "primary":
+        return C.primary;
       default:
         return C.faint;
     }
@@ -95,7 +95,7 @@ export function MikoActivityPanel({ events, running, label = "Miko is working…
         }}
       >
         {running ? (
-          <ActivityIndicator size="small" color={C.cobalt} />
+          <ActivityIndicator size="small" color={C.primary} />
         ) : failed > 0 ? (
           <Feather name="alert-circle" size={14} color={C.error} />
         ) : (
@@ -126,7 +126,7 @@ export function MikoActivityPanel({ events, running, label = "Miko is working…
               <View key={event.id} style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
                 <View style={{ width: 16, height: 18, alignItems: "center", justifyContent: "center" }}>
                   {event.status === "running" ? (
-                    <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: C.cobalt }} />
+                    <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: C.primary }} />
                   ) : (
                     <Feather name={icon.name} size={event.status === "completed" ? 12 : 10} color={iconColor(icon.color)} />
                   )}

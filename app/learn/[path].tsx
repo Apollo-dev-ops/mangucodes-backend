@@ -48,14 +48,14 @@ export default function PathScreen() {
   }
 
   const data = query.data;
-  const accent = C.cobalt;
+  const accent = C.primary;
   const next = data.lessons.find((lesson) => !lesson.done) ?? data.lessons[0];
 
   return (
     <Screen responsive={responsive}>
-      <BackBar right={<Chip label={`${data.lessons.length} LESSONS`} tone="lime" />} />
+      <BackBar right={<Chip label={`${data.lessons.length} LESSONS`} tone="primary" />} />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 120 }} showsVerticalScrollIndicator={false}>
-        <Txt variant="label" color={C.cobalt}>{data.subject} · {data.difficulty.toUpperCase()}</Txt>
+        <Txt variant="label" color={C.primary}>{data.subject} · {data.difficulty.toUpperCase()}</Txt>
         <Txt variant="display" style={{ marginTop: 6 }}>{data.title}</Txt>
         <Txt variant="body" color={C.inkSoft} style={{ marginTop: 10, lineHeight: 23 }}>{data.description}</Txt>
 
@@ -76,7 +76,7 @@ export default function PathScreen() {
 
         {data.objectives ? (
           <Card style={{ marginTop: 18 }}>
-            <Txt variant="label" color={C.cobalt}>WHAT YOU WILL LEARN</Txt>
+            <Txt variant="label" color={C.primary}>WHAT YOU WILL LEARN</Txt>
             <View style={{ gap: 7, marginTop: 9 }}>
               {data.objectives.split(",").map((objective) => (
                 <View key={objective} style={{ flexDirection: "row", gap: 8, alignItems: "flex-start" }}>
@@ -107,7 +107,7 @@ export default function PathScreen() {
               onPress={() => router.push(`/learn/${data.slug}/${lesson.slug}`)}
               style={({ pressed }) => [styles.lessonRow, index > 0 && { borderTopWidth: 1, borderTopColor: C.line }, pressed && { backgroundColor: C.paper }]}
             >
-              <View style={[styles.lessonNum, lesson.done && { backgroundColor: C.lime, borderColor: C.lime }]}>
+              <View style={[styles.lessonNum, lesson.done && { backgroundColor: C.primary, borderColor: C.primary }]}>
                 {lesson.done ? <Feather name="check" size={13} color={C.onAccent} /> : <Txt variant="monoSm" color={C.muted}>{String(index + 1).padStart(2, "0")}</Txt>}
               </View>
               <View style={{ flex: 1 }}>
@@ -119,8 +119,8 @@ export default function PathScreen() {
           ))}
         </Card>
 
-        <Card style={{ marginTop: 18, backgroundColor: C.cobaltSoft, borderWidth: 0 }}>
-          <Txt variant="label" color={C.cobalt}>THE CLUB RULE</Txt>
+        <Card style={{ marginTop: 18, backgroundColor: C.accentSurface, borderWidth: 0 }}>
+          <Txt variant="label" color={C.primary}>THE CLUB RULE</Txt>
           <Txt variant="body" color={C.ink} style={{ marginTop: 6, lineHeight: 22 }}>
             Finish a lesson, then explain it to the person next to you. If you cannot explain it simply, go back one section.
           </Txt>
@@ -131,7 +131,7 @@ export default function PathScreen() {
         {user ? (
           <Button
             title={data.enrolled ? (next?.done ? "Review the path" : `Continue: ${next?.title ?? "lesson"}`) : "Start this path"}
-            variant="lime"
+            variant="primary"
             icon="arrow-right"
             loading={enroll.isPending}
             onPress={async () => {

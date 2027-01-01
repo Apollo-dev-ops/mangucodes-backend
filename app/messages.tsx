@@ -75,7 +75,7 @@ export default function MessagesScreen() {
   const listPane = (
     <View style={{ flex: 1, minWidth: 0 }}>
       <ScrollView contentContainerStyle={{ paddingHorizontal: responsive.isDesktop || responsive.isTablet ? 0 : gutter, paddingBottom: 40, width: "100%", maxWidth: responsive.isDesktop || responsive.isTablet ? undefined : 880, alignSelf: responsive.isDesktop || responsive.isTablet ? undefined : "center" }} keyboardShouldPersistTaps="handled">
-        <Txt variant="label" color={C.cobalt}>Commons</Txt>
+        <Txt variant="label" color={C.primary}>Commons</Txt>
         <Txt variant="display" style={{ marginTop: 4 }}>Messages.</Txt>
         <Txt variant="bodyLarge" color={C.inkSoft} style={{ marginTop: 6 }}>
           Direct and group conversations.
@@ -112,8 +112,8 @@ export default function MessagesScreen() {
                 <View key={conv.id} style={index > 0 ? { borderTopWidth: 1, borderTopColor: C.line } : undefined}>
                   <ListRow
                     leading={
-                      <View style={{ width: 38, height: 38, borderRadius: 10, backgroundColor: C.cobaltSoft, alignItems: "center", justifyContent: "center" }}>
-                        <Feather name={conv.kind === "group" ? "users" : "message-square"} size={16} color={C.cobalt} />
+                      <View style={{ width: 38, height: 38, borderRadius: 10, backgroundColor: C.accentSurface, alignItems: "center", justifyContent: "center" }}>
+                        <Feather name={conv.kind === "group" ? "users" : "message-square"} size={16} color={C.primary} />
                       </View>
                     }
                     title={conv.title ?? `${conv.kind} conversation`}

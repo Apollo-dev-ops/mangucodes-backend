@@ -25,7 +25,7 @@ export default function WorkspacesManageScreen() {
     <Screen responsive={responsive}>
       <BackBar />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 30 }}>
-        <Txt variant="label" color={C.cobalt}>ACCESS MANAGEMENT</Txt>
+        <Txt variant="label" color={C.primary}>ACCESS MANAGEMENT</Txt>
         <Txt variant="display" style={{ marginTop: 4 }}>Workspaces.</Txt>
         <Txt variant="body" color={C.muted} style={{ marginTop: 6, maxWidth: 340 }}>
           Workspaces group users and resources. Each workspace is its own RBAC scope.
@@ -53,7 +53,7 @@ export default function WorkspacesManageScreen() {
                     <Txt variant="caption" color={C.muted}>{w.slug} · #{w.id}</Txt>
                   </View>
                   <Pressable onPress={() => router.push(`/scope-access?scopeType=workspace&scopeId=${w.id}`)}>
-                    <Txt variant="caption" color={C.cobalt}>Manage access</Txt>
+                    <Txt variant="caption" color={C.primary}>Manage access</Txt>
                   </Pressable>
                 </View>
               </Card>

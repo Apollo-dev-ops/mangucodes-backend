@@ -18,7 +18,7 @@ export default function LearningManageScreen() {
     <Screen responsive={responsive}>
       <BackBar />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 30 }}>
-        <Txt variant="label" color={C.cobalt}>ACCESS MANAGEMENT</Txt>
+        <Txt variant="label" color={C.primary}>ACCESS MANAGEMENT</Txt>
         <Txt variant="display" style={{ marginTop: 4 }}>Learning access.</Txt>
         <Txt variant="body" color={C.muted} style={{ marginTop: 6, maxWidth: 340 }}>
           Learning roles are platform-scoped. Manage them on the platform scope.
@@ -37,7 +37,7 @@ export default function LearningManageScreen() {
           <ErrorView message={getUserMessage(query.error)} onRetry={() => query.refetch()} />
         ) : (
           <View style={{ gap: 10, marginTop: 20 }}>
-            <Txt variant="label" color={C.cobalt}>LEARNING PATHS</Txt>
+            <Txt variant="label" color={C.primary}>LEARNING PATHS</Txt>
             {(query.data ?? []).map((path: any) => (
               <Card key={path.id} style={{ padding: 14 }}>
                 <Txt variant="bodyBold" numberOfLines={1}>{path.title}</Txt>

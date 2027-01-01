@@ -26,7 +26,7 @@ export default function AuditCentreScreen() {
     <Screen responsive={responsive}>
       <BackBar />
       <ScrollView contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: 36 }}>
-        <Txt variant="label" color={C.cobalt}>AUDIT CENTRE</Txt>
+        <Txt variant="label" color={C.primary}>AUDIT CENTRE</Txt>
         <Txt variant="display" style={{ marginTop: 4 }}>Role audit log.</Txt>
         <View style={{ flexDirection: "row", gap: 8, marginTop: 12 }}>
           <TextInput value={scopeType} onChangeText={setScopeType} placeholder="scope type" accessibilityLabel="Scope type" style={{ flex: 1, borderWidth: 1, borderColor: C.border, borderRadius: 8, padding: 8, color: C.foreground }} />

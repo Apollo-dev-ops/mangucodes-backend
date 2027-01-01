@@ -107,7 +107,7 @@ export default function SearchResultsScreen() {
 
   const heading = (
     <View style={{ marginTop: 4 }}>
-      <Txt variant="label" color={C.cobalt}>
+      <Txt variant="label" color={C.primary}>
         Search results
       </Txt>
       <Txt variant="h2" numberOfLines={2} style={{ marginTop: 2 }}>
@@ -121,7 +121,7 @@ export default function SearchResultsScreen() {
           <Txt variant="caption" color={C.muted}>
             · Sorted by relevance
           </Txt>
-          {fetching ? <ActivityIndicator size="small" color={C.cobalt} /> : null}
+          {fetching ? <ActivityIndicator size="small" color={C.primary} /> : null}
         </View>
       ) : null}
     </View>
@@ -140,7 +140,7 @@ export default function SearchResultsScreen() {
           hitSlop={6}
           style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 4 }}
         >
-          <Txt variant="caption" color={C.cobalt} style={{ fontWeight: "700" }}>
+          <Txt variant="caption" color={C.primary} style={{ fontWeight: "700" }}>
             Edit tags
           </Txt>
         </Pressable>

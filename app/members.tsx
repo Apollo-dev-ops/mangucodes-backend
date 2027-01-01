@@ -30,7 +30,7 @@ export default function MembersScreen() {
 
   const body = (
     <ScrollView contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: 36 }}>
-      <Txt variant="label" color={C.cobalt}>COMMONS</Txt>
+      <Txt variant="label" color={C.primary}>COMMONS</Txt>
       <Txt variant="display" style={{ marginTop: 4 }}>Member directory.</Txt>
       <Txt variant="body" color={C.muted} style={{ marginTop: 6 }}>Find people by name, skill or presence.</Txt>
       <View style={{ marginTop: 12 }}>
@@ -54,8 +54,8 @@ export default function MembersScreen() {
           {filtered.map((p: any) => (
             <Pressable key={p.userId} onPress={() => router.push(`/commons-profile?id=${p.userId}` as any)} accessibilityRole="button" accessibilityLabel={`Open ${p.displayName ?? p.username ?? "member"} profile`}>
               <Card style={{ padding: 12, flexDirection: "row", alignItems: "center", gap: 10 }}>
-                <View style={{ width: 36, height: 36, borderRadius: 8, backgroundColor: C.cobaltSoft, alignItems: "center", justifyContent: "center", position: "relative" }}>
-                  <Feather name="user" size={16} color={C.cobalt} />
+                <View style={{ width: 36, height: 36, borderRadius: 8, backgroundColor: C.accentSurface, alignItems: "center", justifyContent: "center", position: "relative" }}>
+                  <Feather name="user" size={16} color={C.primary} />
                   <View style={{ position: "absolute", right: -2, bottom: -2, width: 10, height: 10, borderRadius: 5, backgroundColor: presenceColor(p.presence, C), borderWidth: 2, borderColor: C.surface }} />
                 </View>
                 <View style={{ flex: 1, minWidth: 0 }}>

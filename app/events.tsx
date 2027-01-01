@@ -27,7 +27,7 @@ export default function EventsScreen() {
     <Screen responsive={responsive}>
       <BackBar />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 32 }} showsVerticalScrollIndicator={false}>
-        <Txt variant="label" color={C.cobalt}>CLUB CALENDAR</Txt>
+        <Txt variant="label" color={C.primary}>CLUB CALENDAR</Txt>
         <Txt variant="display" style={{ marginTop: 4 }}>Events.</Txt>
         <Txt variant="body" color={C.muted} style={{ marginTop: 6, maxWidth: 340 }}>
           Workshops, build nights, hackathons and showcases. Showing up is half the skill.
@@ -57,11 +57,11 @@ export default function EventsScreen() {
                     <View style={{ flexDirection: "row", gap: 12 }}>
                       <View style={styles.dateBox}>
                         <Txt variant="title" style={{ fontSize: 20, lineHeight: 22 }}>{new Date(event.startsAt).getDate()}</Txt>
-                        <Txt variant="label" color={C.cobalt}>{new Date(event.startsAt).toLocaleDateString(undefined, { month: "short" })}</Txt>
+                        <Txt variant="label" color={C.primary}>{new Date(event.startsAt).toLocaleDateString(undefined, { month: "short" })}</Txt>
                       </View>
                       <View style={{ flex: 1 }}>
                         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                          <Chip label={EVENT_KIND[event.kind] ?? event.kind} tone={event.kind === "hackathon" ? "lime" : event.kind === "workshop" ? "cobalt" : "default"} />
+                          <Chip label={EVENT_KIND[event.kind] ?? event.kind} tone={event.kind === "hackathon" ? "primary" : event.kind === "workshop" ? "primary" : "default"} />
                           {event.registered ? <Chip label="GOING" tone="success" /> : null}
                           {event.full ? <Chip label="FULL" tone="danger" /> : null}
                           {(event as any).community?.slug ? <Chip label={`${(event as any).community.icon} ${(event as any).community.name}`} tone="default" /> : null}
@@ -105,7 +105,7 @@ export default function EventsScreen() {
           </>
         )}
 
-        <Card style={{ marginTop: 24, backgroundColor: C.cobalt, borderWidth: 0 }}>
+        <Card style={{ marginTop: 24, backgroundColor: C.primary, borderWidth: 0 }}>
           <Txt variant="label" color={C.paper}>CAN&apos;T MAKE IT?</Txt>
           <Txt variant="body" color={C.paper} style={{ marginTop: 6, lineHeight: 22 }}>
             Cancel your registration so someone else can take the seat. Materials are posted in The Lab afterwards.
@@ -117,7 +117,7 @@ export default function EventsScreen() {
 }
 
 const createStyles = (C: ReturnType<typeof useDesignColors>) => ({
-  dateBox: { width: 52, height: 58, borderRadius: 11, backgroundColor: C.cobaltSoft, alignItems: "center" as const, justifyContent: "center" as const },
+  dateBox: { width: 52, height: 58, borderRadius: 11, backgroundColor: C.accentSurface, alignItems: "center" as const, justifyContent: "center" as const },
   pastRow: {
     flexDirection: "row" as const,
     alignItems: "center" as const,

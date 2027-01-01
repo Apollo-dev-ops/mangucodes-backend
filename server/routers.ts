@@ -2459,7 +2459,7 @@ export const appRouter = router({
     }),
 
     legalDocuments: publicProcedure
-      .input(z.object({ slug: z.enum(["terms", "privacy"]) }))
+      .input(z.object({ slug: z.enum(["terms", "privacy", "cookies"]) }))
       .query(async ({ input }) => {
         const db = await requireDb();
         return db

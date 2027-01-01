@@ -72,8 +72,8 @@ export default function FollowersScreen() {
               style={{
                 borderRadius: 999,
                 borderWidth: 1,
-                borderColor: tab === item.key ? C.cobalt : C.line,
-                backgroundColor: tab === item.key ? C.cobalt : C.cream,
+                borderColor: tab === item.key ? C.primary : C.line,
+                backgroundColor: tab === item.key ? C.primary : C.cream,
                 paddingHorizontal: 12,
                 paddingVertical: 7,
               }}
@@ -98,13 +98,13 @@ export default function FollowersScreen() {
                 </Pressable>
                 {tab === "requests" ? (
                   <View style={{ flexDirection: "row", gap: 6, marginLeft: "auto" }}>
-                    <Button title="Accept" variant="lime" small loading={respond.isPending && respond.variables?.username === row.username} onPress={() => respond.mutate({ username: row.username, accept: true })} />
+                    <Button title="Accept" variant="primary" small loading={respond.isPending && respond.variables?.username === row.username} onPress={() => respond.mutate({ username: row.username, accept: true })} />
                     <Button title="Decline" variant="outline" small onPress={() => respond.mutate({ username: row.username, accept: false })} />
                   </View>
                 ) : tab === "following" || row.isFollowing ? (
                   <Button style={{ marginLeft: "auto" }} title="Unfollow" variant="outline" small loading={unfollow.isPending && unfollow.variables?.username === row.username} onPress={() => unfollow.mutate({ username: row.username })} />
                 ) : (
-                  <Button style={{ marginLeft: "auto" }} title="Follow" variant="lime" small loading={follow.isPending && follow.variables?.username === row.username} onPress={() => follow.mutate({ username: row.username })} />
+                  <Button style={{ marginLeft: "auto" }} title="Follow" variant="primary" small loading={follow.isPending && follow.variables?.username === row.username} onPress={() => follow.mutate({ username: row.username })} />
                 )}
               </View>
             </Card>

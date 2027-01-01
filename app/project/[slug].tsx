@@ -52,7 +52,7 @@ export default function ProjectScreen() {
         }
       />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
-        <Chip label={(PROJECT_STATUS[project.status] ?? project.status).toUpperCase()} tone={project.status === "completed" ? "success" : project.status === "recruiting" ? "lime" : "default"} />
+        <Chip label={(PROJECT_STATUS[project.status] ?? project.status).toUpperCase()} tone={project.status === "completed" ? "success" : project.status === "recruiting" ? "primary" : "default"} />
         {(query.data as any)?.community?.slug ? <Chip label={`${(query.data as any).community.icon} ${(query.data as any).community.name}`} tone="default" style={{ marginTop: 8 }} /> : null}
         <Txt variant="display" style={{ marginTop: 10 }}>{project.title}</Txt>
         <Txt variant="body" color={C.inkSoft} style={{ marginTop: 8, lineHeight: 23 }}>{project.summary}</Txt>
@@ -81,14 +81,14 @@ export default function ProjectScreen() {
 
         {project.description ? (
           <View style={{ marginTop: 22 }}>
-            <Txt variant="label" color={C.cobalt} style={{ marginBottom: 10 }}>THE BUILD</Txt>
+            <Txt variant="label" color={C.primary} style={{ marginBottom: 10 }}>THE BUILD</Txt>
             <Markdown content={project.description} />
           </View>
         ) : null}
 
         {project.githubRepoId && project.githubRepoOwner && project.githubRepoName ? (
           <Card style={{ marginTop: 20 }}>
-            <Txt variant="label" color={C.cobalt}>VERIFIED GITHUB REPOSITORY</Txt>
+            <Txt variant="label" color={C.primary}>VERIFIED GITHUB REPOSITORY</Txt>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 7 }}>
               <Feather name="github" size={16} color={C.ink} />
               <Txt variant="bodyBold" style={{ flex: 1 }}>{project.githubRepoOwner}/{project.githubRepoName}</Txt>
@@ -111,7 +111,7 @@ export default function ProjectScreen() {
           ) : null}
         </View>
 
-        <Card tone={project.openToCollab ? "lime" : "cream"} style={{ marginTop: 20, borderColor: project.openToCollab ? C.ink : C.line }}>
+        <Card tone={project.openToCollab ? "accent" : "cream"} style={{ marginTop: 20, borderColor: project.openToCollab ? C.ink : C.line }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 9 }}>
             <Feather name={project.openToCollab ? "users" : "lock"} size={16} color={C.ink} />
             <Txt variant="bodyBold" style={{ flex: 1 }}>

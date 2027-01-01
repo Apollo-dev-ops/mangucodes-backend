@@ -864,7 +864,7 @@ export default function MikoScreen() {
                     onPress={() => openConversation(row.id)}
                     style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 9, paddingLeft: 10, minHeight: 44 }}
                   >
-                    <Feather name={row.pinned ? "bookmark" : "message-square"} size={14} color={selected ? C.cobalt : C.faint} />
+                    <Feather name={row.pinned ? "bookmark" : "message-square"} size={14} color={selected ? C.primary : C.faint} />
                     <View style={{ flex: 1, minWidth: 0 }}>
                       <Txt variant="body" color={C.ink} numberOfLines={1}>
                         {row.title}
@@ -988,7 +988,7 @@ export default function MikoScreen() {
                     backgroundColor: C.subtle,
                   }}
                 >
-                  <ActivityIndicator size="small" color={C.cobalt} />
+                  <ActivityIndicator size="small" color={C.primary} />
                   <Txt variant="caption" color={C.muted} numberOfLines={1} style={{ maxWidth: 180 }}>
                     Uploading {name}
                   </Txt>
@@ -1036,8 +1036,8 @@ export default function MikoScreen() {
           ) : null}
           {editing ? (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 6 }}>
-              <Feather name="edit-2" size={12} color={C.cobalt} />
-              <Txt variant="caption" color={C.cobalt} style={{ flex: 1 }}>
+              <Feather name="edit-2" size={12} color={C.primary} />
+              <Txt variant="caption" color={C.primary} style={{ flex: 1 }}>
                 Editing an earlier message. Send to replace it and the answer.
               </Txt>
               <Pressable
@@ -1110,14 +1110,14 @@ export default function MikoScreen() {
                   width: 26,
                   height: 26,
                   borderRadius: 13,
-                  backgroundColor: C.cobaltSoft,
+                  backgroundColor: C.accentSurface,
                   alignItems: "center",
                   justifyContent: "center",
                 }}
               >
-                <CopilotIcon size={14} color={C.cobalt} />
+                <CopilotIcon size={14} color={C.primary} />
               </View>
-              <Txt variant="label" color={C.cobalt}>
+              <Txt variant="label" color={C.primary}>
                 MIKO
               </Txt>
               <View style={{ flex: 1 }} />
@@ -1424,7 +1424,7 @@ export default function MikoScreen() {
         </View>
 
       <Modal visible={drawerOpen} transparent animationType="slide" onRequestClose={() => setDrawerOpen(false)}>
-        <View style={{ flex: 1, backgroundColor: "rgba(8,8,11,0.35)", flexDirection: "row" }}>
+        <View style={{ flex: 1, backgroundColor: C.scrimSoft, flexDirection: "row" }}>
           <View style={{ width: 300, maxWidth: "86%", backgroundColor: C.paper, padding: 14, paddingTop: 20 }}>
             <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 10 }}>
               <Txt variant="heading">Chats</Txt>
@@ -1472,11 +1472,11 @@ export default function MikoScreen() {
                 }}
                 style={{
                   borderWidth: 1,
-                  borderColor: chosen ? C.cobalt : C.line,
+                  borderColor: chosen ? C.primary : C.line,
                   borderRadius: RADIUS.md,
                   padding: 12,
                   gap: 4,
-                  backgroundColor: chosen ? C.cobaltSoft : C.surface,
+                  backgroundColor: chosen ? C.accentSurface : C.surface,
                 }}
               >
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>

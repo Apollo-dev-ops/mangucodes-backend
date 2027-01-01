@@ -95,7 +95,7 @@ export function MessageComposer({
           width: "100%",
           backgroundColor: C.surface,
           borderWidth: 1,
-          borderColor: focused ? C.cobalt : C.line,
+          borderColor: focused ? C.primary : C.line,
           borderRadius: 26,
           paddingHorizontal: 10,
           paddingVertical: 6,
@@ -189,7 +189,7 @@ export function MessageComposer({
                 borderRadius: 20,
                 alignItems: "center",
                 justifyContent: "center",
-                backgroundColor: canSendNow ? C.cobalt : C.line,
+                backgroundColor: canSendNow ? C.primary : C.line,
               }}
             >
               {busy ? <ActivityIndicator size="small" color={C.onAccent} /> : <Feather name="arrow-up" size={18} color={canSendNow ? C.onAccent : C.muted} />}

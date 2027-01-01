@@ -28,7 +28,7 @@ export default function ApprovalQueueScreen() {
     <Screen responsive={responsive}>
       <BackBar />
       <ScrollView contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: 36 }}>
-        <Txt variant="label" color={C.cobalt}>GOVERNANCE</Txt>
+        <Txt variant="label" color={C.primary}>GOVERNANCE</Txt>
         <Txt variant="display" style={{ marginTop: 4 }}>Approval queue.</Txt>
         {pending.isLoading ? <LoadingView label="Loading" /> : pending.isError ? <ErrorView message={getUserMessage(pending.error)} onRetry={() => pending.refetch()} /> : (
           <View style={{ gap: 8, marginTop: 12 }}>
@@ -38,7 +38,7 @@ export default function ApprovalQueueScreen() {
                 <Txt variant="bodyBold">Principal #{a.principalId} · role #{a.roleId}</Txt>
                 <Txt variant="caption" color={C.muted}>{a.scopeType} {a.scopeId ?? ""}</Txt>
                 <View style={{ flexDirection: "row", gap: 12 }}>
-                  <Pressable onPress={() => approve.mutate({ assignmentId: a.id })}><Txt variant="caption" color={C.cobalt}>Approve</Txt></Pressable>
+                  <Pressable onPress={() => approve.mutate({ assignmentId: a.id })}><Txt variant="caption" color={C.primary}>Approve</Txt></Pressable>
                   <Pressable onPress={() => reject.mutate({ assignmentId: a.id, reason: "Rejected" })}><Txt variant="caption" color={C.red}>Reject</Txt></Pressable>
                 </View>
               </Card>

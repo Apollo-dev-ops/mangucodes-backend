@@ -70,7 +70,7 @@ export default function PlatformModelsScreen() {
                     </Txt>
                     <Button
                       title={model.enabled ? "Disable" : "Enable"}
-                      variant={model.enabled ? "outline" : "lime"}
+                      variant={model.enabled ? "outline" : "primary"}
                       small
                       loading={toggle.isPending && toggle.variables?.id === model.id}
                       onPress={() => toggle.mutate({ id: model.id, enabled: !model.enabled })}

@@ -58,9 +58,9 @@ export default function XpHistoryScreen() {
       <BackBar />
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: 40 }}
-        refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => { void query.refetch(); }} tintColor={C.cobalt} />}
+        refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => { void query.refetch(); }} tintColor={C.primary} />}
       >
-        <Txt variant="label" color={C.cobalt}>YOUR XP</Txt>
+        <Txt variant="label" color={C.primary}>YOUR XP</Txt>
         <Txt variant="display" style={{ marginTop: 4 }}>XP history.</Txt>
 
         <Card style={{ marginTop: 18, padding: 0 }}>
@@ -76,7 +76,7 @@ export default function XpHistoryScreen() {
                     <Txt variant="bodyBold">{row.activityType}</Txt>
                     <Txt variant="caption" color={C.muted}>{new Date(row.createdAt).toLocaleString()}</Txt>
                   </View>
-                  <Txt variant="monoSm" color={C.cobalt}>+{row.amount} XP</Txt>
+                  <Txt variant="monoSm" color={C.primary}>+{row.amount} XP</Txt>
                 </View>
               </View>
             ))

@@ -84,7 +84,7 @@ export function PlatformPage({
         showsVerticalScrollIndicator={false}
       >
         <View>
-          <Txt variant="label" color={C.cobalt}>{eyebrow}</Txt>
+          <Txt variant="label" color={C.primary}>{eyebrow}</Txt>
           <Txt variant="display" level={1} style={{ marginTop: 4 }}>{title}</Txt>
           {subtitle ? <Txt variant="body" color={C.muted} style={{ marginTop: 6 }}>{subtitle}</Txt> : null}
         </View>
@@ -101,7 +101,7 @@ export function StatGrid({ items }: { items: { label: string; value: string | nu
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
       {items.map((item) => (
-        <Card key={item.label} style={{ flexGrow: 1, flexBasis: `${Math.max(20, Math.floor(100 / columns) - 4)}%`, minWidth: 140 }}>
+        <Card key={item.label} style={{ flexGrow: 1, width: `${Math.max(20, Math.floor(100 / columns) - 4)}%`, minWidth: 140 }}>
           <Txt variant="label" color={C.muted}>{item.label}</Txt>
           <Txt variant="h2" style={{ marginTop: 4 }}>{typeof item.value === "number" ? item.value.toLocaleString() : item.value}</Txt>
           {item.hint ? <Txt variant="caption" color={C.muted} style={{ marginTop: 2 }}>{item.hint}</Txt> : null}
@@ -143,7 +143,7 @@ export function Notice({ children, tone = "info" }: { children: React.ReactNode;
     <View
       style={{
         borderLeftWidth: 3,
-        borderLeftColor: tone === "warn" ? C.warning : C.cobalt,
+        borderLeftColor: tone === "warn" ? C.warning : C.primary,
         backgroundColor: tone === "warn" ? C.warningSurface : C.accentSurface,
         padding: 10,
         borderRadius: RADIUS.sm,

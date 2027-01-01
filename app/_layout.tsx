@@ -1,24 +1,26 @@
 import "@/global.css";
-import { DMSans_400Regular, DMSans_500Medium, DMSans_600SemiBold, DMSans_700Bold } from "@expo-google-fonts/dm-sans";
-import { SpaceGrotesk_400Regular, SpaceGrotesk_500Medium, SpaceGrotesk_600SemiBold, SpaceGrotesk_700Bold } from "@expo-google-fonts/space-grotesk";
+import { InstrumentSans_400Regular, InstrumentSans_500Medium, InstrumentSans_600SemiBold, InstrumentSans_700Bold } from "@expo-google-fonts/instrument-sans";
+import { Newsreader_400Regular, Newsreader_500Medium, Newsreader_500Medium_Italic, Newsreader_600SemiBold, Newsreader_700Bold } from "@expo-google-fonts/newsreader";
 import { JetBrainsMono_400Regular, JetBrainsMono_500Medium, JetBrainsMono_700Bold } from "@expo-google-fonts/jetbrains-mono";
 import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useFonts } from "expo-font";
-import { Stack } from "expo-router";
+import { Stack, useRouter, useSegments } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import "react-native-reanimated";
-import { AccessibilityInfo, Platform, Pressable, Text, View } from "react-native";
+import { Platform, Pressable, Text, View } from "react-native";
 import "@/lib/_core/nativewind-pressable";
 import { ThemeProvider, useThemeContext } from "@/lib/theme-provider";
-import { AuthProvider } from "@/hooks/use-auth";
+import { AuthProvider, useAuth } from "@/hooks/use-auth";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { OfflineBanner } from "@/components/offline-banner";
+import { CookieConsent } from "@/components/cookie-consent";
 import { ToastProvider, showGlobalToast } from "@/components/toast-provider";
 import { describeUserError, isRetryableError } from "@/lib/userError";
 import { useColors } from "@/hooks/use-colors";
+import { useReducedMotion } from "@/hooks/use-reduced-motion";
 import { SafeAreaFrameContext, SafeAreaInsetsContext, SafeAreaProvider, initialWindowMetrics } from "react-native-safe-area-context";
 import type { EdgeInsets, Metrics, Rect } from "react-native-safe-area-context";
 import { trpc, createTRPCClient } from "@/lib/trpc";
@@ -31,10 +33,31 @@ const DEFAULT_WEB_FRAME: Rect = { x: 0, y: 0, width: 0, height: 0 };
 
 export const unstable_settings = { anchor: "(tabs)" };
 
+function AuthRouteGuard() {
+  const { user, loading } = useAuth();
+  const segments = useSegments();
+  const router = useRouter();
+  const acceptance = trpc.support.acceptanceStatus.useQuery(undefined, { enabled: Boolean(user) });
+  useEffect(() => {
+    if (loading) return;
+    if (typeof window === "undefined") return;
+    const root = segments[0] ?? "";
+    const publicRoutes = new Set(["welcome", "verify-email", "forgot-password", "legal"]);
+    if (!user) {
+      if (!publicRoutes.has(root)) router.replace("/welcome");
+      return;
+    }
+    if (acceptance.isLoading || !acceptance.data) return;
+    const allAccepted = acceptance.data.every((item) => item.accepted);
+    if (!allAccepted && !publicRoutes.has(root)) router.replace("/legal");
+  }, [loading, user, segments, acceptance.data, acceptance.isLoading, router]);
+  return null;
+}
+
 function AppShell() {
   const colors = useColors();
   const { colorScheme } = useThemeContext();
-  const [reduceMotion, setReduceMotion] = useState(false);
+  const reduceMotion = useReducedMotion();
   const [skipFocused, setSkipFocused] = useState(false);
   const [queryClient] = useState(() => new QueryClient({
     mutationCache: new MutationCache({
@@ -59,20 +82,16 @@ function AppShell() {
     },
   }));
   const [trpcClient] = useState(() => createTRPCClient());
-  useEffect(() => {
-    let active = true;
-    AccessibilityInfo.isReduceMotionEnabled().then((enabled) => { if (active) setReduceMotion(enabled); }).catch(() => {});
-    const subscription = AccessibilityInfo.addEventListener("reduceMotionChanged", setReduceMotion);
-    return () => { active = false; subscription.remove(); };
-  }, []);
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.background }}>
       <trpc.Provider client={trpcClient} queryClient={queryClient}>
         <QueryClientProvider client={queryClient}>
           <AuthProvider>
+            <AuthRouteGuard />
             <ErrorBoundary>
             <ToastProvider>
             <OfflineBanner />
+            <CookieConsent />
             {Platform.OS === "web" ? (
               <Pressable
                 onFocus={() => setSkipFocused(true)}
@@ -114,14 +133,15 @@ export default function RootLayout() {
   const [insets, setInsets] = useState<EdgeInsets>(initialInsets);
   const [frame, setFrame] = useState<Rect>(initialFrame);
   const [fontsLoaded, fontError] = useFonts({
-    DMSans_400Regular,
-    DMSans_500Medium,
-    DMSans_600SemiBold,
-    DMSans_700Bold,
-    SpaceGrotesk_400Regular,
-    SpaceGrotesk_500Medium,
-    SpaceGrotesk_600SemiBold,
-    SpaceGrotesk_700Bold,
+    InstrumentSans_400Regular,
+    InstrumentSans_500Medium,
+    InstrumentSans_600SemiBold,
+    InstrumentSans_700Bold,
+    Newsreader_400Regular,
+    Newsreader_500Medium,
+    Newsreader_500Medium_Italic,
+    Newsreader_600SemiBold,
+    Newsreader_700Bold,
     JetBrainsMono_400Regular,
     JetBrainsMono_500Medium,
     JetBrainsMono_700Bold,

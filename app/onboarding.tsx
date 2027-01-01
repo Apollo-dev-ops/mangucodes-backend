@@ -94,13 +94,13 @@ export default function Onboarding() {
           right={<Txt variant="monoSm" color={C.faint}>0{step + 1} / 03</Txt>}
         />
         <View style={{ paddingHorizontal: 20, paddingTop: 4 }}>
-          <ProgressBar value={(step / 3) * 100 + 8} color={C.cobalt} height={5} />
+          <ProgressBar value={(step / 3) * 100 + 8} color={C.primary} height={5} />
         </View>
 
         <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 28, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
           {step === 0 ? (
             <>
-              <Txt variant="label" color={C.cobalt}>YOUR PROFILE</Txt>
+              <Txt variant="label" color={C.primary}>YOUR PROFILE</Txt>
               <Txt variant="display" style={{ marginTop: 8 }}>Who are you?</Txt>
               <Txt variant="body" color={C.muted} style={{ marginTop: 8, maxWidth: 330 }}>
                 This is how the club will know you in discussions, leaderboards and project pages.
@@ -116,7 +116,7 @@ export default function Onboarding() {
                   autoCorrect={false}
                   hint="Uppercase and lowercase letters are accepted; your profile link is saved in lowercase."
                 />
-                <View style={{ flexDirection: "row", gap: 10, backgroundColor: C.limeSoft, borderRadius: RADIUS.md, padding: 12 }}>
+                <View style={{ flexDirection: "row", gap: 10, backgroundColor: C.accentSurface, borderRadius: RADIUS.md, padding: 12 }}>
                   <Feather name="info" size={15} color={C.ink} style={{ marginTop: 2 }} />
                   <Txt variant="caption" color={C.ink} style={{ flex: 1, lineHeight: 18 }}>
                     Use a name your teachers and clubmates will recognise. You can change it later in Settings.
@@ -128,7 +128,7 @@ export default function Onboarding() {
 
           {step === 1 ? (
             <>
-              <Txt variant="label" color={C.cobalt}>WHERE YOU ARE</Txt>
+              <Txt variant="label" color={C.primary}>WHERE YOU ARE</Txt>
               <Txt variant="display" style={{ marginTop: 8 }}>How much code?</Txt>
               <Txt variant="body" color={C.muted} style={{ marginTop: 8 }}>
                 No wrong answer. This helps us suggest the right starting path.
@@ -142,15 +142,15 @@ export default function Onboarding() {
                       onPress={() => setLevel(option.value)}
                       style={({ pressed }) => [
                         styles.levelRow,
-                        active && { backgroundColor: C.cobaltSoft, borderColor: C.cobalt },
+                        active && { backgroundColor: C.accentSurface, borderColor: C.primary },
                         pressed && { opacity: 0.85 },
                       ]}
                     >
                       <View style={{ flex: 1 }}>
-                        <Txt variant="bodyBold" color={active ? C.cobalt : C.ink}>{option.label}</Txt>
+                        <Txt variant="bodyBold" color={active ? C.primary : C.ink}>{option.label}</Txt>
                         <Txt variant="caption" color={active ? C.inkSoft : C.muted} style={{ marginTop: 2 }}>{option.body}</Txt>
                       </View>
-                      <View style={[styles.radio, active && { backgroundColor: C.cobalt, borderColor: C.cobalt }]}>
+                      <View style={[styles.radio, active && { backgroundColor: C.primary, borderColor: C.primary }]}>
                         {active ? <Feather name="check" size={13} color={C.onAccent} /> : null}
                       </View>
                     </Pressable>
@@ -171,7 +171,7 @@ export default function Onboarding() {
 
           {step === 2 ? (
             <>
-              <Txt variant="label" color={C.cobalt}>YOUR RHYTHM</Txt>
+              <Txt variant="label" color={C.primary}>YOUR RHYTHM</Txt>
               <Txt variant="display" style={{ marginTop: 8 }}>Pick a daily goal.</Txt>
               <Txt variant="body" color={C.muted} style={{ marginTop: 8 }}>
                 Small and steady beats one heroic night. You can change this any time.
@@ -183,7 +183,7 @@ export default function Onboarding() {
                     onPress={() => setDailyGoal(goal)}
                     style={({ pressed }) => [
                       styles.goal,
-                      dailyGoal === goal && { backgroundColor: C.lime, borderColor: C.lime },
+                      dailyGoal === goal && { backgroundColor: C.primary, borderColor: C.primary },
                       pressed && { opacity: 0.8 },
                     ]}
                   >
@@ -196,7 +196,7 @@ export default function Onboarding() {
                 A lesson or a reviewed problem counts once.
               </Txt>
 
-              <Txt variant="label" color={C.cobalt} style={{ marginTop: 28 }}>CHOOSE A MARK</Txt>
+              <Txt variant="label" color={C.primary} style={{ marginTop: 28 }}>CHOOSE A MARK</Txt>
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 12 }}>
                 {AVATAR_KEYS.map((key) => {
                   const spec = avatarFor(key);
@@ -208,7 +208,7 @@ export default function Onboarding() {
                       style={({ pressed }) => [
                         styles.avatarChoice,
                         { backgroundColor: spec.bg },
-                        active && { borderColor: C.cobalt, borderWidth: 2.5 },
+                        active && { borderColor: C.primary, borderWidth: 2.5 },
                         pressed && { opacity: 0.8 },
                       ]}
                     >

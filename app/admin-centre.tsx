@@ -89,7 +89,7 @@ export default function AdminCentreScreen() {
     <Screen responsive={responsive}>
       <BackBar />
       <ScrollView contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: 36 }}>
-        <Txt variant="label" color={C.cobalt}>ADMIN CENTRE</Txt>
+        <Txt variant="label" color={C.primary}>ADMIN CENTRE</Txt>
         <Txt variant="display" style={{ marginTop: 4 }}>Admin &amp; access.</Txt>
         <Txt variant="body" color={C.muted} style={{ marginTop: 6 }}>
           Roles, approvals, expiry and history. Each screen checks your permissions.

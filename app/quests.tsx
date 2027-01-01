@@ -54,9 +54,9 @@ export default function QuestsScreen() {
       <BackBar />
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: 40 }}
-        refreshControl={<RefreshControl refreshing={quests.isRefetching} onRefresh={() => { void quests.refetch(); }} tintColor={C.cobalt} />}
+        refreshControl={<RefreshControl refreshing={quests.isRefetching} onRefresh={() => { void quests.refetch(); }} tintColor={C.primary} />}
       >
-        <Txt variant="label" color={C.cobalt}>QUESTS</Txt>
+        <Txt variant="label" color={C.primary}>QUESTS</Txt>
         <Txt variant="display" style={{ marginTop: 4 }}>Daily and weekly quests.</Txt>
 
         <Card style={{ marginTop: 18, padding: 0 }}>
@@ -67,10 +67,10 @@ export default function QuestsScreen() {
                   <Txt variant="bodyBold">{q.quest.title}</Txt>
                   <Txt variant="caption" color={C.muted}>{q.quest.description}</Txt>
                 </View>
-                <Txt variant="monoSm" color={C.cobalt}>{q.progress}/{q.quest.targetCount}</Txt>
+                <Txt variant="monoSm" color={C.primary}>{q.progress}/{q.quest.targetCount}</Txt>
               </View>
               <View style={{ marginTop: 8 }}>
-                <ProgressBar value={Math.min(100, Math.round((q.progress / q.quest.targetCount) * 100))} color={C.cobalt} height={4} />
+                <ProgressBar value={Math.min(100, Math.round((q.progress / q.quest.targetCount) * 100))} color={C.primary} height={4} />
               </View>
               {q.completed && !q.claimed ? (
                 <Button

@@ -80,7 +80,7 @@ export default function CommunityAdminScreen() {
 
   const body = (
     <ScrollView contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: 36 }}>
-      <Txt variant="label" color={C.cobalt}>COMMONS</Txt>
+      <Txt variant="label" color={C.primary}>COMMONS</Txt>
       <Txt variant="display" style={{ marginTop: 4 }}>Community admin.</Txt>
       <Txt variant="body" color={C.muted} style={{ marginTop: 6 }}>Manage communities, members and roles.</Txt>
 
@@ -168,7 +168,7 @@ export default function CommunityAdminScreen() {
 
       {selectedId ? (
         <View style={{ marginTop: 20 }}>
-          <Txt variant="label" color={C.cobalt}>MEMBERS</Txt>
+          <Txt variant="label" color={C.primary}>MEMBERS</Txt>
           <TextInput
             value={search}
             onChangeText={setSearch}
@@ -208,7 +208,7 @@ export default function CommunityAdminScreen() {
                       {m.status === "pending" ? (
                         <>
                           <Pressable onPress={() => approveMember.mutate({ communityId: selectedId, userId: m.userId })} accessibilityRole="button" accessibilityLabel="Approve member">
-                            <Txt variant="caption" color={C.cobalt}>Approve</Txt>
+                            <Txt variant="caption" color={C.primary}>Approve</Txt>
                           </Pressable>
                           <Pressable onPress={() => rejectMember.mutate({ communityId: selectedId, userId: m.userId })} accessibilityRole="button" accessibilityLabel="Reject member">
                             <Txt variant="caption" color={C.red}>Reject</Txt>
@@ -247,7 +247,7 @@ export default function CommunityAdminScreen() {
           )}
 
           <Pressable onPress={() => setShowHistory((v) => !v)} accessibilityRole="button" accessibilityLabel="Toggle history">
-            <Txt variant="label" color={C.cobalt} style={{ marginTop: 16 }}>{showHistory ? "Hide history" : "Show assignment history"}</Txt>
+            <Txt variant="label" color={C.primary} style={{ marginTop: 16 }}>{showHistory ? "Hide history" : "Show assignment history"}</Txt>
           </Pressable>
           {showHistory && selectedId ? (
             <View style={{ gap: 6, marginTop: 8 }}>

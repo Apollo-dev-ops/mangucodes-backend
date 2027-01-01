@@ -40,9 +40,9 @@ export default function SeasonsScreen() {
       <BackBar />
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: 40 }}
-        refreshControl={<RefreshControl refreshing={seasons.isRefetching} onRefresh={() => { void seasons.refetch(); }} tintColor={C.cobalt} />}
+        refreshControl={<RefreshControl refreshing={seasons.isRefetching} onRefresh={() => { void seasons.refetch(); }} tintColor={C.primary} />}
       >
-        <Txt variant="label" color={C.cobalt}>SEASONS</Txt>
+        <Txt variant="label" color={C.primary}>SEASONS</Txt>
         <Txt variant="display" style={{ marginTop: 4 }}>Seasonal history.</Txt>
 
         {user && progress.data ? (

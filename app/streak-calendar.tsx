@@ -56,9 +56,9 @@ export default function StreakCalendarScreen() {
       <BackBar />
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: 40 }}
-        refreshControl={<RefreshControl refreshing={cal.isRefetching} onRefresh={() => { void cal.refetch(); }} tintColor={C.cobalt} />}
+        refreshControl={<RefreshControl refreshing={cal.isRefetching} onRefresh={() => { void cal.refetch(); }} tintColor={C.primary} />}
       >
-        <Txt variant="label" color={C.cobalt}>STREAK</Txt>
+        <Txt variant="label" color={C.primary}>STREAK</Txt>
         <Txt variant="display" style={{ marginTop: 4 }}>Streak calendar.</Txt>
         <Txt variant="body" color={C.muted} style={{ marginTop: 6 }}>
           Current: {streak.data?.currentStreak ?? 0} days · Longest: {streak.data?.longestStreak ?? 0} days
@@ -67,8 +67,8 @@ export default function StreakCalendarScreen() {
         <Card style={{ marginTop: 18 }}>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
             {days.map((d: string) => (
-              <View key={d} style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: C.cobaltSoft }}>
-                <Txt variant="caption" color={C.cobalt}>{d}</Txt>
+              <View key={d} style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: C.accentSurface }}>
+                <Txt variant="caption" color={C.primary}>{d}</Txt>
               </View>
             ))}
             {days.length === 0 ? <Txt variant="caption" color={C.muted}>No qualifying days yet.</Txt> : null}

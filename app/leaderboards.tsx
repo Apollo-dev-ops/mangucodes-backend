@@ -59,9 +59,9 @@ export default function LeaderboardsScreen() {
       <BackBar />
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: 40 }}
-        refreshControl={<RefreshControl refreshing={activeQuery.isRefetching} onRefresh={() => { void activeQuery.refetch(); }} tintColor={C.cobalt} />}
+        refreshControl={<RefreshControl refreshing={activeQuery.isRefetching} onRefresh={() => { void activeQuery.refetch(); }} tintColor={C.primary} />}
       >
-        <Txt variant="label" color={C.cobalt}>LEADERBOARDS</Txt>
+        <Txt variant="label" color={C.primary}>LEADERBOARDS</Txt>
         <Txt variant="display" style={{ marginTop: 4 }}>Standings.</Txt>
 
         <View style={{ marginTop: 16 }}>

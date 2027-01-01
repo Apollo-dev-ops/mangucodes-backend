@@ -15,7 +15,7 @@ function ChannelRow({ name, meta, onOpen }: { name: string; meta: string; onOpen
   const { focused, focusProps } = useFocusState();
   return (
     <View className="focus-within:outline-2 focus-within:outline-offset-2" style={{ borderRadius: 12 }}>
-      <Pressable {...focusProps} onPress={onOpen} accessibilityRole="button" accessibilityLabel={`Open channel ${name}`} style={{ borderRadius: 12, borderWidth: focused ? 2 : 0, borderColor: focused ? C.cobalt : "transparent" }}>
+      <Pressable {...focusProps} onPress={onOpen} accessibilityRole="button" accessibilityLabel={`Open channel ${name}`} style={{ borderRadius: 12, borderWidth: focused ? 2 : 0, borderColor: focused ? C.primary : "transparent" }}>
         <Card style={{ padding: 10 }}>
           <Txt variant="bodyBold" numberOfLines={1}>{name}</Txt>
           <Txt variant="caption" color={C.muted}>{meta}</Txt>
@@ -61,7 +61,7 @@ export default function CommunityHomeScreen() {
       ) : (
         <>
           <View>
-            <Txt variant="caption" color={C.cobalt}>Community</Txt>
+            <Txt variant="caption" color={C.primary}>Community</Txt>
             <Txt variant="display" style={{ marginTop: 4 }}>{community.name}</Txt>
             {community.description ? <Txt variant="body" color={C.muted} style={{ marginTop: 6 }}>{community.description}</Txt> : null}
             <View style={{ flexDirection: "row", gap: 8, alignItems: "center", marginTop: 8, flexWrap: "wrap" }}>
@@ -140,7 +140,7 @@ export default function CommunityHomeScreen() {
     <ScrollView contentContainerStyle={{ paddingBottom: 36, gap: 12 }}>
       <Card style={{ padding: 12, gap: 6 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-          <Feather name="book-open" size={15} color={C.cobalt} />
+          <Feather name="book-open" size={15} color={C.primary} />
           <Txt variant="bodyBold">Guidelines</Txt>
         </View>
         {guidelines.trim() ? (
@@ -152,7 +152,7 @@ export default function CommunityHomeScreen() {
 
       <Card style={{ padding: 12, gap: 8 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-          <Feather name="radio" size={15} color={C.cobalt} />
+          <Feather name="radio" size={15} color={C.primary} />
           <Txt variant="bodyBold">Announcements</Txt>
         </View>
         {announcements.length === 0 ? (
@@ -170,7 +170,7 @@ export default function CommunityHomeScreen() {
 
       <Card style={{ padding: 12, gap: 8 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-          <Feather name="folder" size={15} color={C.cobalt} />
+          <Feather name="folder" size={15} color={C.primary} />
           <Txt variant="bodyBold">Resources</Txt>
         </View>
         {data.resources.length === 0 ? (
@@ -180,7 +180,7 @@ export default function CommunityHomeScreen() {
             <View key={resource.id} style={{ gap: 2 }}>
               <Txt variant="body" numberOfLines={1}>{resource.title}</Txt>
               {resource.description ? <Txt variant="caption" color={C.muted} numberOfLines={2}>{resource.description}</Txt> : null}
-              {resource.url ? <Txt variant="caption" color={C.cobalt} numberOfLines={1}>{resource.url}</Txt> : null}
+              {resource.url ? <Txt variant="caption" color={C.primary} numberOfLines={1}>{resource.url}</Txt> : null}
             </View>
           ))
         )}

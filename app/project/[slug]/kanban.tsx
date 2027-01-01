@@ -81,7 +81,7 @@ export default function KanbanScreen() {
         }
       />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 44 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-        <Txt variant="label" color={C.cobalt}>BOARD</Txt>
+        <Txt variant="label" color={C.primary}>BOARD</Txt>
         <Txt variant="title" style={{ marginTop: 4 }}>{project.title}</Txt>
         <Txt variant="caption" color={C.muted} style={{ marginTop: 5 }}>
           Cards move with the arrows. A merged pull request moves its card to Done. A closed issue does the same.
@@ -140,7 +140,7 @@ export default function KanbanScreen() {
                       {card.body ? <Txt variant="caption" color={C.muted} style={{ marginTop: 3 }}>{card.body}</Txt> : null}
                       <View style={{ flexDirection: "row", alignItems: "center", gap: 7, marginTop: 6, flexWrap: "wrap" }}>
                         {card.issueNumber ? <Chip label={`ISSUE #${card.issueNumber}`} /> : null}
-                        {card.prNumber ? <Chip label={`PR #${card.prNumber}`} tone="lime" /> : null}
+                        {card.prNumber ? <Chip label={`PR #${card.prNumber}`} tone="primary" /> : null}
                       </View>
                       {isOwner ? (
                         <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 8 }}>

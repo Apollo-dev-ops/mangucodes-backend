@@ -57,13 +57,13 @@ export default function NotificationsScreen() {
         right={
           query.data?.unread ? (
             <Pressable onPress={() => markRead.mutate({})}>
-              <Txt variant="label" color={C.cobalt}>MARK ALL READ</Txt>
+              <Txt variant="label" color={C.primary}>MARK ALL READ</Txt>
             </Pressable>
           ) : undefined
         }
       />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 30, width: "100%", maxWidth: 880, alignSelf: "center" }} showsVerticalScrollIndicator={false}>
-        <Txt variant="label" color={C.cobalt}>YOUR INBOX</Txt>
+        <Txt variant="label" color={C.primary}>YOUR INBOX</Txt>
         <Txt variant="display" style={{ marginTop: 4 }}>Notifications.</Txt>
         <Txt variant="body" color={C.muted} style={{ marginTop: 6 }}>
           Replies, contest calls, event changes and club announcements.
@@ -88,7 +88,7 @@ export default function NotificationsScreen() {
               const order = ["Today", "Yesterday", "This week", "Earlier"];
               return order.filter((l) => groups[l]?.length).map((label) => (
                 <View key={label}>
-                  <Txt variant="label" color={C.cobalt} style={{ marginBottom: 6 }}>{label}</Txt>
+                  <Txt variant="label" color={C.primary} style={{ marginBottom: 6 }}>{label}</Txt>
                   <View style={{ gap: 8 }}>
                     {groups[label].map((item) => (
                       <Pressable
@@ -98,9 +98,9 @@ export default function NotificationsScreen() {
                           if (item.link) router.push(item.link as never);
                         }}
                       >
-                        <Card style={{ padding: 13, backgroundColor: item.read ? C.cream : C.limeSoft, borderColor: item.read ? C.line : C.lineDark }}>
+                        <Card style={{ padding: 13, backgroundColor: item.read ? C.cream : C.accentSurface, borderColor: item.read ? C.line : C.lineDark }}>
                           <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 11 }}>
-                            <View style={[styles.icon, !item.read && { backgroundColor: C.cobalt, borderColor: C.cobalt }]}>
+                            <View style={[styles.icon, !item.read && { backgroundColor: C.primary, borderColor: C.primary }]}>
                               <Feather name={ICONS[item.kind] ?? "info"} size={15} color={item.read ? C.ink : C.onAccent} />
                             </View>
                             <View style={{ flex: 1 }}>
@@ -124,7 +124,7 @@ export default function NotificationsScreen() {
         ) : (
           <View style={{ alignItems: "center", padding: 36 }}>
             <View style={styles.emptyIcon}>
-              <Feather name="bell-off" size={22} color={C.cobalt} />
+              <Feather name="bell-off" size={22} color={C.primary} />
             </View>
             <Txt variant="heading">All quiet.</Txt>
             <Txt variant="body" color={C.muted} center style={{ marginTop: 6 }}>New replies and club updates will land here.</Txt>
@@ -137,6 +137,6 @@ export default function NotificationsScreen() {
 
 const createStyles = (C: ReturnType<typeof useDesignColors>) => ({
   icon: { width: 34, height: 34, borderRadius: 10, backgroundColor: C.paper, borderWidth: 1, borderColor: C.line, alignItems: "center" as const, justifyContent: "center" as const },
-  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: C.cobalt },
-  emptyIcon: { width: 52, height: 52, borderRadius: 26, backgroundColor: C.cobaltSoft, alignItems: "center" as const, justifyContent: "center" as const, marginBottom: 10 },
+  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: C.primary },
+  emptyIcon: { width: 52, height: 52, borderRadius: 26, backgroundColor: C.accentSurface, alignItems: "center" as const, justifyContent: "center" as const, marginBottom: 10 },
 });

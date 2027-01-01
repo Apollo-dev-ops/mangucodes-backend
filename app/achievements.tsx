@@ -56,9 +56,9 @@ export default function AchievementsScreen() {
       <BackBar />
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: 40 }}
-        refreshControl={<RefreshControl refreshing={unlocked.isRefetching} onRefresh={() => { void unlocked.refetch(); }} tintColor={C.cobalt} />}
+        refreshControl={<RefreshControl refreshing={unlocked.isRefetching} onRefresh={() => { void unlocked.refetch(); }} tintColor={C.primary} />}
       >
-        <Txt variant="label" color={C.cobalt}>ACHIEVEMENTS</Txt>
+        <Txt variant="label" color={C.primary}>ACHIEVEMENTS</Txt>
         <Txt variant="display" style={{ marginTop: 4 }}>Achievement collection.</Txt>
 
         <Card style={{ marginTop: 18, padding: 0 }}>
@@ -70,8 +70,8 @@ export default function AchievementsScreen() {
                 {ach.tiers.map((t: any) => {
                   const done = unlockedKeys.has(`${ach.key}:${t.tier}`);
                   return (
-                    <View key={t.tier} style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: done ? C.cobaltSoft : C.subtle }}>
-                      <Txt variant="caption" color={done ? C.cobalt : C.muted}>{t.tier} ({t.threshold})</Txt>
+                    <View key={t.tier} style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: done ? C.accentSurface : C.subtle }}>
+                      <Txt variant="caption" color={done ? C.primary : C.muted}>{t.tier} ({t.threshold})</Txt>
                     </View>
                   );
                 })}

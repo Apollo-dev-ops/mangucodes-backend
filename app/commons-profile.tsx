@@ -45,13 +45,13 @@ export default function CommonsProfileScreen() {
     <Screen responsive={responsive}>
       <BackBar />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 36 }}>
-        <Txt variant="label" color={C.cobalt}>COMMONS</Txt>
+        <Txt variant="label" color={C.primary}>COMMONS</Txt>
         <Txt variant="display" style={{ marginTop: 4 }}>Profile.</Txt>
 
         {profile.data ? (
           <Card style={{ marginTop: 16, padding: 16 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-              <View style={{ width: 48, height: 48, borderRadius: 12, backgroundColor: C.cobaltSoft, alignItems: "center", justifyContent: "center" }}><Feather name="user" size={22} color={C.cobalt} /></View>
+              <View style={{ width: 48, height: 48, borderRadius: 12, backgroundColor: C.accentSurface, alignItems: "center", justifyContent: "center" }}><Feather name="user" size={22} color={C.primary} /></View>
               <View style={{ flex: 1 }}>
                 <Txt variant="heading">{profile.data.username}</Txt>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2 }}>

@@ -33,13 +33,13 @@ export default function AboutScreen() {
             <BrandMark size={72} />
           </View>
           <Txt variant="display" style={{ marginTop: 14, textAlign: "center" }}>ManguCodes</Txt>
-          <Txt variant="label" color={C.cobalt} style={{ marginTop: 6 }}>MANG&apos;U HIGH SCHOOL · KENYA</Txt>
+          <Txt variant="label" color={C.primary} style={{ marginTop: 6 }}>MANG&apos;U HIGH SCHOOL · KENYA</Txt>
           <Txt variant="body" color={C.muted} center style={{ marginTop: 10, maxWidth: 320, lineHeight: 22 }}>
             The official app of the ManguCodes coding club: learn, practice, compete and build together.
           </Txt>
         </View>
 
-        <Card style={{ marginTop: 24, backgroundColor: C.cobalt, borderWidth: 0 }}>
+        <Card style={{ marginTop: 24, backgroundColor: C.primary, borderWidth: 0 }}>
           <Txt variant="label" color={C.paper}>WHY WE EXIST</Txt>
           <Txt variant="heading" color={C.paper} style={{ marginTop: 8, fontSize: 24, lineHeight: 30 }}>
             Every Mangu boy should leave school able to build with a computer.
@@ -62,7 +62,7 @@ export default function AboutScreen() {
           ))}
         </View>
 
-        <Txt variant="label" color={C.cobalt} style={{ marginTop: 26 }}>WHAT WE BELIEVE</Txt>
+        <Txt variant="label" color={C.primary} style={{ marginTop: 26 }}>WHAT WE BELIEVE</Txt>
         <View style={{ gap: 9, marginTop: 10 }}>
           {VALUES.map((value) => (
             <View key={value.title} style={styles.valueRow}>
@@ -77,7 +77,7 @@ export default function AboutScreen() {
           ))}
         </View>
 
-        <Txt variant="label" color={C.cobalt} style={{ marginTop: 26 }}>THE STORY</Txt>
+        <Txt variant="label" color={C.primary} style={{ marginTop: 26 }}>THE STORY</Txt>
         <Txt variant="body" color={C.inkSoft} style={{ marginTop: 8, lineHeight: 24 }}>
           ManguCodes started as a handful of students meeting after classes to work through Python tutorials on shared lab machines. It grew into a club with learning paths, weekly build nights, a robotics team and an annual showcase.
         </Txt>
@@ -85,12 +85,12 @@ export default function AboutScreen() {
           This app is the club&apos;s home base: the curriculum, the judge, the contests and the conversations that used to live in scattered WhatsApp groups and notebooks.
         </Txt>
 
-        <Txt variant="label" color={C.cobalt} style={{ marginTop: 26 }}>RELEASE NOTES</Txt>
+        <Txt variant="label" color={C.primary} style={{ marginTop: 26 }}>RELEASE NOTES</Txt>
         <View style={{ marginTop: 10 }}>
           {(releases.data ?? []).map((release, index) => (
             <View key={release.id} style={styles.release}>
               <View style={{ alignItems: "center", width: 22 }}>
-                <View style={[styles.releaseDot, index === 0 && { backgroundColor: C.lime, borderColor: C.ink }]} />
+                <View style={[styles.releaseDot, index === 0 && { backgroundColor: C.primary, borderColor: C.ink }]} />
                 {index < (releases.data?.length ?? 0) - 1 ? <View style={styles.releaseLine} /> : null}
               </View>
               <View style={{ flex: 1, paddingBottom: 18 }}>
@@ -107,14 +107,14 @@ export default function AboutScreen() {
         </View>
 
         <Card style={{ marginTop: 18 }}>
-          <Txt variant="label" color={C.cobalt}>CREDITS</Txt>
+          <Txt variant="label" color={C.primary}>CREDITS</Txt>
           <Txt variant="caption" color={C.muted} style={{ marginTop: 7, lineHeight: 19 }}>
             Designed and built by ManguCodes members. Curriculum by the mentor team. Mobile app built with Manus. Judging powered by Judge0.
           </Txt>
         </Card>
 
         <Pressable onPress={() => router.push("/(tabs)/community")} style={{ marginTop: 18 }}>
-          <Card tone="lime" style={{ borderColor: C.ink, flexDirection: "row", alignItems: "center", gap: 10 }}>
+          <Card tone="accent" style={{ borderColor: C.ink, flexDirection: "row", alignItems: "center", gap: 10 }}>
             <Feather name="message-circle" size={18} color={C.ink} />
             <Txt variant="bodyBold" style={{ flex: 1 }}>Come say hello in The Lab</Txt>
             <Feather name="arrow-right" size={16} color={C.ink} />
@@ -128,9 +128,9 @@ export default function AboutScreen() {
 }
 
 const createStyles = (C: ReturnType<typeof useDesignColors>) => ({
-  mark: { width: 84, height: 84, borderRadius: 24, backgroundColor: C.lime, borderWidth: 1.5, borderColor: C.ink, alignItems: "center" as const, justifyContent: "center" as const },
+  mark: { width: 84, height: 84, borderRadius: 24, backgroundColor: C.primary, borderWidth: 1.5, borderColor: C.ink, alignItems: "center" as const, justifyContent: "center" as const },
   valueRow: { flexDirection: "row" as const, alignItems: "center" as const, gap: 11, backgroundColor: C.cream, borderWidth: 1, borderColor: C.line, borderRadius: RADIUS.md, padding: 12 },
-  valueIcon: { width: 34, height: 34, borderRadius: 10, backgroundColor: C.limeSoft, alignItems: "center" as const, justifyContent: "center" as const },
+  valueIcon: { width: 34, height: 34, borderRadius: 10, backgroundColor: C.accentSurface, alignItems: "center" as const, justifyContent: "center" as const },
   release: { flexDirection: "row" as const, gap: 10 },
   releaseDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: C.paper, borderWidth: 1.5, borderColor: C.lineDark, marginTop: 4 },
   releaseLine: { width: 1, flex: 1, backgroundColor: C.line, marginTop: 4 },

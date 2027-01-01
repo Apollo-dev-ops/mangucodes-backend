@@ -64,21 +64,21 @@ export default function EventScreen() {
 
   return (
     <Screen responsive={responsive}>
-      <BackBar right={<Chip label={EVENT_KIND[event.kind]?.toUpperCase() ?? event.kind.toUpperCase()} tone="cobalt" />} />
+      <BackBar right={<Chip label={EVENT_KIND[event.kind]?.toUpperCase() ?? event.kind.toUpperCase()} tone="primary" />} />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 4 }}>
           <View style={styles.dateBox}>
             <Txt variant="title" style={{ fontSize: 26, lineHeight: 29 }}>{new Date(event.startsAt).getDate()}</Txt>
-            <Txt variant="label" color={C.cobalt}>{new Date(event.startsAt).toLocaleDateString(undefined, { month: "short" })}</Txt>
+            <Txt variant="label" color={C.primary}>{new Date(event.startsAt).toLocaleDateString(undefined, { month: "short" })}</Txt>
           </View>
           <View style={{ flex: 1 }}>
-            <Txt variant="label" color={C.cobalt}>{formatDate(event.startsAt).toUpperCase()}</Txt>
+            <Txt variant="label" color={C.primary}>{formatDate(event.startsAt).toUpperCase()}</Txt>
             <Txt variant="bodyBold" style={{ marginTop: 3 }}>{formatTime(event.startsAt)} – {event.endsAt ? formatTime(event.endsAt) : "late"}</Txt>
             <Txt variant="monoSm" color={C.muted} style={{ marginTop: 2 }}>{event.location ?? "Venue TBA"}</Txt>
           </View>
         </View>
 
-        {event.community?.slug ? <Txt variant="monoSm" color={C.cobalt} style={{ marginTop: 6 }}>{event.community.icon} {event.community.name}</Txt> : null}
+        {event.community?.slug ? <Txt variant="monoSm" color={C.primary} style={{ marginTop: 6 }}>{event.community.icon} {event.community.name}</Txt> : null}
         <Txt variant="display" style={{ marginTop: 16 }}>{event.title}</Txt>
 
         <View style={{ flexDirection: "row", gap: 9, marginTop: 14 }}>
@@ -103,11 +103,11 @@ export default function EventScreen() {
         ) : null}
 
         <Card style={{ marginTop: 20, backgroundColor: C.cream }}>
-          <Txt variant="label" color={C.cobalt}>BRING</Txt>
+          <Txt variant="label" color={C.primary}>BRING</Txt>
           <View style={{ gap: 6, marginTop: 7 }}>
             {["Your laptop if you have one (lab machines are reserved)", "A notebook for ideas and bugs", "A friend who has never coded"].map((item) => (
               <View key={item} style={{ flexDirection: "row", gap: 8 }}>
-                <Txt variant="monoSm" color={C.cobalt}>—</Txt>
+                <Txt variant="monoSm" color={C.primary}>—</Txt>
                 <Txt variant="body" style={{ flex: 1, lineHeight: 21 }}>{item}</Txt>
               </View>
             ))}
@@ -117,7 +117,7 @@ export default function EventScreen() {
         {!past ? (
           event.registered ? (
             <View style={{ marginTop: 18 }}>
-              <Card tone="lime" style={{ borderColor: C.ink, flexDirection: "row", alignItems: "center", gap: 10 }}>
+              <Card tone="accent" style={{ borderColor: C.ink, flexDirection: "row", alignItems: "center", gap: 10 }}>
                 <Feather name="check-circle" size={20} color={C.ink} />
                 <View style={{ flex: 1 }}>
                   <Txt variant="bodyBold">You are on the list.</Txt>
@@ -150,6 +150,6 @@ export default function EventScreen() {
 }
 
 const createStyles = (C: ReturnType<typeof useDesignColors>) => ({
-  dateBox: { width: 64, height: 64, borderRadius: 14, backgroundColor: C.cobaltSoft, alignItems: "center" as const, justifyContent: "center" as const },
+  dateBox: { width: 64, height: 64, borderRadius: 14, backgroundColor: C.accentSurface, alignItems: "center" as const, justifyContent: "center" as const },
   stat: { flex: 1, backgroundColor: C.cream, borderWidth: 1, borderColor: C.line, borderRadius: RADIUS.md, padding: 11 },
 });

@@ -42,7 +42,7 @@ export default function ScopeAccessScreen() {
     <Screen responsive={responsive}>
       <BackBar />
       <ScrollView contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: 36 }}>
-        <Txt variant="label" color={C.cobalt}>ACCESS MANAGEMENT</Txt>
+        <Txt variant="label" color={C.primary}>ACCESS MANAGEMENT</Txt>
         <Txt variant="display" style={{ marginTop: 4 }}>Scope access.</Txt>
         <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap", marginTop: 12 }}>
           {SCOPES.map((s) => (
@@ -51,7 +51,7 @@ export default function ScopeAccessScreen() {
         </View>
         <TextInput value={scopeId} onChangeText={setScopeId} placeholder="Scope id" keyboardType="numeric" accessibilityLabel="Scope id" style={{ borderWidth: 1, borderColor: C.border, borderRadius: 8, padding: 8, marginTop: 8, color: C.foreground }} />
 
-        <Txt variant="label" color={C.cobalt} style={{ marginTop: 16 }}>Assign</Txt>
+        <Txt variant="label" color={C.primary} style={{ marginTop: 16 }}>Assign</Txt>
         <TextInput value={userIdInput} onChangeText={setUserIdInput} placeholder="User id" keyboardType="numeric" accessibilityLabel="User id" style={{ borderWidth: 1, borderColor: C.border, borderRadius: 8, padding: 8, marginTop: 8, color: C.foreground }} />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 8 }}>
           <View style={{ flexDirection: "row", gap: 6 }}>
@@ -64,7 +64,7 @@ export default function ScopeAccessScreen() {
           <Card style={{ padding: 12, marginTop: 8 }}><Txt variant="bodyBold">Assign selected role</Txt></Card>
         </Pressable>
 
-        <Txt variant="label" color={C.cobalt} style={{ marginTop: 16 }}>Current assignments</Txt>
+        <Txt variant="label" color={C.primary} style={{ marginTop: 16 }}>Current assignments</Txt>
         {valid && (assignments.isLoading ? <LoadingView label="Loading" /> : assignments.isError ? <ErrorView message={getUserMessage(assignments.error)} onRetry={() => assignments.refetch()} /> : (
           <View style={{ gap: 6, marginTop: 8 }}>
             {(assignments.data ?? []).length === 0 ? <EmptyState icon="users" title="No assignments." /> : null}

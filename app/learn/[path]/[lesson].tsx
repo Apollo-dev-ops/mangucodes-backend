@@ -83,7 +83,7 @@ export default function LessonScreen() {
         }
       />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 130 }} showsVerticalScrollIndicator={false}>
-        <Txt variant="label" color={C.cobalt}>{path.title.toUpperCase()}</Txt>
+        <Txt variant="label" color={C.primary}>{path.title.toUpperCase()}</Txt>
         <Txt variant="display" style={{ marginTop: 7 }}>{lesson.title}</Txt>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 10 }}>
           <View style={{ width: 20, height: 1, backgroundColor: C.lineDark }} />
@@ -102,7 +102,7 @@ export default function LessonScreen() {
 
         {me.data?.profile.staffRole === "mentor" ? (
           <Card style={{ marginTop: 20, gap: 8 }}>
-            <Txt variant="label" color={C.cobalt}>MENTOR TOOL</Txt>
+            <Txt variant="label" color={C.primary}>MENTOR TOOL</Txt>
             <Txt variant="caption" color={C.muted}>
               Attach one video to this lesson. Use a YouTube link, a Vimeo link, or a direct MP4 or WebM file.
             </Txt>
@@ -124,9 +124,9 @@ export default function LessonScreen() {
         ) : null}
 
         {justDone || done ? (
-          <Card tone="lime" style={{ marginTop: 24, borderColor: C.ink }}>
+          <Card tone="accent" style={{ marginTop: 24, borderColor: C.ink }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-              <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: C.cobalt, alignItems: "center", justifyContent: "center" }}>
+              <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: C.primary, alignItems: "center", justifyContent: "center" }}>
                 <Feather name="check" size={17} color={C.white} />
               </View>
               <View style={{ flex: 1 }}>
@@ -167,7 +167,7 @@ export default function LessonScreen() {
         <View style={{ flexDirection: "row", gap: 10 }}>
           <Button
             title={done ? "Completed" : user ? "Mark complete" : "Sign in to track"}
-            variant={done ? "outline" : "lime"}
+            variant={done ? "outline" : "primary"}
             icon={done ? "check" : user ? "check-circle" : "log-in"}
             onPress={markDone}
             loading={complete.isPending}
@@ -200,8 +200,8 @@ function LessonVideo({ url, provider }: { url: string; provider: string | null }
   }
   return (
     <Card style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-      <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: C.cobaltSoft, alignItems: "center", justifyContent: "center" }}>
-        <Feather name="play" size={18} color={C.cobalt} />
+      <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: C.accentSurface, alignItems: "center", justifyContent: "center" }}>
+        <Feather name="play" size={18} color={C.primary} />
       </View>
       <View style={{ flex: 1 }}>
         <Txt variant="bodyBold">Lesson video</Txt>
@@ -240,7 +240,7 @@ const createStyles = (C: ReturnType<typeof useDesignColors>) => ({
     width: 52,
     height: 52,
     borderRadius: RADIUS.md,
-    backgroundColor: C.lime,
+    backgroundColor: C.primary,
     borderWidth: 1,
     borderColor: C.ink,
     alignItems: "center" as const,

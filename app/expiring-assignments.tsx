@@ -24,7 +24,7 @@ export default function ExpiringAssignmentsScreen() {
     <Screen responsive={responsive}>
       <BackBar />
       <ScrollView contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: 36 }}>
-        <Txt variant="label" color={C.cobalt}>GOVERNANCE</Txt>
+        <Txt variant="label" color={C.primary}>GOVERNANCE</Txt>
         <Txt variant="display" style={{ marginTop: 4 }}>Expiring assignments.</Txt>
         {expiring.isLoading ? <LoadingView label="Loading" /> : expiring.isError ? <ErrorView message={getUserMessage(expiring.error)} onRetry={() => expiring.refetch()} /> : (
           <View style={{ gap: 6, marginTop: 12 }}>

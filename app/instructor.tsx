@@ -19,7 +19,7 @@ function EnrolmentBars({ data }: { data: { date: string; enrolled: number }[] })
         <View key={item.date} style={{ flexDirection: "row", alignItems: "center", gap: 8 }} accessibilityLabel={`${item.date}: ${item.enrolled} enrolments`}>
           <Txt variant="caption" color={C.muted} style={{ width: 82 }}>{item.date.slice(5)}</Txt>
           <View style={{ flex: 1, height: 8, borderRadius: 4, backgroundColor: C.subtle, overflow: "hidden" }}>
-            <View style={{ width: `${Math.max(item.enrolled > 0 ? 4 : 0, (item.enrolled / max) * 100)}%`, height: 8, borderRadius: 4, backgroundColor: C.cobalt }} />
+            <View style={{ width: `${Math.max(item.enrolled > 0 ? 4 : 0, (item.enrolled / max) * 100)}%`, height: 8, borderRadius: 4, backgroundColor: C.primary }} />
           </View>
           <Txt variant="caption" color={C.ink} style={{ width: 30, textAlign: "right" }}>{item.enrolled}</Txt>
         </View>
@@ -60,7 +60,7 @@ export default function InstructorScreen() {
       <BackBar />
       <ScrollView contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: 40, gap: 16 }}>
         <View>
-          <Txt variant="caption" color={C.cobalt}>Teaching</Txt>
+          <Txt variant="caption" color={C.primary}>Teaching</Txt>
           <Txt variant="display" style={{ marginTop: 4 }}>Instructor dashboard.</Txt>
           <Txt variant="body" color={C.muted} style={{ marginTop: 6 }}>
             Only your own courses appear here, with real enrolment and lesson completion data.
@@ -134,7 +134,7 @@ export default function InstructorScreen() {
                                 <Txt variant="caption" color={C.muted}>{lesson.completions} / {lesson.rate}%</Txt>
                               </View>
                               <View style={{ height: 6, borderRadius: 3, backgroundColor: C.subtle, overflow: "hidden" }}>
-                                <View style={{ width: `${Math.min(100, lesson.rate)}%`, height: 6, borderRadius: 3, backgroundColor: C.cobalt }} />
+                                <View style={{ width: `${Math.min(100, lesson.rate)}%`, height: 6, borderRadius: 3, backgroundColor: C.primary }} />
                               </View>
                             </View>
                           ))

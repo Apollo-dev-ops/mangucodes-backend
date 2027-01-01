@@ -30,7 +30,7 @@ export default function PlatformStaffScreen() {
 
   const body = (
     <ScrollView contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: 36 }}>
-      <Txt variant="label" color={C.cobalt}>ADMIN CENTRE</Txt>
+      <Txt variant="label" color={C.primary}>ADMIN CENTRE</Txt>
       <Txt variant="display" style={{ marginTop: 4 }}>Staff &amp; Access.</Txt>
       <Txt variant="body" color={C.muted} style={{ marginTop: 6 }}>Platform role assignments.</Txt>
 
@@ -49,15 +49,16 @@ export default function PlatformStaffScreen() {
         </View>
       )}
 
-      <Txt variant="label" color={C.cobalt} style={{ marginTop: 24 }}>Assign role</Txt>
+      <Txt variant="label" color={C.primary} style={{ marginTop: 24 }}>Assign role</Txt>
       <View style={{ gap: 8, marginTop: 8 }}>
         <TextInput
           value={userIdInput}
           onChangeText={(v) => { setUserIdInput(v); const n = parseInt(v, 10); setSelectedUserId(Number.isFinite(n) ? n : null); }}
           placeholder="User id"
+          placeholderTextColor={C.muted}
           keyboardType="numeric"
           accessibilityLabel="User id"
-          style={{ borderWidth: 1, borderColor: C.border, borderRadius: 8, padding: 8, color: C.foreground }}
+          style={{ borderWidth: 1, borderColor: C.border, borderRadius: 8, padding: 8, color: C.foreground, backgroundColor: C.surface }}
         />
         <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
           {(roles.data ?? []).map((r: any) => (

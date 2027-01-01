@@ -47,17 +47,17 @@ export default function DeveloperScreen() {
 
   return (
     <Screen responsive={responsive}>
-      <BackBar right={<Chip label="DEVELOPER HUB" tone="lime" />} />
+      <BackBar right={<Chip label="DEVELOPER HUB" tone="primary" />} />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 44 }} showsVerticalScrollIndicator={false}>
-        <Txt variant="label" color={C.cobalt} style={{ marginTop: 8 }}>GITHUB WORKSPACE</Txt>
+        <Txt variant="label" color={C.primary} style={{ marginTop: 8 }}>GITHUB WORKSPACE</Txt>
         <Txt variant="display" style={{ marginTop: 4 }}>Developer Hub.</Txt>
         <Txt variant="body" color={C.muted} style={{ marginTop: 6, maxWidth: 380 }}>
           Pull requests and issues arrive through a signed GitHub webhook. Every new issue or pull request becomes a card on the project board.
         </Txt>
 
-        <Card style={{ marginTop: 14, backgroundColor: C.cobaltSoft, borderColor: C.cobaltSoft }}>
+        <Card style={{ marginTop: 14, backgroundColor: C.accentSurface, borderColor: C.accentSurface }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <Feather name="github" size={16} color={C.cobalt} />
+            <Feather name="github" size={16} color={C.primary} />
             <Txt variant="bodyBold">GitHub account</Txt>
             <View style={{ flex: 1 }} />
             <Chip label={github.data?.connected ? "CONNECTED" : "NOT CONNECTED"} tone={github.data?.connected ? "success" : "default"} />
@@ -104,7 +104,7 @@ export default function DeveloperScreen() {
                     </View>
                     <Chip label={`${project.cards} CARDS`} />
                   </View>
-                  <Button title="Open Kanban board" variant="lime" icon="trello" onPress={() => router.push(`/project/${project.slug}/kanban`)} style={{ marginTop: 12 }} />
+                  <Button title="Open Kanban board" variant="primary" icon="trello" onPress={() => router.push(`/project/${project.slug}/kanban`)} style={{ marginTop: 12 }} />
                 </Card>
 
                 <SectionHeader label="ACTIVITY" title="Repository" />

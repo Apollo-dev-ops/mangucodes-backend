@@ -1,9 +1,7 @@
 import { useEffect, useState } from "react";
 
-export const BREAKPOINTS = {
-  mobileMax: 599,
-  tabletMax: 1023,
-} as const;
+/** Breakpoints: sm 640, md 768, lg 1024, xl 1280. The left rail starts at lg. */
+export const BREAKPOINTS = { sm: 640, md: 768, lg: 1024, xl: 1280 } as const;
 
 function readViewport() {
   if (typeof window === "undefined") return { width: 1280, height: 900 };
@@ -32,9 +30,9 @@ export function useResponsive() {
   }, []);
 
   const { width, height } = size;
-  const isMobile = width <= BREAKPOINTS.mobileMax;
-  const isTablet = width > BREAKPOINTS.mobileMax && width <= BREAKPOINTS.tabletMax;
-  const isDesktop = width > BREAKPOINTS.tabletMax;
+  const isMobile = width < BREAKPOINTS.sm;
+  const isTablet = width >= BREAKPOINTS.sm && width < BREAKPOINTS.lg;
+  const isDesktop = width >= BREAKPOINTS.lg;
   return {
     width,
     height,

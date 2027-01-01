@@ -23,7 +23,7 @@ export default function LevelsScreen() {
     <Screen responsive={responsive}>
       <BackBar />
       <ScrollView contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: 40 }}>
-        <Txt variant="label" color={C.cobalt}>LEVELS</Txt>
+        <Txt variant="label" color={C.primary}>LEVELS</Txt>
         <Txt variant="display" style={{ marginTop: 4 }}>Level directory.</Txt>
         {user ? (
           <Txt variant="body" color={C.muted} style={{ marginTop: 6 }}>
@@ -35,13 +35,13 @@ export default function LevelsScreen() {
           {LEVELS.map((lvl, index) => {
             const isCurrent = user && currentLevel.n === index + 1;
             return (
-              <View key={lvl.name} style={{ paddingHorizontal: 13, paddingVertical: 12, borderTopWidth: index > 0 ? 1 : 0, borderTopColor: C.line, backgroundColor: isCurrent ? C.cobaltSoft : "transparent" }}>
+              <View key={lvl.name} style={{ paddingHorizontal: 13, paddingVertical: 12, borderTopWidth: index > 0 ? 1 : 0, borderTopColor: C.line, backgroundColor: isCurrent ? C.accentSurface : "transparent" }}>
                 <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
                   <View>
                     <Txt variant="bodyBold">{index + 1}. {lvl.name}</Txt>
                     <Txt variant="caption" color={C.muted}>{lvl.min} XP required</Txt>
                   </View>
-                  {isCurrent ? <Txt variant="caption" color={C.cobalt}>Current</Txt> : null}
+                  {isCurrent ? <Txt variant="caption" color={C.primary}>Current</Txt> : null}
                 </View>
               </View>
             );

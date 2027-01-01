@@ -85,9 +85,9 @@ export default function ConnectedServicesScreen() {
 
   return (
     <Screen responsive={responsive}>
-      <BackBar right={<Chip label="CONNECTED SERVICES" tone="lime" />} />
+      <BackBar right={<Chip label="CONNECTED SERVICES" tone="primary" />} />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 44 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-        <Txt variant="label" color={C.cobalt} style={{ marginTop: 8 }}>INTEGRATIONS</Txt>
+        <Txt variant="label" color={C.primary} style={{ marginTop: 8 }}>INTEGRATIONS</Txt>
         <Txt variant="display" style={{ marginTop: 4 }}>Connected services.</Txt>
         <Txt variant="body" color={C.muted} style={{ marginTop: 6, maxWidth: 380 }}>
           Every external service in one list. Each card shows if it is configured, who is linked, and what is missing.
@@ -107,14 +107,14 @@ export default function ConnectedServicesScreen() {
             {(services.data?.services ?? []).map((service) => (
               <Card key={service.id} style={{ padding: 14 }}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-                  <View style={{ width: 36, height: 36, borderRadius: 11, backgroundColor: service.configured ? C.cobaltSoft : C.lineDark, alignItems: "center", justifyContent: "center" }}>
-                    <Feather name={ICONS[service.id] ?? "link"} size={16} color={service.configured ? C.cobalt : C.faint} />
+                  <View style={{ width: 36, height: 36, borderRadius: 11, backgroundColor: service.configured ? C.accentSurface : C.lineDark, alignItems: "center", justifyContent: "center" }}>
+                    <Feather name={ICONS[service.id] ?? "link"} size={16} color={service.configured ? C.primary : C.faint} />
                   </View>
                   <View style={{ flex: 1 }}>
                     <Txt variant="bodyBold">{service.name}</Txt>
                     <Txt variant="monoSm" color={C.faint}>{service.connected ? service.account ?? "READY" : service.configured ? "READY TO LINK" : "NOT CONFIGURED"}</Txt>
                   </View>
-                  <Chip label={service.configured ? (service.connected ? "READY" : "CONFIGURED") : "SETUP NEEDED"} tone={service.configured ? (service.connected ? "success" : "lime") : "warning"} />
+                  <Chip label={service.configured ? (service.connected ? "READY" : "CONFIGURED") : "SETUP NEEDED"} tone={service.configured ? (service.connected ? "success" : "primary") : "warning"} />
                 </View>
                 <Txt variant="caption" color={C.muted} style={{ marginTop: 8 }}>{service.description}</Txt>
                 {service.note ? <Txt variant="caption" color={C.faint} style={{ marginTop: 4 }}>{service.note}</Txt> : null}
@@ -127,7 +127,7 @@ export default function ConnectedServicesScreen() {
                     {github.data?.connected ? (
                       <Button title="Disconnect GitHub" variant="outline" small onPress={() => unlinkGithub.mutate(undefined, { onSuccess: () => { void github.refetch(); void services.refetch(); } })} loading={unlinkGithub.isPending} />
                     ) : (
-                      <Button title="Connect GitHub" variant="lime" small onPress={() => void launch("github")} loading={startGithubConnect.isPending} disabled={!service.configured} />
+                      <Button title="Connect GitHub" variant="primary" small onPress={() => void launch("github")} loading={startGithubConnect.isPending} disabled={!service.configured} />
                     )}
                     <Button title="Developer Hub" variant="outline" small onPress={() => router.push("/developer")} />
                   </View>
@@ -138,7 +138,7 @@ export default function ConnectedServicesScreen() {
                     {discord.data?.connected ? (
                       <Button title="Unlink Discord" variant="outline" small onPress={() => unlinkDiscord.mutate(undefined, { onSuccess: () => { void discord.refetch(); void services.refetch(); } })} loading={unlinkDiscord.isPending} />
                     ) : (
-                      <Button title="Link Discord" variant="lime" small onPress={() => void launch("discord")} loading={startDiscord.isPending} disabled={!service.configured} />
+                      <Button title="Link Discord" variant="primary" small onPress={() => void launch("discord")} loading={startDiscord.isPending} disabled={!service.configured} />
                     )}
                   </View>
                 ) : null}
@@ -193,7 +193,7 @@ export default function ConnectedServicesScreen() {
                 Ask an administrator to add you to the organization. Include your GitHub username and the team or repository you need.
               </Txt>
               {(orgRequests.data ?? []).some((item) => item.status === "pending") ? (
-                <Txt variant="caption" color={C.cobalt}>You have a pending request. An administrator will review it.</Txt>
+                <Txt variant="caption" color={C.primary}>You have a pending request. An administrator will review it.</Txt>
               ) : (
                 <>
                   <Field label="Request message" value={orgMessage} onChangeText={setOrgMessage} placeholder="I need access to the web team to work on the frontend repository." />
@@ -229,7 +229,7 @@ export default function ConnectedServicesScreen() {
                       {file.targetType.toUpperCase()} / {Math.round(file.byteSize / 1024)} KB / {file.contentType}
                     </Txt>
                     <View style={{ flexDirection: "row", gap: 8, marginTop: 9 }}>
-                      <Button title="Approve" variant="lime" small onPress={() => review.mutate({ id: file.id, approve: true })} loading={review.isPending} style={{ flex: 1 }} />
+                      <Button title="Approve" variant="primary" small onPress={() => review.mutate({ id: file.id, approve: true })} loading={review.isPending} style={{ flex: 1 }} />
                       <Button title="Block" variant="outline" small onPress={() => review.mutate({ id: file.id, approve: false })} loading={review.isPending} style={{ flex: 1 }} />
                     </View>
                   </Card>

@@ -114,7 +114,7 @@ export default function SearchQueryScreen() {
                   Category counts could not load.
                 </Txt>
                 <Pressable accessibilityRole="button" accessibilityLabel="Retry loading categories" onPress={() => meta.refetch()} hitSlop={6} style={{ minHeight: 44, justifyContent: "center" }}>
-                  <Txt variant="caption" color={C.cobalt} style={{ fontWeight: "700" }}>
+                  <Txt variant="caption" color={C.primary} style={{ fontWeight: "700" }}>
                     Try again
                   </Txt>
                 </Pressable>
@@ -134,7 +134,7 @@ export default function SearchQueryScreen() {
                         minHeight: 68,
                         borderRadius: RADIUS.lg,
                         borderWidth: 1,
-                        borderColor: pressed ? C.cobalt : C.line,
+                        borderColor: pressed ? C.primary : C.line,
                         backgroundColor: pressed ? C.hover : C.cream,
                         paddingHorizontal: 12,
                         paddingVertical: 10,
@@ -145,8 +145,8 @@ export default function SearchQueryScreen() {
                       pressed && !reduceMotion && { opacity: 0.9 },
                     ]}
                   >
-                    <View style={{ width: 36, height: 36, borderRadius: RADIUS.md, backgroundColor: C.cobaltSoft, alignItems: "center", justifyContent: "center" }}>
-                      <Feather name={entry.icon as never} size={16} color={C.cobalt} />
+                    <View style={{ width: 36, height: 36, borderRadius: RADIUS.md, backgroundColor: C.accentSurface, alignItems: "center", justifyContent: "center" }}>
+                      <Feather name={entry.icon as never} size={16} color={C.primary} />
                     </View>
                     <View style={{ flex: 1, minWidth: 0 }}>
                       <Txt variant="bodyBold" numberOfLines={1}>

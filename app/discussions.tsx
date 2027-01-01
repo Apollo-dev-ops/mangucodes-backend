@@ -34,7 +34,7 @@ export default function DiscussionsScreen() {
 
   const bodyEl = (
     <ScrollView contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: 36 }}>
-      <Txt variant="label" color={C.cobalt}>COMMONS</Txt>
+      <Txt variant="label" color={C.primary}>COMMONS</Txt>
       <Txt variant="display" style={{ marginTop: 4 }}>Discussions.</Txt>
       <Txt variant="body" color={C.muted} style={{ marginTop: 6 }}>Questions, polls and collaboration threads.</Txt>
 
@@ -47,7 +47,7 @@ export default function DiscussionsScreen() {
               <TextInput value={body} onChangeText={setBody} placeholder="Body" multiline placeholderTextColor={C.faint} accessibilityLabel="Discussion body" style={{ ...inputStyle, minHeight: 60 }} />
               <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
                 {KINDS.map((k) => (
-                  <Pressable key={k} onPress={() => setKind(k)} accessibilityRole="button" accessibilityLabel={`Kind ${k}`} style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: kind === k ? C.cobalt : C.subtle }}>
+                  <Pressable key={k} onPress={() => setKind(k)} accessibilityRole="button" accessibilityLabel={`Kind ${k}`} style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: kind === k ? C.primary : C.subtle }}>
                     <Txt variant="caption" color={kind === k ? C.onPrimary : C.ink}>{k}</Txt>
                   </Pressable>
                 ))}
@@ -104,7 +104,7 @@ export default function DiscussionsScreen() {
                           <Txt variant="caption" color={C.muted}>{o.votes} ({pct}%)</Txt>
                         </View>
                         <View style={{ height: 4, backgroundColor: C.line, borderRadius: 2, marginTop: 4, overflow: "hidden" }}>
-                          <View style={{ height: 4, width: `${pct}%`, backgroundColor: C.cobalt }} />
+                          <View style={{ height: 4, width: `${pct}%`, backgroundColor: C.primary }} />
                         </View>
                       </Pressable>
                     );

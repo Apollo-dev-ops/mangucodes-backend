@@ -3,6 +3,7 @@ import { AppState, Platform } from "react-native";
 import * as Notifications from "expo-notifications";
 import { useRouter } from "expo-router";
 import { trpc } from "@/lib/trpc";
+import { themeColors } from "@/theme.config";
 
 const CHANNELS = [
   { id: "dm", name: "Direct messages", importance: Notifications.AndroidImportance.HIGH },
@@ -30,7 +31,7 @@ export function useNotificationSync(enabled: boolean) {
           name: ch.name,
           importance: ch.importance,
           vibrationPattern: [0, 250, 250, 250],
-          lightColor: "#4F46E5",
+          lightColor: themeColors.accent.light,
         }).catch(() => {});
       }
     }

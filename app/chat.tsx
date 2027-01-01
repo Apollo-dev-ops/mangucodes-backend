@@ -166,8 +166,8 @@ export default function ChatScreen() {
   const messageList = (
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingVertical: 8, maxWidth: 820, width: "100%", alignSelf: "center" }}>
       {pinnedRows.length > 0 ? (
-        <View style={{ marginBottom: 12, padding: 10, backgroundColor: C.subtle, borderRadius: RADIUS.md, borderLeftWidth: 3, borderLeftColor: C.cobalt }}>
-          <Txt variant="label" color={C.cobalt}>Pinned</Txt>
+        <View style={{ marginBottom: 12, padding: 10, backgroundColor: C.subtle, borderRadius: RADIUS.md, borderLeftWidth: 3, borderLeftColor: C.primary }}>
+          <Txt variant="label" color={C.primary}>Pinned</Txt>
           {pinnedRows.map((m) => (
             <Txt key={m.id} variant="body" color={C.inkSoft} style={{ marginTop: 4 }} numberOfLines={2}>{m.deletedAt ? "Message deleted" : m.content}</Txt>
           ))}
@@ -184,7 +184,7 @@ export default function ChatScreen() {
                 <Txt variant="bodyBold">Member #{m.authorId}</Txt>
                 <Txt variant="caption" color={C.muted}>{new Date(m.createdAt as never).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</Txt>
                 {m.edited ? <Txt variant="caption" color={C.muted}>(edited)</Txt> : null}
-                {m.authorId === user.id ? <Txt variant="caption" color={C.cobalt}>you</Txt> : null}
+                {m.authorId === user.id ? <Txt variant="caption" color={C.primary}>you</Txt> : null}
                 <Txt variant="caption" color={C.muted}>{m.deliveryStatus}</Txt>
               </View>
               {m.deletedAt ? (
@@ -215,9 +215,9 @@ export default function ChatScreen() {
   );
 
   const threadPanel = threadOpen !== null ? (
-    <View style={{ padding: 12, backgroundColor: C.subtle, borderRadius: RADIUS.md, borderLeftWidth: 2, borderLeftColor: C.cobalt }}>
+    <View style={{ padding: 12, backgroundColor: C.subtle, borderRadius: RADIUS.md, borderLeftWidth: 2, borderLeftColor: C.primary }}>
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-        <Txt variant="label" color={C.cobalt}>Thread</Txt>
+        <Txt variant="label" color={C.primary}>Thread</Txt>
         <Pressable accessibilityRole="button" accessibilityLabel="Close thread" onPress={() => setThreadOpen(null)} hitSlop={8}>
           <Txt variant="caption" color={C.muted}>Close</Txt>
         </Pressable>
@@ -379,7 +379,7 @@ function MessageAction({ label, onPress, active, danger }: { label: string; onPr
       onPress={onPress}
       style={({ pressed }) => [{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: RADIUS.sm, backgroundColor: active ? C.accentSurface : "transparent" }, pressed && { backgroundColor: C.hover }]}
     >
-      <Txt variant="caption" color={danger ? C.red : active ? C.cobalt : C.muted} style={{ fontFamily: F.sansMedium }}>
+      <Txt variant="caption" color={danger ? C.red : active ? C.primary : C.muted} style={{ fontFamily: F.sansMedium }}>
         {label}
       </Txt>
     </Pressable>

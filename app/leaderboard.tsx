@@ -27,7 +27,7 @@ export default function LeaderboardScreen() {
     <Screen responsive={responsive}>
       <BackBar />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 32 }} showsVerticalScrollIndicator={false}>
-        <Txt variant="label" color={C.cobalt}>THE STANDINGS</Txt>
+        <Txt variant="label" color={C.primary}>THE STANDINGS</Txt>
         <Txt variant="display" style={{ marginTop: 4 }}>Leaderboard.</Txt>
         <Txt variant="body" color={C.muted} style={{ marginTop: 6, maxWidth: 340 }}>
           XP comes from lessons, reviewed solutions, projects and helping people in The Lab. Consistency wins.
@@ -58,11 +58,11 @@ export default function LeaderboardScreen() {
                 return (
                   <Pressable key={member.userId} onPress={() => router.push(`/member/${member.username}`)} style={{ flex: 1 }}>
                     <View style={{ alignItems: "center" }}>
-                      {position === 0 ? <Feather name="award" size={18} color={C.cobalt} style={{ marginBottom: 4 }} /> : null}
+                      {position === 0 ? <Feather name="award" size={18} color={C.primary} style={{ marginBottom: 4 }} /> : null}
                       <Avatar avatar={member.avatar} size={position === 0 ? 54 : 42} />
                       <Txt variant="bodyBold" numberOfLines={1} style={{ marginTop: 6, fontSize: 13 }}>{member.displayName}</Txt>
                       <Txt variant="monoSm" color={C.muted}>{member.xp} XP</Txt>
-                      <View style={[styles.podium, { height, backgroundColor: position === 0 ? C.lime : C.cream, borderColor: position === 0 ? C.ink : C.line }]}>
+                      <View style={[styles.podium, { height, backgroundColor: position === 0 ? C.primary : C.cream, borderColor: position === 0 ? C.ink : C.line }]}>
                         <Txt variant="title" style={{ fontSize: 28 }}>{position + 1}</Txt>
                       </View>
                     </View>
@@ -81,7 +81,7 @@ export default function LeaderboardScreen() {
                     style={({ pressed }) => [
                       styles.row,
                       index > 0 && { borderTopWidth: 1, borderTopColor: C.line },
-                      me && { backgroundColor: C.limeSoft },
+                      me && { backgroundColor: C.accentSurface },
                       pressed && { opacity: 0.8 },
                     ]}
                   >
@@ -107,7 +107,7 @@ export default function LeaderboardScreen() {
             </Card>
 
             <Card style={{ marginTop: 20 }}>
-              <Txt variant="label" color={C.cobalt}>HOW XP WORKS</Txt>
+              <Txt variant="label" color={C.primary}>HOW XP WORKS</Txt>
               <View style={{ gap: 7, marginTop: 10 }}>
                 {[
                   ["Complete a lesson", "+25 XP"],
@@ -119,7 +119,7 @@ export default function LeaderboardScreen() {
                 ].map(([label, xp]) => (
                   <View key={label} style={{ flexDirection: "row", justifyContent: "space-between" }}>
                     <Txt variant="caption" color={C.inkSoft}>{label}</Txt>
-                    <Txt variant="monoSm" color={C.cobalt}>{xp}</Txt>
+                    <Txt variant="monoSm" color={C.primary}>{xp}</Txt>
                   </View>
                 ))}
               </View>

@@ -66,7 +66,7 @@ export default function BookScreen() {
             </Txt>
           </View>
           <View style={{ flex: 1, minWidth: 0, justifyContent: "center" }}>
-            <Txt variant="label" color={C.cobalt}>{book.category}</Txt>
+            <Txt variant="label" color={C.primary}>{book.category}</Txt>
             <Txt variant="heading" style={{ marginTop: SPACE.xxs }}>{book.title}</Txt>
             <Txt variant="caption" color={C.muted} style={{ marginTop: SPACE.xs }}>
               {book.popularity} readers opened this book
@@ -76,7 +76,7 @@ export default function BookScreen() {
 
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: SPACE.xs, marginTop: SPACE.md }}>
           {parseBookTags(book.tags).map((tag) => (
-            <Chip key={tag} label={tag} tone="cobalt" />
+            <Chip key={tag} label={tag} tone="primary" />
           ))}
         </View>
 
@@ -90,11 +90,11 @@ export default function BookScreen() {
         {user && shelf ? (
           <Card style={{ marginTop: SPACE.sm }}>
             <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-              <Txt variant="label" color={C.cobalt}>{statusLabel(shelf.status).toUpperCase()}</Txt>
+              <Txt variant="label" color={C.primary}>{statusLabel(shelf.status).toUpperCase()}</Txt>
               <Txt variant="monoSm" color={C.faint}>{progress}%</Txt>
             </View>
             <View style={{ marginTop: SPACE.xs }}>
-              <ProgressBar value={progress} color={C.cobalt} track={C.line} height={6} />
+              <ProgressBar value={progress} color={C.primary} track={C.line} height={6} />
             </View>
             <View style={{ flexDirection: "row", gap: SPACE.xs, alignItems: "center", marginTop: SPACE.xs, flexWrap: "wrap" }}>
               <Button
@@ -128,7 +128,7 @@ export default function BookScreen() {
         <Button
           title={shelf ? "Open book" : "Save to shelf"}
           icon={shelf ? "external-link" : "bookmark"}
-          variant="lime"
+          variant="primary"
           onPress={() => {
             if (!user) { router.push("/welcome"); return; }
             if (!shelf) { saveBook.mutate({ bookId }); return; }

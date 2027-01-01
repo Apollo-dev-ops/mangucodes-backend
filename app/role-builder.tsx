@@ -31,7 +31,7 @@ export default function RoleBuilderScreen() {
 
   const body = (
     <ScrollView contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: 36 }}>
-      <Txt variant="label" color={C.cobalt}>ROLE BUILDER</Txt>
+      <Txt variant="label" color={C.primary}>ROLE BUILDER</Txt>
       <Txt variant="display" style={{ marginTop: 4 }}>Create a custom role.</Txt>
       <Txt variant="body" color={C.muted} style={{ marginTop: 6 }}>Community scope only.</Txt>
 
@@ -41,7 +41,7 @@ export default function RoleBuilderScreen() {
         <TextInput value={description} onChangeText={setDescription} placeholder="Description" accessibilityLabel="Description" style={{ borderWidth: 1, borderColor: C.border, borderRadius: 8, padding: 8, color: C.foreground }} />
       </View>
 
-      <Txt variant="label" color={C.cobalt} style={{ marginTop: 16 }}>Permissions</Txt>
+      <Txt variant="label" color={C.primary} style={{ marginTop: 16 }}>Permissions</Txt>
       <View style={{ gap: 6, marginTop: 8 }}>
         {(perms.data ?? []).map((p: any) => (
           <Pressable key={p.key} onPress={() => togglePerm(p.key)} accessibilityRole="button" accessibilityLabel={p.key}>

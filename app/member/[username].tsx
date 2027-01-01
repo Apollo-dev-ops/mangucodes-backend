@@ -78,7 +78,7 @@ export default function MemberScreen() {
           <Txt variant="title" style={{ marginTop: 12, textAlign: "center" }}>{profile.displayName}</Txt>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 }}>
             <Txt variant="monoSm" color={C.muted}>@{profile.username}</Txt>
-            {staff ? <Chip label={staff.toUpperCase()} tone="cobalt" /> : null}
+            {staff ? <Chip label={staff.toUpperCase()} tone="primary" /> : null}
           </View>
           {profile.admissionNumber ? (
             <Txt variant="caption" color={C.muted} style={{ marginTop: 4 }}>Admission {profile.admissionNumber}</Txt>
@@ -109,7 +109,7 @@ export default function MemberScreen() {
           {!isMe && followState !== "guest" && !isBlocked ? (
             <Button
               title={followLabel}
-              variant={followState === "none" ? "lime" : "outline"}
+              variant={followState === "none" ? "primary" : "outline"}
               icon={followState === "none" ? "user-plus" : "user-check"}
               onPress={toggleFollow}
               loading={busy}
@@ -124,8 +124,8 @@ export default function MemberScreen() {
 
           {!isMe ? (
             <Pressable accessibilityRole="button" accessibilityLabel={isBlocked ? "Unblock member" : "Block member"} onPress={confirmBlock} disabled={toggleBlock.isPending} style={{ marginTop: 12, minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6 }}>
-              <Feather name={isBlocked ? "unlock" : "slash"} size={14} color={isBlocked ? C.cobalt : C.red} />
-              <Txt variant="caption" color={isBlocked ? C.cobalt : C.red}>{isBlocked ? "Unblock this member" : "Block this member"}</Txt>
+              <Feather name={isBlocked ? "unlock" : "slash"} size={14} color={isBlocked ? C.primary : C.red} />
+              <Txt variant="caption" color={isBlocked ? C.primary : C.red}>{isBlocked ? "Unblock this member" : "Block this member"}</Txt>
             </Pressable>
           ) : null}
         </View>
@@ -145,13 +145,13 @@ export default function MemberScreen() {
         <Card style={{ marginTop: 20 }}>
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
             <View>
-              <Txt variant="label" color={C.cobalt}>LEVEL {engagement.level.n}</Txt>
+              <Txt variant="label" color={C.primary}>LEVEL {engagement.level.n}</Txt>
               <Txt variant="heading" style={{ marginTop: 2 }}>{engagement.level.name}</Txt>
             </View>
-            <Txt variant="title" color={C.cobalt} style={{ fontSize: 25 }}>{engagement.xp} <Txt variant="label" color={C.faint}>XP</Txt></Txt>
+            <Txt variant="title" color={C.primary} style={{ fontSize: 25 }}>{engagement.xp} <Txt variant="label" color={C.faint}>XP</Txt></Txt>
           </View>
           <View style={{ marginTop: 12 }}>
-            <ProgressBar value={engagement.level.progress} color={C.cobalt} />
+            <ProgressBar value={engagement.level.progress} color={C.primary} />
           </View>
           <View style={{ flexDirection: "row", marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: C.line }}>
             <View style={{ flex: 1 }}>
@@ -189,7 +189,7 @@ export default function MemberScreen() {
             <Pressable key={post.id} onPress={() => router.push(`/post/${post.id}`)}>
               <Card style={{ padding: 12 }}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                  <Chip label={post.kind.toUpperCase()} tone={post.kind === "question" ? "cobalt" : "default"} />
+                  <Chip label={post.kind.toUpperCase()} tone={post.kind === "question" ? "primary" : "default"} />
                   <Txt variant="caption" color={C.faint}>{timeAgo(post.createdAt)}</Txt>
                 </View>
                 <Txt variant="body" style={{ marginTop: 7 }} numberOfLines={2}>{post.title}</Txt>
@@ -232,5 +232,5 @@ export default function MemberScreen() {
 const createStyles = (C: ReturnType<typeof useDesignColors>) => ({
   edit: { width: 36, height: 36, borderRadius: 18, borderWidth: 1, borderColor: C.lineDark, backgroundColor: C.cream, alignItems: "center" as const, justifyContent: "center" as const },
   interest: { backgroundColor: C.cream, borderWidth: 1, borderColor: C.line, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4 },
-  badge: { flexDirection: "row" as const, alignItems: "center" as const, gap: 5, backgroundColor: C.limeSoft, borderWidth: 1, borderColor: C.line, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 5 },
+  badge: { flexDirection: "row" as const, alignItems: "center" as const, gap: 5, backgroundColor: C.accentSurface, borderWidth: 1, borderColor: C.line, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 5 },
 });

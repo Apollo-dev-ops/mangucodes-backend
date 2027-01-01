@@ -18,7 +18,7 @@ export default function SupportManageScreen() {
     <Screen responsive={responsive}>
       <BackBar />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 30 }}>
-        <Txt variant="label" color={C.cobalt}>ACCESS MANAGEMENT</Txt>
+        <Txt variant="label" color={C.primary}>ACCESS MANAGEMENT</Txt>
         <Txt variant="display" style={{ marginTop: 4 }}>Support access.</Txt>
         <Txt variant="body" color={C.muted} style={{ marginTop: 6, maxWidth: 340 }}>
           Support roles are platform-scoped. Manage them on the platform scope.
@@ -44,7 +44,7 @@ export default function SupportManageScreen() {
           <ErrorView message={getUserMessage(query.error)} onRetry={() => query.refetch()} />
         ) : (
           <View style={{ gap: 10, marginTop: 20 }}>
-            <Txt variant="label" color={C.cobalt}>OPEN TICKETS</Txt>
+            <Txt variant="label" color={C.primary}>OPEN TICKETS</Txt>
             {(query.data ?? []).map((t: any) => (
               <Card key={t.id} style={{ padding: 14 }}>
                 <Txt variant="bodyBold" numberOfLines={1}>{t.subject}</Txt>

@@ -100,9 +100,9 @@ export default function KahootScreen() {
 
   return (
     <Screen responsive={responsive}>
-      <BackBar right={<Chip label="PLAY" tone="lime" />} />
+      <BackBar right={<Chip label="PLAY" tone="primary" />} />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 44 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-        <Txt variant="label" color={C.cobalt} style={{ marginTop: 8 }}>LIVE QUIZ DISCOVERY</Txt>
+        <Txt variant="label" color={C.primary} style={{ marginTop: 8 }}>LIVE QUIZ DISCOVERY</Txt>
         <Txt variant="display" style={{ marginTop: 4 }}>Kahoot sessions.</Txt>
         <Txt variant="body" color={C.muted} style={{ marginTop: 6, maxWidth: 380 }}>
           Club quizzes hosted on Kahoot. Join a session here, then play on Kahoot with the PIN. ManguCodes keeps the schedule and the list.
@@ -123,9 +123,9 @@ export default function KahootScreen() {
             {sessions.data.map((session) => (
               <Card key={session.id} style={{ padding: 14 }}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                  <Txt variant="label" color={C.cobalt}>{session.quiz.topic.toUpperCase()}</Txt>
+                  <Txt variant="label" color={C.primary}>{session.quiz.topic.toUpperCase()}</Txt>
                   <View style={{ flex: 1 }} />
-                  <Chip label={session.quiz.format === "live" ? "LIVE" : "SELF-PACED"} tone={session.quiz.format === "live" ? "lime" : "default"} />
+                  <Chip label={session.quiz.format === "live" ? "LIVE" : "SELF-PACED"} tone={session.quiz.format === "live" ? "primary" : "default"} />
                 </View>
                 <Txt variant="heading" style={{ marginTop: 6 }}>{session.quiz.title}</Txt>
                 <Txt variant="caption" color={C.muted} style={{ marginTop: 3 }}>
@@ -135,8 +135,8 @@ export default function KahootScreen() {
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 7, marginTop: 10, flexWrap: "wrap" }}>
                   {session.joinCode ? <Chip label={`PIN ${session.joinCode}`} tone="warning" /> : null}
                   <Pressable accessibilityRole="link" accessibilityLabel="Open quiz on Kahoot" onPress={() => openLink(session.quiz.url)} hitSlop={6} style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 5 }}>
-                    <Feather name="external-link" size={14} color={C.cobalt} />
-                    <Txt variant="caption" color={C.cobalt}>Open on Kahoot</Txt>
+                    <Feather name="external-link" size={14} color={C.primary} />
+                    <Txt variant="caption" color={C.primary}>Open on Kahoot</Txt>
                   </Pressable>
                   <View style={{ flex: 1 }} />
                   {session.isHost ? (
@@ -144,7 +144,7 @@ export default function KahootScreen() {
                   ) : user ? (
                     <Button
                       title={session.registered ? "Leave" : "Join"}
-                      variant={session.registered ? "outline" : "lime"}
+                      variant={session.registered ? "outline" : "primary"}
                       small
                       loading={register.isPending || unregister.isPending}
                       onPress={() =>
@@ -187,7 +187,7 @@ export default function KahootScreen() {
             ) : null}
 
             <Card style={{ marginTop: 10, gap: 9 }}>
-              <Txt variant="label" color={C.cobalt}>SCHEDULE A SESSION</Txt>
+              <Txt variant="label" color={C.primary}>SCHEDULE A SESSION</Txt>
               <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
                 {(quizzes.data ?? []).map((quiz) => (
                   <Chip key={quiz.id} label={quiz.title} active={(quizId ?? quizzes.data?.[0]?.id) === quiz.id} onPress={() => setQuizId(quiz.id)} />
@@ -195,7 +195,7 @@ export default function KahootScreen() {
               </View>
               <Field label="Start" value={startsAt} onChangeText={setStartsAt} placeholder="2026-12-20 18:00" />
               <Field label="Kahoot PIN (optional)" value={joinCode} onChangeText={setJoinCode} placeholder="123456" keyboardType="number-pad" />
-              <Button title="Schedule session" variant="lime" onPress={submitSession} loading={schedule.isPending} disabled={!quizzes.data?.length} />
+              <Button title="Schedule session" variant="primary" onPress={submitSession} loading={schedule.isPending} disabled={!quizzes.data?.length} />
             </Card>
 
             {mine.data?.length ? (

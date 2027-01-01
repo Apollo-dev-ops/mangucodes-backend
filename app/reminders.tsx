@@ -28,7 +28,7 @@ export default function RemindersScreen() {
     <Screen responsive={responsive}>
       <BackBar />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 30, width: "100%", maxWidth: 880, alignSelf: "center" }}>
-        <Txt variant="label" color={C.cobalt}>UPCOMING</Txt>
+        <Txt variant="label" color={C.primary}>UPCOMING</Txt>
         <Txt variant="display" level={1} style={{ marginTop: 4 }}>Reminders.</Txt>
         {query.isLoading ? <LoadingView /> : query.isError ? <ErrorView message={getUserMessage(query.error)} onRetry={() => query.refetch()} /> : query.data?.items.length ? (
           <View style={{ gap: 8, marginTop: 20 }}>

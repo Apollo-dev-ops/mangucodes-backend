@@ -49,8 +49,8 @@ function Inline({ text, color }: { text: string; color?: string }) {
                 fontFamily: F.mono,
                 fontSize: 12,
                 lineHeight: 18,
-                color: C.cobalt,
-                backgroundColor: C.cobaltSoft,
+                color: C.primary,
+                backgroundColor: C.accentSurface,
                 borderRadius: 3,
                 paddingHorizontal: 3,
               }}
@@ -72,7 +72,7 @@ function Inline({ text, color }: { text: string; color?: string }) {
             <Text
               key={index}
               onPress={() => Linking.openURL(link[2]).catch(() => {})}
-              style={{ fontFamily: F.sansBold, color: C.cobalt, textDecorationLine: "underline" }}
+              style={{ fontFamily: F.sansBold, color: C.primary, textDecorationLine: "underline" }}
             >
               {link[1]}
             </Text>
@@ -237,7 +237,7 @@ export function Markdown({ content }: { content: string }) {
               <View key={index} style={{ gap: 7 }}>
                 {block.items.map((item, itemIndex) => (
                   <View key={itemIndex} style={styles.row}>
-                    <Text style={[styles.marker, { color: C.cobalt }]}>{String(itemIndex + 1).padStart(2, "0")}</Text>
+                    <Text style={[styles.marker, { color: C.primary }]}>{String(itemIndex + 1).padStart(2, "0")}</Text>
                     <Text style={[styles.body, { flex: 1 }]}>
                       <Inline text={item} />
                     </Text>
@@ -286,8 +286,8 @@ const createStyles = (C: ReturnType<typeof useDesignColors>) => StyleSheet.creat
   h3: { fontFamily: F.sansBold, fontSize: 15, lineHeight: 21, color: C.ink, letterSpacing: 0.1 },
   body: { fontFamily: F.sansRegular, fontSize: 15.5, lineHeight: 24.5, color: C.inkSoft },
   row: { flexDirection: "row", gap: 10, alignItems: "flex-start" },
-  marker: { fontFamily: F.mono, fontSize: 13, lineHeight: 24, color: C.cobalt },
-  quote: { borderLeftWidth: 3, borderLeftColor: C.lime, paddingLeft: 12, paddingVertical: 2 },
+  marker: { fontFamily: F.mono, fontSize: 13, lineHeight: 24, color: C.primary },
+  quote: { borderLeftWidth: 3, borderLeftColor: C.primary, paddingLeft: 12, paddingVertical: 2 },
   quoteText: { fontFamily: F.italic, fontSize: 15.5, lineHeight: 23 },
   codeWrap: { backgroundColor: C.code, borderRadius: RADIUS.md, overflow: "hidden" },
   codeBar: {

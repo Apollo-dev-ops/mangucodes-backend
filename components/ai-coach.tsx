@@ -258,11 +258,11 @@ export function AiCoach({ problemId, language, code, submissionId, initialMode =
   return (
     <Card style={{ marginTop: 14, gap: 10 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-        <View style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: C.cobaltSoft, alignItems: "center", justifyContent: "center" }}>
-          <CopilotIcon size={15} color={C.cobalt} />
+        <View style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: C.accentSurface, alignItems: "center", justifyContent: "center" }}>
+          <CopilotIcon size={15} color={C.primary} />
         </View>
         <View style={{ flex: 1 }}>
-          <Txt variant="label" color={C.cobalt}>AI COACH</Txt>
+          <Txt variant="label" color={C.primary}>AI COACH</Txt>
           <Txt variant="caption" color={C.muted} style={{ marginTop: 2 }}>
             Learns from your judge result. Never reveals hidden tests.
           </Txt>
@@ -283,7 +283,7 @@ export function AiCoach({ problemId, language, code, submissionId, initialMode =
       {isBusy ? (
         <View style={{ gap: 8, paddingVertical: 4 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <ActivityIndicator color={C.cobalt} size="small" />
+            <ActivityIndicator color={C.primary} size="small" />
             <Txt variant="caption" color={C.muted}>
               {state.kind === "streaming" ? "Writing your answer" : state.text}
             </Txt>

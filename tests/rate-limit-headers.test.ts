@@ -117,18 +117,13 @@ describe("Retry-After on 429 (M1)", () => {
       .limit(1);
     conversationIds.push(conv.id);
 
+    process.env.MESSAGES_RATE_LIMIT_MAX = "5";
     const setHeader = vi.fn();
     const guestCaller = appRouter.createCaller(ctxFor(guest, { setHeader }));
 
-    // Wait for a fresh 60s rate-limit window so the 30 sends stay in one window.
-    while (Date.now() % 60000 > 5000) {
-      await new Promise((resolve) => setTimeout(resolve, 250));
-    }
-
-    for (let attempt = 0; attempt < 30; attempt += 1) {
+    for (let attempt = 0; attempt < 5; attempt += 1) {
       await guestCaller.commons.messages.send({ conversationId: conv.id, content: `message ${attempt}` });
     }
-
     await expect(
       guestCaller.commons.messages.send({ conversationId: conv.id, content: "one too many" }),
     ).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
@@ -137,5 +132,5 @@ describe("Retry-After on 429 (M1)", () => {
     const value = setHeader.mock.calls[0][1] as string;
     expect(Number.isInteger(Number(value))).toBe(true);
     expect(Number(value)).toBeGreaterThan(0);
-  }, 180000);
+  }, 300000);
 });

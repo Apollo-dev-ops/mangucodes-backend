@@ -44,7 +44,7 @@ async function makeUser(suffix: string) {
 describe("achievements and streaks", () => {
   it("unlocks bronze achievement and records streak on qualifying activity", async () => {
     const u = await makeUser("a");
-    await db.insert(lessonProgress).values({ userId: u.id, pathId: 1, lessonId: 1 });
+    await db.insert(lessonProgress).values({ userId: u.id, pathId: 1, lessonId: 900001 });
     await awardXp({
       userId: u.id,
       activityType: "lesson_complete",
@@ -73,7 +73,7 @@ describe("achievements and streaks", () => {
   it("upgrades tier and awards incremental bonus only", async () => {
     const u = await makeUser("c");
     for (let i = 1; i <= 5; i++) {
-      await db.insert(lessonProgress).values({ userId: u.id, pathId: 1, lessonId: 100 + i });
+      await db.insert(lessonProgress).values({ userId: u.id, pathId: 1, lessonId: 900100 + i });
     }
     await evaluateAchievements(u.id);
     const ach = await db.select().from(memberAchievements).where(eq(memberAchievements.userId, u.id));

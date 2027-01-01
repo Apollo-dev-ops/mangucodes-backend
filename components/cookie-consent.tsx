@@ -2,7 +2,7 @@ import { useDesignColors } from "@/hooks/use-design-colors";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
-import { Platform, Pressable, View } from "react-native";
+import { Platform, View } from "react-native";
 import { Button, Card, Txt } from "@/components/kit";
 
 const KEY = "mangucodes_cookie_consent";
@@ -10,18 +10,15 @@ const KEY = "mangucodes_cookie_consent";
 export function CookieConsent() {
   const C = useDesignColors();
   const router = useRouter();
-  const [visible, setVisible] = useState(false);
-
-  useEffect(() => {
-    if (Platform.OS !== "web") return;
+  const [visible, setVisible] = useState(() => {
+    if (Platform.OS !== "web") return false;
     try {
       const value = (globalThis as any)?.localStorage?.getItem?.(KEY);
-      if (value !== "accepted") setVisible(true);
+      return value !== "accepted";
     } catch {
-      setVisible(true);
+      return true;
     }
-  }, []);
-
+  });
   if (!visible) return null;
 
   const accept = () => {

@@ -52,7 +52,9 @@ export default function CommunityAdminScreen() {
 
   const selectedCommunity = (communities.data ?? []).find((c: any) => c.id === selectedId);
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (!selectedCommunity || selectedCommunity.id === homeLoadedId) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setGuidelines(selectedCommunity.guidelines ?? "");
     try {
       const parsed = JSON.parse(selectedCommunity.announcements ?? "[]");

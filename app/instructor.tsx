@@ -35,12 +35,10 @@ export default function InstructorScreen() {
   const { user } = useAuth();
   const gutter = responsive.horizontalGutter;
   const overview = trpc.courses.instructorOverview.useQuery(undefined, { enabled: Boolean(user), retry: false });
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [selectedIdState, setSelectedId] = useState<number | null>(null);
 
   const courses = overview.data?.courses ?? [];
-  useEffect(() => {
-    if (selectedId === null && courses.length > 0) setSelectedId(courses[0].id);
-  }, [courses, selectedId]);
+  const selectedId = selectedIdState ?? (courses.length > 0 ? courses[0].id : null);
   const analytics = trpc.courses.courseAnalytics.useQuery(
     { courseId: selectedId as number },
     { enabled: Boolean(user) && Boolean(selectedId), retry: false },

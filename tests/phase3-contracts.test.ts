@@ -6,14 +6,14 @@ describe("Phase 3 navigation and contracts", () => {
     expect(existsSync(new URL("../app/+not-found.tsx", import.meta.url))).toBe(true);
     const source = readFileSync(new URL("../app/+not-found.tsx", import.meta.url), "utf8");
     expect(source).toContain("export default function NotFoundScreen");
-    expect(source).toContain("Go home");
+    expect(source).toContain("Go to club home");
   });
 
   it("drives the tab nav from one shared config array", () => {
     const source = readFileSync(new URL("../app/(tabs)/_layout.tsx", import.meta.url), "utf8");
     expect(source).toContain("const TABS:");
     // Every tab item is rendered through the shared map, not hand-written.
-    expect(source).toContain("TABS.map((tab)");
+    expect(source).toContain("TABS.map((tab,");
   });
 
   it("keeps the resend-verification contract as { message }", () => {

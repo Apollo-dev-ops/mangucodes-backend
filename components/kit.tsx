@@ -151,7 +151,7 @@ export function Screen({
   const pathname = usePathname();
   const title = screenTitle(pathname);
   const reduceMotion = useReducedMotion();
-  const fade = useRef(new Animated.Value(reduceMotion ? 1 : 0)).current;
+  const [fade] = useState(() => new Animated.Value(reduceMotion ? 1 : 0));
   // Page entrance: 700 ms fade. Reduced motion shows the page at once.
   useEffect(() => {
     if (reduceMotion) {

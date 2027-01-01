@@ -106,13 +106,17 @@ export function RoomShell(props: RoomShellProps) {
 
   useEffect(() => {
     if (!focusRunning) return;
-    const timer = setInterval(() => setFocusSeconds((value) => (value > 0 ? value - 1 : 0)), 1000);
+    const timer = setInterval(() => {
+      setFocusSeconds((value) => {
+        if (value <= 1) {
+          setFocusRunning(false);
+          return 0;
+        }
+        return value - 1;
+      });
+    }, 1000);
     return () => clearInterval(timer);
   }, [focusRunning]);
-
-  useEffect(() => {
-    if (focusSeconds === 0 && focusRunning) setFocusRunning(false);
-  }, [focusSeconds, focusRunning]);
 
   const byIdentity = useMemo(() => {
     const map = new Map<string, any>();

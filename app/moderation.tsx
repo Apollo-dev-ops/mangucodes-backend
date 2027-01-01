@@ -41,10 +41,6 @@ export default function ModerationScreen() {
   const communities = (managed.data ?? []) as { id: number; name: string; slug: string }[];
   const activeCommunityId = selectedCommunityId ?? communities[0]?.id ?? null;
 
-  useEffect(() => {
-    if (selectedCommunityId === null && communities.length > 0) setSelectedCommunityId(communities[0].id);
-  }, [communities, selectedCommunityId]);
-
   const me = trpc.auth.me.useQuery(undefined, { enabled: Boolean(user), retry: false });
   const isAdmin = (me.data as any)?.role === "admin";
   const reports = trpc.commons.moderation.list.useQuery(undefined, { enabled: Boolean(user) && tab === "reports" && isAdmin, retry: false });

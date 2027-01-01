@@ -77,9 +77,9 @@ export async function createBot(input: { name: string; createdBy: number }): Pro
   // Bot commons profile (hidden from public member lists by default).
   const baseUsername = input.name.toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 30) || `bot${botRow.id}`;
   let username = baseUsername;
-  const taken = await db.select().from(commonsProfiles).where(eq(commonsProfiles.username, username)).limit(1);
+  const taken = await withServiceAccess(async () => await db.select().from(commonsProfiles).where(eq(commonsProfiles.username, username)).limit(1));
   if (taken.length) username = `${baseUsername}${botRow.id}`.slice(0, 40);
-  await db.insert(commonsProfiles).values({ userId: userRow.id, username, bio: "Automated bot." });
+  await withServiceAccess(async () => await db.insert(commonsProfiles).values({ userId: userRow.id, username, bio: "Automated bot." }));
   const raw = generateBotToken();
   await db.insert(botTokens).values({ botId: botRow.id, tokenHash: hashBotToken(raw) });
   await writeAudit(db, botRow.id, null, "bot.created", "bot", botRow.id, `created by user ${input.createdBy}`);
@@ -138,15 +138,15 @@ export async function grantScope(input: { botId: number; communityId: number; sc
   const db = await getDb();
   if (!db) return { ok: false, reason: "Database unavailable." };
   // verify community exists and bots enabled
-  const comm = await db.select().from(commonsCommunities).where(eq(commonsCommunities.id, input.communityId)).limit(1);
+  const comm = await withServiceAccess(async () => await db.select().from(commonsCommunities).where(eq(commonsCommunities.id, input.communityId)).limit(1));
   if (!comm[0]) return { ok: false, reason: "Community not found." };
   if (!comm[0].botsEnabled) return { ok: false, reason: "Bots disabled in this community." };
   // verify grantor is owner/admin of community
-  const member = await db
+  const member = await withServiceAccess(async () => await db
     .select()
     .from(commonsCommunityMembers)
     .where(and(eq(commonsCommunityMembers.communityId, input.communityId), eq(commonsCommunityMembers.userId, input.grantedBy)))
-    .limit(1);
+    .limit(1));
   const role = member[0]?.role;
   if (!role || (role !== "owner" && role !== "admin")) return { ok: false, reason: "Only owners or admins can grant scopes." };
   await db.insert(botScopes).values({
@@ -162,11 +162,11 @@ export async function grantScope(input: { botId: number; communityId: number; sc
 export async function canManageCommunity(userId: number, communityId: number): Promise<boolean> {
   const db = await getDb();
   if (!db) return false;
-  const member = await db
+  const member = await withServiceAccess(async () => await db
     .select({ role: commonsCommunityMembers.role })
     .from(commonsCommunityMembers)
     .where(and(eq(commonsCommunityMembers.communityId, communityId), eq(commonsCommunityMembers.userId, userId)))
-    .limit(1);
+    .limit(1));
   const role = member[0]?.role;
   return role === "owner" || role === "admin";
 }
@@ -287,7 +287,7 @@ export function recordBotFailure(botId: number): boolean {
 export async function isCommunityBotsEnabled(communityId: number): Promise<boolean> {
   const db = await getDb();
   if (!db) return false;
-  const rows = await db.select({ botsEnabled: commonsCommunities.botsEnabled }).from(commonsCommunities).where(eq(commonsCommunities.id, communityId)).limit(1);
+  const rows = await withServiceAccess(async () => await db.select({ botsEnabled: commonsCommunities.botsEnabled }).from(commonsCommunities).where(eq(commonsCommunities.id, communityId)).limit(1));
   return rows[0]?.botsEnabled ?? false;
 }
 
@@ -461,13 +461,13 @@ export async function processPendingEvents(limit = 50): Promise<ProcessResult> {
     await markEvent(ev.id, "processing");
     try {
       // resolve community
-      const convRows = await db.select().from(conversations).where(eq(conversations.id, payload.conversationId)).limit(1);
+      const convRows = await withServiceAccess(async () => await db.select().from(conversations).where(eq(conversations.id, payload.conversationId)).limit(1));
       const conv = convRows[0];
       let communityId: number | null = null;
       let channelId: number | null = null;
       if (conv?.channelId) {
         channelId = conv.channelId;
-        const chRows = await db.select().from(channels).where(eq(channels.id, conv.channelId)).limit(1);
+        const chRows = await withServiceAccess(async () => await db.select().from(channels).where(eq(channels.id, conv.channelId as number)).limit(1));
         communityId = chRows[0]?.communityId ?? null;
       }
       if (!communityId) {
@@ -499,7 +499,7 @@ export async function processPendingEvents(limit = 50): Promise<ProcessResult> {
         if (scopeSet.has("mod.delete_message")) mapping.spam = "delete";
         if (scopeSet.has("mod.read_reports")) mapping.abuse = "report";
         // author must not be moderator/admin
-        const memberRows = await db.select().from(commonsCommunityMembers).where(and(eq(commonsCommunityMembers.communityId, communityId), eq(commonsCommunityMembers.userId, payload.authorId))).limit(1);
+        const memberRows = await withServiceAccess(async () => await db.select().from(commonsCommunityMembers).where(and(eq(commonsCommunityMembers.communityId, communityId), eq(commonsCommunityMembers.userId, payload.authorId))).limit(1));
         const role = memberRows[0]?.role;
         if (role === "owner" || role === "admin" || role === "moderator") continue;
         const decision = await classifySpam({
@@ -513,10 +513,10 @@ export async function processPendingEvents(limit = 50): Promise<ProcessResult> {
         });
         if (decision.blocked) continue;
         if (decision.action === "delete") {
-          await db.update(messages).set({ deletedAt: new Date(), content: "" }).where(eq(messages.id, payload.messageId));
+          await withServiceAccess(async () => await db.update(messages).set({ deletedAt: new Date(), content: "" }).where(eq(messages.id, payload.messageId)));
           await writeAudit(db, botId, communityId, "message.deleted", "message", payload.messageId, `spam score=${decision.score}`);
         } else if (decision.action === "report") {
-          await withServiceAccess(() => db.insert(moderationReports).values({ reporterId: bot.userId, targetType: "message", targetId: payload.messageId, reason: `Bot flagged: ${decision.label} (${decision.score})` }));
+          await withServiceAccess(async () => await db.insert(moderationReports).values({ reporterId: bot.userId, targetType: "message", targetId: payload.messageId, reason: `Bot flagged: ${decision.label} (${decision.score})` }));
           await writeAudit(db, botId, communityId, "message.reported", "message", payload.messageId, `abuse score=${decision.score}`);
         }
       }

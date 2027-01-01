@@ -167,6 +167,23 @@ export function resetRateLimitStateForTests(): void {
   lastCleanup = 0;
 }
 
+/** Test hook: delete every counter row whose key equals or starts with `prefix`.
+ *  Lets a test start from a clean slate against the shared database. */
+export async function clearRateLimitCounters(prefix: string): Promise<void> {
+  let db: RateLimitDb | null = null;
+  try {
+    db = await dbProvider();
+  } catch {
+    db = null;
+  }
+  if (!db) return;
+  try {
+    await db.execute(sql`delete from rate_limit_counters where "key" = ${prefix} or "key" like ${prefix + "%"}`);
+  } catch {
+    // Ignore: the table may not exist in this environment.
+  }
+}
+
 /** Test hook: replace the database handle (for example with a failing one). */
 export function setRateLimitDbProviderForTests(provider: () => Promise<RateLimitDb | null>): void {
   dbProvider = provider;

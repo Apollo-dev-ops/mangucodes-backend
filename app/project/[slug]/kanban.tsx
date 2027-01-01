@@ -1,4 +1,5 @@
 import { Feather } from "@expo/vector-icons";
+import { getUserMessage } from "@/lib/userError";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
@@ -60,7 +61,7 @@ export default function KanbanScreen() {
     return (
       <Screen responsive={responsive}>
         <BackBar />
-        <ErrorView message={projectQuery.error?.message ?? "Project not found."} onRetry={() => projectQuery.refetch()} />
+        <ErrorView message={getUserMessage(projectQuery.error, "Project not found.")} onRetry={() => projectQuery.refetch()} />
       </Screen>
     );
   }
@@ -80,13 +81,13 @@ export default function KanbanScreen() {
         }
       />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 44 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-        <Txt variant="label" color={C.cobalt}>BOARD</Txt>
+        <Txt variant="label" color={C.primary}>BOARD</Txt>
         <Txt variant="title" style={{ marginTop: 4 }}>{project.title}</Txt>
         <Txt variant="caption" color={C.muted} style={{ marginTop: 5 }}>
           Cards move with the arrows. A merged pull request moves its card to Done. A closed issue does the same.
         </Txt>
 
-        {board.isError ? <ErrorView message={board.error.message} onRetry={() => board.refetch()} /> : null}
+        {board.isError ? <ErrorView message={getUserMessage(board.error)} onRetry={() => board.refetch()} /> : null}
 
         {isOwner ? (
           <Card style={{ marginTop: 14, gap: 9 }}>
@@ -107,7 +108,7 @@ export default function KanbanScreen() {
                 if (title.trim().length < 2) return setError("Write a short card title.");
                 createCard.mutate({ projectId: project.id, title: title.trim(), column }, {
                   onSuccess: () => setTitle(""),
-                  onError: (mutationError) => setError(mutationError.message),
+                  
                 });
               }}
             />
@@ -139,7 +140,7 @@ export default function KanbanScreen() {
                       {card.body ? <Txt variant="caption" color={C.muted} style={{ marginTop: 3 }}>{card.body}</Txt> : null}
                       <View style={{ flexDirection: "row", alignItems: "center", gap: 7, marginTop: 6, flexWrap: "wrap" }}>
                         {card.issueNumber ? <Chip label={`ISSUE #${card.issueNumber}`} /> : null}
-                        {card.prNumber ? <Chip label={`PR #${card.prNumber}`} tone="lime" /> : null}
+                        {card.prNumber ? <Chip label={`PR #${card.prNumber}`} tone="primary" /> : null}
                       </View>
                       {isOwner ? (
                         <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 8 }}>

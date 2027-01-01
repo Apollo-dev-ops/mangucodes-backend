@@ -3,14 +3,16 @@ import * as DocumentPicker from "expo-document-picker";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, { useCallback, useEffect, useState } from "react";
-import { Pressable, ScrollView, TextInput, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
 
-import { Avatar, BackBar, Button, Dialog, EmptyState, ErrorView, LoadingView, Screen, SearchField, Txt } from "@/components/kit";
+import { Avatar, BackBar, Button, Chip, Dialog, EmptyState, ErrorView, Field, LoadingView, Screen, SearchField, Txt } from "@/components/kit";
 import { Markdown } from "@/components/markdown";
+import { MessageComposer } from "@/components/message-composer";
 import { F, RADIUS } from "@/constants/design";
 import { useAuth } from "@/hooks/use-auth";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { useResponsive } from "@/hooks/use-responsive";
+import { useRefetchOnFocus } from "@/hooks/use-refetch-on-focus";
 import { trpc } from "@/lib/trpc";
 
 function isPinned(m: any): boolean {
@@ -37,7 +39,6 @@ export default function ChatScreen() {
   const [q, setQ] = useState("");
   const [attachment, setAttachment] = useState<{ uri: string; name: string; mimeType?: string } | null>(null);
   const [preview, setPreview] = useState(false);
-  const [readReceipts, setReadReceipts] = useState(false);
 
   const messages = trpc.commons.messages.list.useQuery({ conversationId, limit: 50, q: q.trim() || undefined }, { enabled: Boolean(user) && Number.isFinite(conversationId), refetchInterval: 4000 });
   // A direct request the other person declined is closed for both sides.
@@ -55,6 +56,12 @@ export default function ChatScreen() {
   const typingStart = trpc.commons.typing.start.useMutation();
   const typingStop = trpc.commons.typing.stop.useMutation();
 
+  useRefetchOnFocus(useCallback(() => {
+    void messages.refetch();
+    void requestState.refetch();
+    void typingList.refetch();
+  }, [messages, requestState, typingList]));
+
   // Live updates come from the authorised tRPC query (4 s poll). A direct
   // Supabase Realtime subscription would bypass server-side conversation
   // membership checks, so it must not be used for private messages.
@@ -63,7 +70,6 @@ export default function ChatScreen() {
   useEffect(() => {
     if (!Number.isFinite(conversationId)) return;
     AsyncStorage.getItem(`draft:${conversationId}`).then((v) => { if (v) setText(v); }).catch(() => {});
-    AsyncStorage.getItem("readReceipts").then((v) => setReadReceipts(v === "true")).catch(() => {});
   }, [conversationId]);
 
   // Save draft on text change
@@ -160,8 +166,8 @@ export default function ChatScreen() {
   const messageList = (
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingVertical: 8, maxWidth: 820, width: "100%", alignSelf: "center" }}>
       {pinnedRows.length > 0 ? (
-        <View style={{ marginBottom: 12, padding: 10, backgroundColor: C.subtle, borderRadius: RADIUS.md, borderLeftWidth: 3, borderLeftColor: C.cobalt }}>
-          <Txt variant="label" color={C.cobalt}>Pinned</Txt>
+        <View style={{ marginBottom: 12, padding: 10, backgroundColor: C.subtle, borderRadius: RADIUS.md, borderLeftWidth: 3, borderLeftColor: C.primary }}>
+          <Txt variant="label" color={C.primary}>Pinned</Txt>
           {pinnedRows.map((m) => (
             <Txt key={m.id} variant="body" color={C.inkSoft} style={{ marginTop: 4 }} numberOfLines={2}>{m.deletedAt ? "Message deleted" : m.content}</Txt>
           ))}
@@ -178,7 +184,7 @@ export default function ChatScreen() {
                 <Txt variant="bodyBold">Member #{m.authorId}</Txt>
                 <Txt variant="caption" color={C.muted}>{new Date(m.createdAt as never).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</Txt>
                 {m.edited ? <Txt variant="caption" color={C.muted}>(edited)</Txt> : null}
-                {m.authorId === user.id ? <Txt variant="caption" color={C.cobalt}>you</Txt> : null}
+                {m.authorId === user.id ? <Txt variant="caption" color={C.primary}>you</Txt> : null}
                 <Txt variant="caption" color={C.muted}>{m.deliveryStatus}</Txt>
               </View>
               {m.deletedAt ? (
@@ -190,9 +196,7 @@ export default function ChatScreen() {
               )}
 
               <View style={{ flexDirection: "row", gap: 4, marginTop: 6, alignItems: "center", flexWrap: "wrap" }}>
-                <Pressable accessibilityRole="button" accessibilityLabel="React with thumbs up" onPress={() => react.mutate({ messageId: m.id, emoji: "👍" })} style={({ pressed }) => [{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: RADIUS.sm, backgroundColor: C.subtle }, pressed && { backgroundColor: C.hover }]}>
-                  <Txt variant="caption" color={C.ink}>👍 React</Txt>
-                </Pressable>
+                <Chip label="👍 React" onPress={() => react.mutate({ messageId: m.id, emoji: "👍" })} />
                 <MessageAction label="Reply" onPress={() => setReplyTo(m.id)} active={replyTo === m.id} />
                 <MessageAction label="Thread" onPress={() => setThreadOpen(threadOpen === m.id ? null : m.id)} active={threadOpen === m.id} />
                 <MessageAction label={isPinned(m) ? "Unpin" : "Pin"} onPress={() => pinMut.mutate({ id: m.id, pinned: !isPinned(m) })} active={isPinned(m)} />
@@ -211,9 +215,9 @@ export default function ChatScreen() {
   );
 
   const threadPanel = threadOpen !== null ? (
-    <View style={{ padding: 12, backgroundColor: C.subtle, borderRadius: RADIUS.md, borderLeftWidth: 2, borderLeftColor: C.cobalt }}>
+    <View style={{ padding: 12, backgroundColor: C.subtle, borderRadius: RADIUS.md, borderLeftWidth: 2, borderLeftColor: C.primary }}>
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-        <Txt variant="label" color={C.cobalt}>Thread</Txt>
+        <Txt variant="label" color={C.primary}>Thread</Txt>
         <Pressable accessibilityRole="button" accessibilityLabel="Close thread" onPress={() => setThreadOpen(null)} hitSlop={8}>
           <Txt variant="caption" color={C.muted}>Close</Txt>
         </Pressable>
@@ -307,13 +311,9 @@ export default function ChatScreen() {
                 { label: "quote", insert: "> quote" },
                 { label: "link", insert: "[text](url)" },
               ].map((tool) => (
-                <Pressable key={tool.label} accessibilityRole="button" accessibilityLabel={`Insert ${tool.label}`} onPress={() => setText((prev) => (prev ? `${prev}\n${tool.insert}` : tool.insert))} style={({ pressed }) => [{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: C.subtle }, pressed && { backgroundColor: C.hover }]}>
-                  <Txt variant="caption" color={C.ink} style={{ fontFamily: F.mono }}>{tool.label}</Txt>
-                </Pressable>
+                <Chip key={tool.label} label={tool.label} onPress={() => setText((prev) => (prev ? `${prev}\n${tool.insert}` : tool.insert))} />
               ))}
-              <Pressable accessibilityRole="button" accessibilityLabel={preview ? "Hide preview" : "Show preview"} onPress={() => setPreview((v) => !v)} style={({ pressed }) => [{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: preview ? C.accentSurface : C.subtle }, pressed && { backgroundColor: C.hover }]}>
-                <Txt variant="caption" color={preview ? C.cobalt : C.ink}>{preview ? "Preview on" : "Preview"}</Txt>
-              </Pressable>
+              <Chip label={preview ? "Preview on" : "Preview"} active={preview} onPress={() => setPreview((v) => !v)} />
             </View>
             {preview ? (
               <View style={{ maxWidth: 820, width: "100%", alignSelf: "center", padding: 10, backgroundColor: C.subtle, borderRadius: 8, marginBottom: 6 }}>
@@ -321,35 +321,17 @@ export default function ChatScreen() {
               </View>
             ) : null}
 
-            <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-end", maxWidth: 820, width: "100%", alignSelf: "center" }}>
-              <Pressable accessibilityRole="button" accessibilityLabel="Attach file" onPress={pickAttachment} style={({ pressed }) => [{ width: 44, height: 44, borderRadius: RADIUS.md, backgroundColor: C.subtle, alignItems: "center", justifyContent: "center" }, pressed && { backgroundColor: C.hover }]}>
-                <Feather name="paperclip" size={18} color={C.muted} />
-              </Pressable>
-              <TextInput
-                value={text}
-                onChangeText={setText}
-                placeholder="Write a message…"
-                placeholderTextColor={C.muted}
-                accessibilityLabel="Message"
-                style={{
-                  flex: 1,
-                  minHeight: 44,
-                  maxHeight: 120,
-                  borderWidth: 1,
-                  borderColor: C.line,
-                  borderRadius: RADIUS.md,
-                  paddingHorizontal: 12,
-                  paddingVertical: 10,
-                  color: C.foreground,
-                  backgroundColor: C.surface,
-                  fontFamily: F.sansRegular,
-                  fontSize: 14,
-                  lineHeight: 22,
-                }}
-                multiline
-              />
-              <Button title="Send" small icon="send" onPress={handleSend} loading={send.isPending || uploadAtt.isPending} />
-            </View>
+            <MessageComposer
+              value={text}
+              onChangeText={setText}
+              onSend={handleSend}
+              placeholder="Write a message…"
+              accessibilityLabel="Message"
+              busy={send.isPending || uploadAtt.isPending}
+              onAttach={pickAttachment}
+              disabled={declinedByOther}
+              style={{ maxWidth: 820, width: "100%", alignSelf: "center" }}
+            />
           </View>
         )}
       </View>
@@ -375,27 +357,12 @@ export default function ChatScreen() {
           </>
         }
       >
-        <TextInput
+        <Field
           value={editText}
           onChangeText={setEditText}
           multiline
           placeholder="Message"
           accessibilityLabel="Edit message"
-          placeholderTextColor={C.muted}
-          style={{
-            borderWidth: 1,
-            borderColor: C.line,
-            borderRadius: RADIUS.md,
-            paddingHorizontal: 12,
-            paddingVertical: 10,
-            color: C.foreground,
-            backgroundColor: C.surface,
-            fontFamily: F.sansRegular,
-            fontSize: 14,
-            lineHeight: 22,
-            minHeight: 90,
-            textAlignVertical: "top",
-          }}
         />
       </Dialog>
     </Screen>
@@ -412,7 +379,7 @@ function MessageAction({ label, onPress, active, danger }: { label: string; onPr
       onPress={onPress}
       style={({ pressed }) => [{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: RADIUS.sm, backgroundColor: active ? C.accentSurface : "transparent" }, pressed && { backgroundColor: C.hover }]}
     >
-      <Txt variant="caption" color={danger ? C.red : active ? C.cobalt : C.muted} style={{ fontFamily: F.sansMedium }}>
+      <Txt variant="caption" color={danger ? C.red : active ? C.primary : C.muted} style={{ fontFamily: F.sansMedium }}>
         {label}
       </Txt>
     </Pressable>

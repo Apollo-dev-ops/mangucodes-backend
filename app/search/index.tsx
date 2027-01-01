@@ -65,7 +65,7 @@ export default function SearchLandingScreen() {
       >
         <View style={contentWidth}>
           <View style={{ marginTop: 4 }}>
-            <Txt variant="label" color={C.cobalt}>
+            <Txt variant="label" color={C.primary}>
               Search
             </Txt>
             <Txt variant="h2" style={{ marginTop: 2 }}>
@@ -96,13 +96,13 @@ export default function SearchLandingScreen() {
                 borderRadius: RADIUS.lg,
                 borderWidth: 1,
                 backgroundColor: pressed ? C.hover : C.cream,
-                borderColor: pressed ? C.cobalt : C.line,
+                borderColor: pressed ? C.primary : C.line,
               },
               pressed && !reduceMotion && { opacity: 0.9 },
             ]}
           >
-            <View style={{ width: 40, height: 40, borderRadius: RADIUS.md, backgroundColor: C.cobaltSoft, alignItems: "center", justifyContent: "center" }}>
-              <Feather name="tag" size={18} color={C.cobalt} />
+            <View style={{ width: 40, height: 40, borderRadius: RADIUS.md, backgroundColor: C.accentSurface, alignItems: "center", justifyContent: "center" }}>
+              <Feather name="tag" size={18} color={C.primary} />
             </View>
             <View style={{ flex: 1, minWidth: 0 }}>
               <Txt variant="bodyBold">Find content by tags</Txt>
@@ -137,7 +137,7 @@ export default function SearchLandingScreen() {
                     hitSlop={6}
                     style={{ minHeight: 44, flexDirection: "row", alignItems: "center", alignSelf: "flex-start", marginTop: 4 }}
                   >
-                    <Txt variant="caption" color={C.cobalt} style={{ fontWeight: "700" }}>
+                    <Txt variant="caption" color={C.primary} style={{ fontWeight: "700" }}>
                       {showAllHistory ? "Show fewer" : `Show all (${history.length})`}
                     </Txt>
                   </Pressable>
@@ -179,7 +179,7 @@ export default function SearchLandingScreen() {
                         pressed && { opacity: 0.7 },
                       ]}
                     >
-                      <Txt variant="mono" color={C.cobalt} style={{ width: 20 }}>
+                      <Txt variant="mono" color={C.primary} style={{ width: 20 }}>
                         {String(index + 1).padStart(2, "0")}
                       </Txt>
                       <Txt variant="body" style={{ flex: 1, fontWeight: "700" }} numberOfLines={1}>

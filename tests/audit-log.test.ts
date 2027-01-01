@@ -1,14 +1,14 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { getDb } from "../server/db";
+import { makeAdminDb, type AdminDb } from "./testAdminDb";
 import { recordAuditEvent } from "../server/_core/auditLog";
 import { sql } from "drizzle-orm";
 
-let db: NonNullable<Awaited<ReturnType<typeof getDb>>>;
+let db: AdminDb;
 
 beforeAll(async () => {
-  const d = await getDb();
-  if (!d) throw new Error("no db");
-  db = d;
+  const _ad = makeAdminDb();
+  db = _ad.db;
+  if (!db) throw new Error("no db");
 });
 
 afterAll(async () => {

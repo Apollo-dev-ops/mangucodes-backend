@@ -37,7 +37,7 @@ export function CommonsRail() {
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 8, gap: 8, paddingVertical: 6 }}>
         {items.map((item) => (
           <Pressable key={item.key} accessibilityRole="button" accessibilityLabel={item.label} onPress={() => router.push(item.route as Href)} style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, backgroundColor: C.subtle }, pressed && { backgroundColor: C.hover }]}>
-            <Feather name={item.icon as any} size={14} color={C.cobalt} />
+            <Feather name={item.icon as any} size={14} color={C.primary} />
             <Txt variant="caption" color={C.ink}>{item.label}</Txt>
           </Pressable>
         ))}

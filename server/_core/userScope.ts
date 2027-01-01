@@ -146,16 +146,21 @@ async function openScope(
         { key: "statement_timeout", value: String(STATEMENT_TIMEOUT_MS) },
         { key: "idle_in_transaction_session_timeout", value: String(IDLE_TX_TIMEOUT_MS) },
       ];
-      // One statement per setting: a parameterised multi-statement string is
-      // rejected by the server, and the timeout settings must be in place
-      // before the callback runs its first query.
-      for (const pair of pairs) {
-        await tx.execute(sql`select set_config(${pair.key}, ${pair.value}, true)`);
-      }
+      // Every setting goes in one statement. A remote database costs about
+      // 150 ms for each round trip, so three separate set_config calls would
+      // add 450 ms to every request that opens a scope.
+      const assignments = sql.join(
+        pairs.map((pair) => sql`set_config(${pair.key}, ${pair.value}, true)`),
+        sql`, `,
+      );
+      await tx.execute(sql`select ${assignments}`);
       return userScope.run(
         {
           db: asSavepointScope(tx),
-          serviceDepth: 0,
+          // A scope opened for service access already holds one open service
+          // window. Without this count, the first nested withServiceAccess()
+          // would drop to zero and turn the flag off for the outer caller.
+          serviceDepth: settings.some((setting) => setting.key === "app.service") ? 1 : 0,
           serviceOn: settings.some((setting) => setting.key === "app.service"),
         },
         fn as () => Promise<unknown>,

@@ -74,6 +74,10 @@ afterAll(async () => {
 
 describe("Retry-After on 429 (M1)", () => {
   it("sets the header on an auth route rate limit", async () => {
+    await clearKeys("google-login-ip:");
+    while (Date.now() % 60000 > 30000) {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
     const base = await authServer();
     const body = JSON.stringify({ idToken: "too-short" });
     let lastStatus = 0;
@@ -103,7 +107,7 @@ describe("Retry-After on 429 (M1)", () => {
     const guest = await makeUser("Rate guest");
     const slug = `rate-channel-${Date.now()}`;
     const created = await appRouter
-      .createCaller(ctxFor(owner, {}))
+      .createCaller(ctxFor({ ...owner, role: "admin" }, {}))
       .commons.channels.create({ name: "Rate channel", slug, visibility: "public" });
     channelIds.push(created.id);
     const [conv] = await db
@@ -115,6 +119,11 @@ describe("Retry-After on 429 (M1)", () => {
 
     const setHeader = vi.fn();
     const guestCaller = appRouter.createCaller(ctxFor(guest, { setHeader }));
+
+    // Wait for a fresh 60s rate-limit window so the 30 sends stay in one window.
+    while (Date.now() % 60000 > 5000) {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
 
     for (let attempt = 0; attempt < 30; attempt += 1) {
       await guestCaller.commons.messages.send({ conversationId: conv.id, content: `message ${attempt}` });
@@ -128,5 +137,5 @@ describe("Retry-After on 429 (M1)", () => {
     const value = setHeader.mock.calls[0][1] as string;
     expect(Number.isInteger(Number(value))).toBe(true);
     expect(Number(value)).toBeGreaterThan(0);
-  });
+  }, 180000);
 });

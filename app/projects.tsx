@@ -1,4 +1,5 @@
 import { useResponsive } from "@/hooks/use-responsive";
+import { getUserMessage } from "@/lib/userError";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -32,7 +33,7 @@ export default function ProjectsScreen() {
     <Screen responsive={responsive}>
       <BackBar right={user ? <Pressable accessibilityRole="button" accessibilityLabel="Start a project" onPress={() => router.push("/project/new")} style={styles.add}><Feather name="plus" size={16} color={C.onAccent} /></Pressable> : undefined} />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 32 }} showsVerticalScrollIndicator={false}>
-        <Txt variant="label" color={C.cobalt}>BUILD LOG</Txt>
+        <Txt variant="label" color={C.primary}>BUILD LOG</Txt>
         <Txt variant="display" style={{ marginTop: 4 }}>Projects.</Txt>
         <Txt variant="body" color={C.muted} style={{ marginTop: 6, maxWidth: 340 }}>
           What members are making: robots, study tools, payment demos and the occasional beautiful experiment.
@@ -47,7 +48,7 @@ export default function ProjectsScreen() {
         {query.isLoading ? (
           <LoadingView />
         ) : query.isError ? (
-          <ErrorView message={query.error.message} onRetry={() => query.refetch()} />
+          <ErrorView message={getUserMessage(query.error)} onRetry={() => query.refetch()} />
         ) : (
           <View style={{ gap: 12 }}>
             {(query.data ?? []).map(({ project, owner, community }: any) => (
@@ -58,11 +59,11 @@ export default function ProjectsScreen() {
                       <Avatar avatar={owner.avatar} size={26} />
                       <Txt variant="monoSm" color={C.muted}>{owner.displayName}</Txt>
                     </View>
-                    <Chip label={PROJECT_STATUS[project.status] ?? project.status} tone={project.status === "completed" ? "success" : project.status === "recruiting" ? "lime" : "default"} />
+                    <Chip label={PROJECT_STATUS[project.status] ?? project.status} tone={project.status === "completed" ? "success" : project.status === "recruiting" ? "primary" : "default"} />
                   </View>
 
                   <Txt variant="heading" style={{ marginTop: 10 }}>{project.title}</Txt>
-                  {community?.slug ? <Txt variant="monoSm" color={C.cobalt} style={{ marginTop: 4 }}>{community.icon} {community.name}</Txt> : null}
+                  {community?.slug ? <Txt variant="monoSm" color={C.primary} style={{ marginTop: 4 }}>{community.icon} {community.name}</Txt> : null}
                   <Txt variant="caption" color={C.muted} numberOfLines={2} style={{ marginTop: 5, lineHeight: 18 }}>{project.summary}</Txt>
                   {project.techStack ? (
                     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 10 }}>
@@ -84,7 +85,7 @@ export default function ProjectsScreen() {
         )}
 
         {!user ? (
-          <Card style={{ marginTop: 16, backgroundColor: C.limeSoft, borderColor: C.limeSoft }}>
+          <Card style={{ marginTop: 16, backgroundColor: C.accentSurface, borderColor: C.accentSurface }}>
             <Txt variant="bodyBold">Have something to show?</Txt>
             <Txt variant="caption" color={C.inkSoft} style={{ marginTop: 4 }}>Sign in to publish a project, find collaborators and get feedback from mentors.</Txt>
             <Button title="Join ManguCodes" variant="outline" small onPress={() => router.push("/welcome")} style={{ marginTop: 10, alignSelf: "flex-start" }} />
@@ -96,6 +97,6 @@ export default function ProjectsScreen() {
 }
 
 const createStyles = (C: ReturnType<typeof useDesignColors>) => ({
-  add: { width: 36, height: 36, borderRadius: 18, backgroundColor: C.lime, borderWidth: 1, borderColor: C.ink, alignItems: "center" as const, justifyContent: "center" as const },
+  add: { width: 36, height: 36, borderRadius: 18, backgroundColor: C.primary, borderWidth: 1, borderColor: C.ink, alignItems: "center" as const, justifyContent: "center" as const },
   tech: { backgroundColor: C.paper, borderWidth: 1, borderColor: C.line, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 3 },
 });

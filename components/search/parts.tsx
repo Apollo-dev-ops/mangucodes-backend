@@ -85,7 +85,7 @@ export function HighlightText({
   );
 }
 
-/** Shared search header: back button, input with clear action and Search button. */
+/** Shared search header: optional back button, input with clear action and Search button. */
 export function SearchHeader({
   value,
   onChangeText,
@@ -98,7 +98,7 @@ export function SearchHeader({
   value: string;
   onChangeText: (value: string) => void;
   onSubmit: () => void;
-  onBack: () => void;
+  onBack?: () => void;
   loading?: boolean;
   autoFocus?: boolean;
   placeholder?: string;
@@ -108,15 +108,17 @@ export function SearchHeader({
   const [focused, setFocused] = React.useState(false);
   return (
     <View style={styles.header}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Go back"
-        onPress={onBack}
-        hitSlop={6}
-        style={({ pressed }) => [styles.backButton, pressed && !reduceMotion && styles.pressed]}
-      >
-        <Feather name="arrow-left" size={20} color={colors.foreground} />
-      </Pressable>
+      {onBack ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+          onPress={onBack}
+          hitSlop={6}
+          style={({ pressed }) => [styles.backButton, pressed && !reduceMotion && styles.pressed]}
+        >
+          <Feather name="arrow-left" size={20} color={colors.foreground} />
+        </Pressable>
+      ) : null}
       <View style={[styles.inputWrap, { backgroundColor: colors.surface, borderColor: focused ? colors.primary : colors.border }]}>
         <Feather name="search" size={16} color={colors.mutedText} />
         <TextInput

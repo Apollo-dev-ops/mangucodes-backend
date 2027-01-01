@@ -1,4 +1,5 @@
 import { useResponsive } from "@/hooks/use-responsive";
+import { getUserMessage } from "@/lib/userError";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -13,7 +14,7 @@ import { trpc } from "@/lib/trpc";
 function phaseOf(contest: { startsAt: Date | string; endsAt: Date | string; status: string }) {
   const now = Date.now();
   if (contest.status === "cancelled") return { label: "CANCELLED", tone: "danger" as const };
-  if (new Date(contest.startsAt).getTime() > now) return { label: "UPCOMING", tone: "cobalt" as const };
+  if (new Date(contest.startsAt).getTime() > now) return { label: "UPCOMING", tone: "primary" as const };
   if (new Date(contest.endsAt).getTime() > now) return { label: "LIVE", tone: "success" as const };
   return { label: "ENDED", tone: "default" as const };
 }
@@ -29,7 +30,7 @@ export default function ContestsScreen() {
     <Screen responsive={responsive}>
       <BackBar />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 30 }} showsVerticalScrollIndicator={false}>
-        <Txt variant="label" color={C.cobalt}>COMPETE</Txt>
+        <Txt variant="label" color={C.primary}>COMPETE</Txt>
         <Txt variant="display" style={{ marginTop: 4 }}>Contests.</Txt>
         <Txt variant="body" color={C.muted} style={{ marginTop: 6, maxWidth: 340 }}>
           Timed problem sets, club-wide standings and bragging rights. Register early; lab machines are limited.
@@ -38,7 +39,7 @@ export default function ContestsScreen() {
         {query.isLoading ? (
           <LoadingView />
         ) : query.isError ? (
-          <ErrorView message={query.error.message} onRetry={() => query.refetch()} />
+          <ErrorView message={getUserMessage(query.error)} onRetry={() => query.refetch()} />
         ) : (
           <View style={{ gap: 12, marginTop: 20 }}>
             {(query.data ?? []).map((contest) => {
@@ -67,7 +68,7 @@ export default function ContestsScreen() {
                       </View>
                     </View>
                     <View style={styles.footer}>
-                      <Txt variant="monoSm" color={contest.registered ? C.green : C.cobalt}>
+                      <Txt variant="monoSm" color={contest.registered ? C.green : C.primary}>
                         {contest.registered ? "YOU ARE REGISTERED" : phase.label === "ENDED" ? "VIEW STANDINGS" : "REGISTRATION OPEN"}
                       </Txt>
                       <Feather name="arrow-up-right" size={15} color={C.ink} />
@@ -79,7 +80,7 @@ export default function ContestsScreen() {
           </View>
         )}
 
-        <Card style={{ marginTop: 20, backgroundColor: C.cobalt, borderWidth: 0 }}>
+        <Card style={{ marginTop: 20, backgroundColor: C.primary, borderWidth: 0 }}>
           <Txt variant="label" color={C.paper}>HOUSE RULES</Txt>
           <Txt variant="body" color={C.paper} style={{ marginTop: 8, lineHeight: 22 }}>
             Work alone unless the contest says otherwise. No AI assistants during a timed round. Ask a mentor if a statement is unclear, not for the answer.

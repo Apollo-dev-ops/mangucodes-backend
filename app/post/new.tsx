@@ -1,4 +1,5 @@
 import { useResponsive } from "@/hooks/use-responsive";
+import { getUserMessage } from "@/lib/userError";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { Feather } from "@expo/vector-icons";
 import * as DocumentPicker from "expo-document-picker";
@@ -81,13 +82,13 @@ export default function NewPostScreen() {
             dataBase64: file.base64,
           });
         } catch (uploadError) {
-          setError(`Post published, but the file was not attached: ${uploadError instanceof Error ? uploadError.message : "upload failed"}`);
+          setError(`Post published, but the file was not attached: ${getUserMessage(uploadError, "upload failed")}`);
         }
       }
       utils.community.feed.invalidate();
       router.replace(`/post/${result.id}`);
-    } catch (mutationError) {
-      setError(mutationError instanceof Error ? mutationError.message : "Could not publish your post.");
+    } catch {
+      // Mutation failure is surfaced by the global error toast.
     }
   };
 
@@ -109,7 +110,7 @@ export default function NewPostScreen() {
       <BackBar right={<Txt variant="monoSm" color={C.faint}>NEW POST</Txt>} />
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
-          <Txt variant="label" color={C.cobalt}>THE LAB</Txt>
+          <Txt variant="label" color={C.primary}>THE LAB</Txt>
           <Txt variant="display" style={{ marginTop: 4 }}>Say something useful.</Txt>
           <Txt variant="body" color={C.muted} style={{ marginTop: 6 }}>
             Share a bug, a build log, a question or a resource. Include what you already tried.
@@ -159,7 +160,7 @@ export default function NewPostScreen() {
             ) : (
               <>
                 <Pressable onPress={pickFile} style={{ marginTop: 8, alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 6, borderWidth: 1, borderColor: C.line, borderRadius: RADIUS.pill, paddingHorizontal: 12, paddingVertical: 8 }}>
-                  <Feather name="upload" size={14} color={C.cobalt} />
+                  <Feather name="upload" size={14} color={C.primary} />
                   <Txt variant="caption" color={C.ink}>{file ? "Change file" : "Choose file"}</Txt>
                 </Pressable>
                 {file ? (
@@ -185,7 +186,7 @@ export default function NewPostScreen() {
             </View>
           ) : null}
 
-          <Button title="Publish to The Lab" variant="lime" icon="send" onPress={submit} loading={create.isPending} style={{ marginTop: 20 }} />
+          <Button title="Publish to The Lab" variant="primary" icon="send" onPress={submit} loading={create.isPending} style={{ marginTop: 20 }} />
           <Txt variant="monoSm" color={C.faint} center style={{ marginTop: 10 }}>BE KIND. NO LEAKED EXAMS. NO SPAM.</Txt>
         </ScrollView>
       </KeyboardAvoidingView>

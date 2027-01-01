@@ -25,7 +25,7 @@ export default function ChannelsScreen() {
 
   const main = (
     <ScrollView contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
-      <Txt variant="label" color={C.cobalt}>Commons</Txt>
+      <Txt variant="label" color={C.primary}>Commons</Txt>
       <Txt variant="display" style={{ marginTop: 4 }}>Channels.</Txt>
       <Txt variant="bodyLarge" color={C.inkSoft} style={{ marginTop: 6 }}>Persistent spaces for conversation.</Txt>
 

@@ -13,19 +13,23 @@ import { registerSlackRoutes } from "./slack";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { handleCoachAssistStream } from "./coachStream";
+import { handleEditorComplete } from "./editorComplete";
+import { handleEditorAssistStream } from "./editorAssist";
+import { handleMikoChatStream } from "./mikoStream";
 import { createCorsMiddleware } from "./cors";
 import { createCsrfGuard, csrfTokenMatchesHash } from "./csrf";
 import { getSessionCsrfHash } from "./sessions";
 import { clearLegacySessionCookie } from "./cookies";
 import { createSecurityHeaders } from "./securityHeaders";
 import { createRequestIdMiddleware } from "./requestId";
+import { createApiRateLimitMiddleware } from "./apiRateLimit";
+import { redactForLog } from "./redact";
 import { recordErrorEvent } from "./errorEvents";
 import { seedDatabase } from "../seed";
-import { getDb, closeDb } from "../db";
+import { getDb, closeDb, warmUpDb } from "../db";
 import { shouldSeed, trustProxySetting, warnsAboutUntrustedEdge } from "./startupConfig";
-import { loadPersistedModelToggles } from "../ai/modelRegistry";
 import { createShutdownHandler } from "./shutdown";
-import { createReadinessHandler, databaseReadinessCheck, livenessHandler } from "./health";
+import { createReadinessHandler, databaseReadinessCheck, deployedCommit, livenessHandler } from "./health";
 import { startBackgroundWorkers } from "./backgroundWorkers";
 
 /**
@@ -117,10 +121,15 @@ async function startServer() {
   }
 
   try {
+    const { loadPersistedModelToggles } = await import("../ai/modelRegistry");
     await loadPersistedModelToggles();
   } catch (error) {
-    console.error("[modelRegistry] failed to load persisted toggles", error instanceof Error ? error.message : error);
+    console.warn("[models] could not load persisted toggles", error instanceof Error ? error.message : error);
   }
+
+  // Warm the connection pool before traffic arrives, so the first request does
+  // not pay the cold-start cost.
+  await warmUpDb();
 
   await warnIfPrivateTablesArePublished();
 
@@ -128,6 +137,24 @@ async function startServer() {
   // sign-in popup need their own headers (Cross-Origin-Opener-Policy and
   // X-Frame-Options break the popup), so the page routes stay untouched.
   app.use(createRequestIdMiddleware());
+  // A slow API call leaves a trace. Any call above one second logs its method,
+  // route, status and duration, with the request id, so a slow screen can be
+  // traced from the server log. The query string is dropped: it can carry
+  // personal data.
+  const SLOW_REQUEST_MS = 1000;
+  app.use("/api", (req, res, next) => {
+    const startedAt = Date.now();
+    res.on("finish", () => {
+      const duration = Date.now() - startedAt;
+      if (duration < SLOW_REQUEST_MS) return;
+      const pathOnly = (req.originalUrl || req.path || "").split("?")[0];
+      const requestId = (req as express.Request & { requestId?: string }).requestId;
+      console.warn(`[timing] slow ${req.method} ${pathOnly} ${res.statusCode} ${duration}ms${requestId ? ` request=${requestId}` : ""}`);
+    });
+    next();
+  });
+  // Phase 2: one shared limit for every API route. Health checks stay free.
+  app.use("/api", createApiRateLimitMiddleware());
   app.use("/api", createSecurityHeaders(process.env.NODE_ENV === "production"));
   app.use(createCorsMiddleware());
   // H5: the session cookie is SameSite=None for the embedded preview, so a
@@ -159,7 +186,7 @@ async function startServer() {
   const jsonUpload = express.json({ limit: UPLOAD_JSON_LIMIT, verify: captureRawBody });
   const jsonWebhook = express.json({ limit: WEBHOOK_JSON_LIMIT, verify: captureRawBody });
   app.use((req, res, next) => {
-    const parser = isUploadBodyRoute(req.path) ? jsonUpload : (req.path.startsWith("/api/github/") || req.path.startsWith("/api/slack/")) ? jsonWebhook : jsonDefault;
+    const parser = isUploadBodyRoute(req.path) ? jsonUpload : (req.path.startsWith("/api/github/") || req.path.startsWith("/api/slack/") || req.path.startsWith("/api/discord/")) ? jsonWebhook : jsonDefault;
     parser(req, res, next);
   });
   app.use(express.urlencoded({ limit: DEFAULT_JSON_LIMIT, extended: true }));
@@ -195,6 +222,32 @@ async function startServer() {
     });
   });
 
+  app.post("/api/editor/complete", (req, res) => {
+    void handleEditorComplete(req, res).catch((error) => {
+      console.error("[editor] complete failed", error instanceof Error ? error.message : error);
+      if (!res.headersSent) res.status(500).json({ error: "The completion service could not finish. Please try again." });
+      else if (!res.writableEnded) res.end();
+    });
+  });
+
+  app.post("/api/editor/assist", (req, res) => {
+    void handleEditorAssistStream(req, res).catch((error) => {
+      console.error("[editor] assist failed", error instanceof Error ? error.message : error);
+      if (!res.headersSent) res.status(500).json({ error: "The AI assistant could not finish. Please try again." });
+      else if (!res.writableEnded) res.end();
+    });
+  });
+
+  // Streaming Miko answer. The same route serves a new turn, a regeneration and
+  // an edited message, so one client code path covers every write.
+  app.post("/api/miko/stream", (req, res) => {
+    void handleMikoChatStream(req, res).catch((error) => {
+      console.error("[miko] stream failed", error instanceof Error ? error.message : error);
+      if (!res.headersSent) res.status(500).json({ error: "Miko could not finish an answer this time. Please try again." });
+      else if (!res.writableEnded) res.end();
+    });
+  });
+
     // In-house error tracker (Stage 2 item 2.5): record uncaught Express errors.
   app.use((err: unknown, req: express.Request, res: express.Response, next: express.NextFunction) => {
     void recordErrorEvent({
@@ -204,7 +257,11 @@ async function startServer() {
       requestId: (req as { requestId?: string }).requestId ?? null,
       metadata: { source: "express" },
     });
-    next(err);
+    if (!res.headersSent) {
+      res.status(500).json({ error: "Something went wrong while processing your request. Please try again." });
+    } else if (!res.writableEnded) {
+      res.end();
+    }
   });
 
   app.use("/api/trpc", createExpressMiddleware({
@@ -219,7 +276,14 @@ async function startServer() {
           userId: ctx?.user?.id ?? null,
           metadata: { code: error.code },
         });
-        console.error("[trpc]", path, error.code, error.message);
+        const cause = error.cause instanceof Error ? error.cause.message : error.cause;
+        console.error(
+          "[trpc]",
+          path,
+          error.code,
+          redactForLog(error.message),
+          cause ? `| cause: ${redactForLog(String(cause))}` : "",
+        );
       },
     }),
   );
@@ -230,7 +294,15 @@ async function startServer() {
   const hasWebBuild = fs.existsSync(path.join(webBuildDir, "index.html"));
   console.log(`[web] ${hasWebBuild ? "exported build found" : "NO web-build found"} at ${webBuildDir}`);
 
-  if (hasWebBuild) app.use(express.static(webBuildDir, { index: false, extensions: ["html"] }));
+  if (hasWebBuild) {
+    // Live rooms need the camera and microphone on this origin. State it on the
+    // page routes too, so a proxy or browser default cannot block them.
+    app.use((_req, res, next) => {
+      res.setHeader("Permissions-Policy", "camera=(self), microphone=(self), geolocation=()");
+      next();
+    });
+    app.use(express.static(webBuildDir, { index: false, extensions: ["html"] }));
+  }
 
   app.use((req, res, next) => {
     if (req.path.startsWith("/api/") || req.path.startsWith("/cdn-cgi/") || req.path.startsWith("/manus-storage/")) {
@@ -273,7 +345,8 @@ async function startServer() {
 
   const port = parseInt(process.env.PORT || "3000");
   server.listen(port, () => {
-    console.log("[api] server listening");
+    // The commit lets a deploy be checked from the log or from /api/health.
+    console.log(`[api] server listening on commit ${deployedCommit()}`);
   });
 
   // Background queues: the bot event worker and the outgoing Discord bridge.
@@ -358,6 +431,31 @@ async function warnIfPrivateTablesArePublished() {
     // there is nothing to check.
   }
 }
+
+process.on("unhandledRejection", (reason) => {
+  console.error("[api] unhandled rejection", reason instanceof Error ? reason.message : reason);
+  void recordErrorEvent({
+    level: "error",
+    message: reason instanceof Error ? reason.message : String(reason),
+    stack: reason instanceof Error ? reason.stack ?? null : null,
+    route: null,
+    requestId: null,
+    userId: null,
+    metadata: { source: "unhandledRejection" },
+  });
+});
+process.on("uncaughtException", (error) => {
+  console.error("[api] uncaught exception", error instanceof Error ? error.message : error);
+  void recordErrorEvent({
+    level: "error",
+    message: error instanceof Error ? error.message : String(error),
+    stack: error instanceof Error ? error.stack ?? null : null,
+    route: null,
+    requestId: null,
+    userId: null,
+    metadata: { source: "uncaughtException" },
+  });
+});
 
 startServer().catch(() => {
   console.error("[api] server failed to start");

@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import { InsertUser, users } from "../drizzle/schema";
@@ -72,6 +72,22 @@ const routedDb = new Proxy({} as ReturnType<typeof drizzle>, {
     return typeof value === "function" ? value.bind(current) : value;
   },
 });
+
+/**
+ * Open one connection early so the first real request does not pay the
+ * cold-start cost. Runs a cheap statement on the pool and logs the result.
+ * Safe to call more than once; it reuses the existing pool.
+ */
+export async function warmUpDb(): Promise<void> {
+  try {
+    const db = await getDb();
+    if (!db) return;
+    await db.execute(sql`select 1`);
+    console.log("[Database] Pool warmed up");
+  } catch (error) {
+    console.warn("[Database] Pool warm-up failed", error instanceof Error ? error.message : error);
+  }
+}
 
 export async function getDb() {
   const scoped = scopedDatabase();

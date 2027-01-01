@@ -1,4 +1,5 @@
 import { Feather } from "@expo/vector-icons";
+import { getUserMessage } from "@/lib/userError";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useState } from "react";
 import { Linking, Platform, ScrollView, View } from "react-native";
@@ -24,7 +25,6 @@ export default function ConnectedServicesScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ discord?: string }>();
   const { user } = useAuth();
-  const utils = trpc.useUtils();
   const services = trpc.services.status.useQuery(undefined, { enabled: Boolean(user) });
   const github = trpc.github.status.useQuery(undefined, { enabled: Boolean(user) });
   const discord = trpc.discord.status.useQuery(undefined, { enabled: Boolean(user) });
@@ -39,6 +39,10 @@ export default function ConnectedServicesScreen() {
   const review = trpc.attachments.review.useMutation({ onSuccess: () => void queue.refetch() });
   const upsertBridge = trpc.discord.upsertBridge.useMutation({ onSuccess: () => void bridges.refetch() });
   const removeBridge = trpc.discord.removeBridge.useMutation({ onSuccess: () => void bridges.refetch() });
+  const teams = trpc.github.teams.useQuery(undefined, { enabled: Boolean(user && github.data?.connected), retry: false });
+  const orgRequests = trpc.github.myOrgRequests.useQuery(undefined, { enabled: Boolean(user), retry: false });
+  const requestOrg = trpc.github.requestOrgAccess.useMutation({ onSuccess: () => { setOrgMessage(""); void orgRequests.refetch(); }, onError: (err) => setError(err.message || "Could not send the request.") });
+  const [orgMessage, setOrgMessage] = useState("");
   const [channelId, setChannelId] = useState<number | null>(null);
   const [discordChannelId, setDiscordChannelId] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -63,8 +67,8 @@ export default function ConnectedServicesScreen() {
         : await startDiscord.mutateAsync();
       if (Platform.OS === "web" && typeof window !== "undefined") window.location.assign(result.url);
       else await Linking.openURL(result.url);
-    } catch (mutationError) {
-      setError(mutationError instanceof Error ? mutationError.message : "Could not start the connection.");
+    } catch {
+      // Mutation errors are surfaced by the global toast.
     }
   };
 
@@ -81,9 +85,9 @@ export default function ConnectedServicesScreen() {
 
   return (
     <Screen responsive={responsive}>
-      <BackBar right={<Chip label="CONNECTED SERVICES" tone="lime" />} />
+      <BackBar right={<Chip label="CONNECTED SERVICES" tone="primary" />} />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 44 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-        <Txt variant="label" color={C.cobalt} style={{ marginTop: 8 }}>INTEGRATIONS</Txt>
+        <Txt variant="label" color={C.primary} style={{ marginTop: 8 }}>INTEGRATIONS</Txt>
         <Txt variant="display" style={{ marginTop: 4 }}>Connected services.</Txt>
         <Txt variant="body" color={C.muted} style={{ marginTop: 6, maxWidth: 380 }}>
           Every external service in one list. Each card shows if it is configured, who is linked, and what is missing.
@@ -97,20 +101,20 @@ export default function ConnectedServicesScreen() {
         {error ? <Txt variant="caption" color={C.red} style={{ marginTop: 12 }}>{error}</Txt> : null}
 
         {services.isLoading ? <LoadingView label="Checking services" /> : services.isError ? (
-          <ErrorView message={services.error.message} onRetry={() => services.refetch()} />
+          <ErrorView message={getUserMessage(services.error)} onRetry={() => services.refetch()} />
         ) : (
           <View style={{ gap: 10, marginTop: 16 }}>
             {(services.data?.services ?? []).map((service) => (
               <Card key={service.id} style={{ padding: 14 }}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-                  <View style={{ width: 36, height: 36, borderRadius: 11, backgroundColor: service.configured ? C.cobaltSoft : C.lineDark, alignItems: "center", justifyContent: "center" }}>
-                    <Feather name={ICONS[service.id] ?? "link"} size={16} color={service.configured ? C.cobalt : C.faint} />
+                  <View style={{ width: 36, height: 36, borderRadius: 11, backgroundColor: service.configured ? C.accentSurface : C.lineDark, alignItems: "center", justifyContent: "center" }}>
+                    <Feather name={ICONS[service.id] ?? "link"} size={16} color={service.configured ? C.primary : C.faint} />
                   </View>
                   <View style={{ flex: 1 }}>
                     <Txt variant="bodyBold">{service.name}</Txt>
                     <Txt variant="monoSm" color={C.faint}>{service.connected ? service.account ?? "READY" : service.configured ? "READY TO LINK" : "NOT CONFIGURED"}</Txt>
                   </View>
-                  <Chip label={service.configured ? (service.connected ? "READY" : "CONFIGURED") : "SETUP NEEDED"} tone={service.configured ? (service.connected ? "success" : "lime") : "warning"} />
+                  <Chip label={service.configured ? (service.connected ? "READY" : "CONFIGURED") : "SETUP NEEDED"} tone={service.configured ? (service.connected ? "success" : "primary") : "warning"} />
                 </View>
                 <Txt variant="caption" color={C.muted} style={{ marginTop: 8 }}>{service.description}</Txt>
                 {service.note ? <Txt variant="caption" color={C.faint} style={{ marginTop: 4 }}>{service.note}</Txt> : null}
@@ -123,7 +127,7 @@ export default function ConnectedServicesScreen() {
                     {github.data?.connected ? (
                       <Button title="Disconnect GitHub" variant="outline" small onPress={() => unlinkGithub.mutate(undefined, { onSuccess: () => { void github.refetch(); void services.refetch(); } })} loading={unlinkGithub.isPending} />
                     ) : (
-                      <Button title="Connect GitHub" variant="lime" small onPress={() => void launch("github")} loading={startGithubConnect.isPending} disabled={!service.configured} />
+                      <Button title="Connect GitHub" variant="primary" small onPress={() => void launch("github")} loading={startGithubConnect.isPending} disabled={!service.configured} />
                     )}
                     <Button title="Developer Hub" variant="outline" small onPress={() => router.push("/developer")} />
                   </View>
@@ -134,20 +138,82 @@ export default function ConnectedServicesScreen() {
                     {discord.data?.connected ? (
                       <Button title="Unlink Discord" variant="outline" small onPress={() => unlinkDiscord.mutate(undefined, { onSuccess: () => { void discord.refetch(); void services.refetch(); } })} loading={unlinkDiscord.isPending} />
                     ) : (
-                      <Button title="Link Discord" variant="lime" small onPress={() => void launch("discord")} loading={startDiscord.isPending} disabled={!service.configured} />
+                      <Button title="Link Discord" variant="primary" small onPress={() => void launch("discord")} loading={startDiscord.isPending} disabled={!service.configured} />
                     )}
                   </View>
                 ) : null}
 
                 {service.id === "storage" && attachments.data ? (
                   <Txt variant="monoSm" color={C.faint} style={{ marginTop: 8 }}>
-                    LIMIT {Math.round(attachments.data.maxBytes / (1024 * 1024))} MB · SCANNING: {attachments.data.scanning.toUpperCase()} · APPROVAL REQUIRED
+                    LIMIT {Math.round(attachments.data.maxBytes / (1024 * 1024))} MB / SCANNING: {attachments.data.scanning.toUpperCase()} / APPROVAL REQUIRED
                   </Txt>
                 ) : null}
               </Card>
             ))}
           </View>
         )}
+
+        {github.data?.connected ? (
+          <>
+            <SectionHeader label="GITHUB" title="Organization teams" />
+            {teams.isLoading ? <LoadingView label="Loading GitHub teams" /> : teams.isError ? (
+              <Txt variant="caption" color={C.muted}>Could not load GitHub teams. Reconnect GitHub if your session expired.</Txt>
+            ) : teams.data ? (
+              <Card style={{ gap: 8 }}>
+                {teams.data.scopeLimited && teams.data.note ? (
+                  <Txt variant="caption" color={C.warning}>{teams.data.note}</Txt>
+                ) : null}
+                <Txt variant="caption" color={C.muted}>Teams ({teams.data.teams.length})</Txt>
+                {teams.data.teams.length === 0 ? (
+                  <Txt variant="caption" color={C.faint}>No teams in the ManguCodes organization.</Txt>
+                ) : (
+                  <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
+                    {teams.data.teams.map((team) => (
+                      <Chip key={team.id} label={team.name} />
+                    ))}
+                  </View>
+                )}
+                <Txt variant="caption" color={C.muted}>Organization repositories ({teams.data.orgRepositories.length})</Txt>
+                {teams.data.orgRepositories.length === 0 ? (
+                  <Txt variant="caption" color={C.faint}>No organization repositories are visible.</Txt>
+                ) : (
+                  teams.data.orgRepositories.map((repo) => (
+                    <View key={repo.fullName} style={{ gap: 1 }}>
+                      <Txt variant="body" numberOfLines={1}>{repo.fullName}</Txt>
+                      {repo.description ? <Txt variant="caption" color={C.muted} numberOfLines={1}>{repo.description}</Txt> : null}
+                    </View>
+                  ))
+                )}
+              </Card>
+            ) : null}
+
+            <Card style={{ gap: 8 }}>
+              <Txt variant="bodyBold">Organization access request</Txt>
+              <Txt variant="caption" color={C.muted}>
+                Ask an administrator to add you to the organization. Include your GitHub username and the team or repository you need.
+              </Txt>
+              {(orgRequests.data ?? []).some((item) => item.status === "pending") ? (
+                <Txt variant="caption" color={C.primary}>You have a pending request. An administrator will review it.</Txt>
+              ) : (
+                <>
+                  <Field label="Request message" value={orgMessage} onChangeText={setOrgMessage} placeholder="I need access to the web team to work on the frontend repository." />
+                  <Button
+                    title="Send request"
+                    small
+                    loading={requestOrg.isPending}
+                    disabled={orgMessage.trim().length < 10}
+                    onPress={() => requestOrg.mutate({ message: orgMessage.trim() })}
+                  />
+                </>
+              )}
+              {(orgRequests.data ?? []).slice(0, 3).map((item) => (
+                <Txt key={item.id} variant="caption" color={C.faint}>
+                  {new Date(item.createdAt).toLocaleDateString()} / {item.status}{item.reviewNote ? ` / ${item.reviewNote}` : ""}
+                </Txt>
+              ))}
+            </Card>
+          </>
+        ) : null}
 
         {discord.data?.isAdmin ? (
           <>
@@ -160,10 +226,10 @@ export default function ConnectedServicesScreen() {
                   <Card key={file.id} style={{ padding: 12 }}>
                     <Txt variant="bodyBold" numberOfLines={1}>{file.fileName}</Txt>
                     <Txt variant="monoSm" color={C.faint} style={{ marginTop: 3 }}>
-                      {file.targetType.toUpperCase()} · {Math.round(file.byteSize / 1024)} KB · {file.contentType}
+                      {file.targetType.toUpperCase()} / {Math.round(file.byteSize / 1024)} KB / {file.contentType}
                     </Txt>
                     <View style={{ flexDirection: "row", gap: 8, marginTop: 9 }}>
-                      <Button title="Approve" variant="lime" small onPress={() => review.mutate({ id: file.id, approve: true })} loading={review.isPending} style={{ flex: 1 }} />
+                      <Button title="Approve" variant="primary" small onPress={() => review.mutate({ id: file.id, approve: true })} loading={review.isPending} style={{ flex: 1 }} />
                       <Button title="Block" variant="outline" small onPress={() => review.mutate({ id: file.id, approve: false })} loading={review.isPending} style={{ flex: 1 }} />
                     </View>
                   </Card>
@@ -191,7 +257,7 @@ export default function ConnectedServicesScreen() {
                   setError(null);
                   if (!channelId) return setError("Pick a Commons channel.");
                   if (!/^\d{5,32}$/.test(discordChannelId.trim())) return setError("Use the numeric Discord channel ID.");
-                  upsertBridge.mutate({ channelId, discordChannelId: discordChannelId.trim(), enabled: true }, { onSuccess: () => setDiscordChannelId(""), onError: (mutationError) => setError(mutationError.message) });
+                  upsertBridge.mutate({ channelId, discordChannelId: discordChannelId.trim(), enabled: true }, { onSuccess: () => setDiscordChannelId(""),  });
                 }}
               />
               {(bridges.data ?? []).map((row) => (

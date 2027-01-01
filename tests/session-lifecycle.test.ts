@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq, inArray } from "drizzle-orm";
 
-import { getDb } from "../server/db";
+import { makeAdminDb, type AdminDb } from "./testAdminDb";
 import { authSessions, users } from "../drizzle/schema";
 import {
   SESSION_IDLE_MS,
@@ -15,7 +15,7 @@ import {
   sessionHash,
 } from "../server/_core/sessions";
 
-let db: NonNullable<Awaited<ReturnType<typeof getDb>>>;
+let db: AdminDb;
 const userIds: number[] = [];
 const sessionHashes: string[] = [];
 
@@ -29,7 +29,7 @@ async function makeUser(name: string) {
 }
 
 beforeAll(async () => {
-  db = (await getDb())!;
+  const _ad = makeAdminDb(); db = _ad.db;
   if (!db) throw new Error("no db");
 });
 

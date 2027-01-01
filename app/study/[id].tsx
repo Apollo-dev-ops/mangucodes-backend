@@ -1,4 +1,5 @@
 import { Feather } from "@expo/vector-icons";
+import { getUserMessage } from "@/lib/userError";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
@@ -57,7 +58,7 @@ export default function DeckScreen() {
     return (
       <Screen responsive={responsive}>
         <BackBar />
-        <ErrorView message={query.error?.message ?? "This deck is missing or private."} onRetry={() => query.refetch()} />
+        <ErrorView message={getUserMessage(query.error, "This deck is missing or private.")} onRetry={() => query.refetch()} />
       </Screen>
     );
   }
@@ -81,7 +82,7 @@ export default function DeckScreen() {
     <Screen responsive={responsive}>
       <BackBar right={<Chip label={`${cards.length} CARDS`} />} />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 44 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-        <Txt variant="label" color={C.cobalt}>{deck.topic ? deck.topic.toUpperCase() : "FLASHCARDS"}</Txt>
+        <Txt variant="label" color={C.primary}>{deck.topic ? deck.topic.toUpperCase() : "FLASHCARDS"}</Txt>
         <Txt variant="title" style={{ marginTop: 4 }}>{deck.title}</Txt>
         {deck.description ? <Txt variant="caption" color={C.muted} style={{ marginTop: 6 }}>{deck.description}</Txt> : null}
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 8 }}>
@@ -108,7 +109,7 @@ export default function DeckScreen() {
               <Card style={{ minHeight: 190, padding: 22, justifyContent: "center" }}>
                 <Txt variant="label" color={C.faint}>{flipped ? "ANSWER" : "PROMPT"}</Txt>
                 <Txt variant="heading" style={{ marginTop: 10, lineHeight: 29 }}>{flipped ? card.back : card.front}</Txt>
-                <Txt variant="monoSm" color={C.cobalt} style={{ marginTop: 16 }}>{flipped ? "TAP TO HIDE" : "TAP TO REVEAL"}</Txt>
+                <Txt variant="monoSm" color={C.primary} style={{ marginTop: 16 }}>{flipped ? "TAP TO HIDE" : "TAP TO REVEAL"}</Txt>
                 {card.lastResult ? <Txt variant="monoSm" color={C.faint} style={{ marginTop: 6 }}>LAST: {card.lastResult.toUpperCase()}</Txt> : null}
               </Card>
             </Pressable>
@@ -128,7 +129,7 @@ export default function DeckScreen() {
             <View style={{ flexDirection: "row", gap: 7, marginTop: 12 }}>
               <Button title="Again" variant="outline" small onPress={() => grade("again")} style={{ flex: 1 }} />
               <Button title="Good" variant="secondary" small onPress={() => grade("good")} style={{ flex: 1 }} />
-              <Button title="Easy" variant="lime" small onPress={() => grade("easy")} style={{ flex: 1 }} />
+              <Button title="Easy" variant="primary" small onPress={() => grade("easy")} style={{ flex: 1 }} />
             </View>
           </>
         )}
@@ -148,7 +149,7 @@ export default function DeckScreen() {
                 onPress={() => {
                   setError(null);
                   if (front.trim().length < 1 || back.trim().length < 1) return setError("Both sides need text.");
-                  addCard.mutate({ deckId, front: front.trim(), back: back.trim() }, { onError: (mutationError) => setError(mutationError.message) });
+                  addCard.mutate({ deckId, front: front.trim(), back: back.trim() }, {  });
                 }}
               />
               <View style={{ flexDirection: "row", gap: 8 }}>
@@ -157,7 +158,7 @@ export default function DeckScreen() {
                   variant="outline"
                   small
                   loading={updateDeck.isPending}
-                  onPress={() => updateDeck.mutate({ id: deckId, published: deck.status !== "published" }, { onError: (mutationError) => setError(mutationError.message) })}
+                  onPress={() => updateDeck.mutate({ id: deckId, published: deck.status !== "published" }, {  })}
                   style={{ flex: 1 }}
                 />
                 <Button
@@ -165,7 +166,7 @@ export default function DeckScreen() {
                   variant="outline"
                   small
                   loading={updateDeck.isPending}
-                  onPress={() => updateDeck.mutate({ id: deckId, visibility: deck.visibility === "public" ? "private" : "public" }, { onError: (mutationError) => setError(mutationError.message) })}
+                  onPress={() => updateDeck.mutate({ id: deckId, visibility: deck.visibility === "public" ? "private" : "public" }, {  })}
                   style={{ flex: 1 }}
                 />
               </View>

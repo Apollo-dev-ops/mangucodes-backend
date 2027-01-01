@@ -3,14 +3,14 @@ import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 
-import { Chip, Screen, Skeleton, Txt } from "@/components/kit";
+import { BackBar, Chip, Screen, Skeleton, Txt } from "@/components/kit";
 import { SearchHeader, SearchSectionHeading } from "@/components/search/parts";
 import { RADIUS } from "@/constants/design";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { useReducedMotion } from "@/hooks/use-reduced-motion";
 import { useResponsive } from "@/hooks/use-responsive";
 import { clearSearchHistory, loadSearchHistory, normalizeQuery, recordSearch, type SearchHistoryEntry } from "@/lib/search-history";
-import { buildResultsHref, CONTENT_TYPES, SEARCH_LANDING } from "@/lib/search-config";
+import { buildResultsHref, CONTENT_TYPES } from "@/lib/search-config";
 import { formatCount } from "@/server/search/taxonomy";
 import { trpc } from "@/lib/trpc";
 
@@ -38,11 +38,6 @@ export default function SearchQueryScreen() {
     }, []),
   );
 
-  const goBack = () => {
-    if (router.canGoBack()) router.back();
-    else router.replace(SEARCH_LANDING);
-  };
-
   const submit = (raw?: string) => {
     const query = normalizeQuery(raw ?? text);
     if (!query) {
@@ -67,8 +62,9 @@ export default function SearchQueryScreen() {
 
   return (
     <Screen responsive={responsive}>
+      <BackBar />
       <View style={contentWidth}>
-        <SearchHeader value={text} onChangeText={(value) => { setText(value); if (error) setError(""); }} onSubmit={() => submit()} onBack={goBack} autoFocus />
+        <SearchHeader value={text} onChangeText={(value) => { setText(value); if (error) setError(""); }} onSubmit={() => submit()} autoFocus />
       </View>
       <ScrollView contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: 48 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <View style={contentWidth}>
@@ -118,7 +114,7 @@ export default function SearchQueryScreen() {
                   Category counts could not load.
                 </Txt>
                 <Pressable accessibilityRole="button" accessibilityLabel="Retry loading categories" onPress={() => meta.refetch()} hitSlop={6} style={{ minHeight: 44, justifyContent: "center" }}>
-                  <Txt variant="caption" color={C.cobalt} style={{ fontWeight: "700" }}>
+                  <Txt variant="caption" color={C.primary} style={{ fontWeight: "700" }}>
                     Try again
                   </Txt>
                 </Pressable>
@@ -138,7 +134,7 @@ export default function SearchQueryScreen() {
                         minHeight: 68,
                         borderRadius: RADIUS.lg,
                         borderWidth: 1,
-                        borderColor: pressed ? C.cobalt : C.line,
+                        borderColor: pressed ? C.primary : C.line,
                         backgroundColor: pressed ? C.hover : C.cream,
                         paddingHorizontal: 12,
                         paddingVertical: 10,
@@ -149,8 +145,8 @@ export default function SearchQueryScreen() {
                       pressed && !reduceMotion && { opacity: 0.9 },
                     ]}
                   >
-                    <View style={{ width: 36, height: 36, borderRadius: RADIUS.md, backgroundColor: C.cobaltSoft, alignItems: "center", justifyContent: "center" }}>
-                      <Feather name={entry.icon as never} size={16} color={C.cobalt} />
+                    <View style={{ width: 36, height: 36, borderRadius: RADIUS.md, backgroundColor: C.accentSurface, alignItems: "center", justifyContent: "center" }}>
+                      <Feather name={entry.icon as never} size={16} color={C.primary} />
                     </View>
                     <View style={{ flex: 1, minWidth: 0 }}>
                       <Txt variant="bodyBold" numberOfLines={1}>

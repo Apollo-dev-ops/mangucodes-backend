@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, eq, inArray } from "drizzle-orm";
 
-import { getDb } from "../server/db";
+import { makeAdminDb, type AdminDb } from "./testAdminDb";
 import {
   channelMembers,
   channels,
@@ -16,7 +16,7 @@ import { appRouter } from "../server/routers";
 import { addChannelMembership, validateDirectTarget, type Db } from "../server/commons/permissions";
 import type { TrpcContext } from "../server/_core/context";
 
-let db: NonNullable<Awaited<ReturnType<typeof getDb>>>;
+let db: AdminDb;
 const userIds: number[] = [];
 const channelIds: number[] = [];
 const conversationIds: number[] = [];
@@ -44,7 +44,8 @@ const ctxFor = (id: number) => ({
 
 async function createChannel(ctx: TrpcContext, visibility: "public" | "private", communityId?: number) {
   const slug = `test-channel-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-  const created = await appRouter.createCaller(ctx).commons.channels.create({ name: "Test channel", slug, visibility, ...(communityId ? { communityId } : {}) });
+  const adminCtx = { ...ctx, user: { ...ctx.user!, role: "admin" } } as TrpcContext;
+  const created = await appRouter.createCaller(adminCtx).commons.channels.create({ name: "Test channel", slug, visibility, ...(communityId ? { communityId } : {}) });
   channelIds.push(created.id);
   const [conv] = await db.select({ id: conversations.id }).from(conversations).where(and(eq(conversations.channelId, created.id), eq(conversations.kind, "channel"))).limit(1);
   if (conv) conversationIds.push(conv.id);
@@ -61,7 +62,7 @@ async function membershipRows(channelId: number, userId: number) {
 }
 
 beforeAll(async () => {
-  db = (await getDb())!;
+  const _ad = makeAdminDb(); db = _ad.db;
   if (!db) throw new Error("no db");
   ownerId = await makeUser("Channel owner");
   guestId = await makeUser("Channel guest");

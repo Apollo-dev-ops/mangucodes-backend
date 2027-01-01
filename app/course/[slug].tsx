@@ -1,4 +1,5 @@
 import { Feather } from "@expo/vector-icons";
+import { getUserMessage } from "@/lib/userError";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React from "react";
 import { Pressable, ScrollView, View } from "react-native";
@@ -42,7 +43,7 @@ export default function CourseDetailScreen() {
     return (
       <Screen responsive={responsive}>
         <BackBar />
-        <ErrorView message={query.error?.message ?? "This course could not be found."} onRetry={() => query.refetch()} />
+        <ErrorView message={getUserMessage(query.error, "This course could not be found.")} onRetry={() => query.refetch()} />
       </Screen>
     );
   }
@@ -54,7 +55,7 @@ export default function CourseDetailScreen() {
     <Screen responsive={responsive}>
       <BackBar right={<Chip label={course.status.toUpperCase()} tone={course.status === "published" ? "success" : "warning"} />} />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
-        <Txt variant="label" color={C.cobalt}>{course.level.toUpperCase()} · COURSE</Txt>
+        <Txt variant="label" color={C.primary}>{course.level.toUpperCase()} · COURSE</Txt>
         <Txt variant="display" style={{ marginTop: 6 }}>{course.title}</Txt>
         <Txt variant="body" color={C.muted} style={{ marginTop: 8 }}>{course.summary}</Txt>
         {course.description ? <Txt variant="caption" color={C.muted} style={{ marginTop: 10, lineHeight: 20 }}>{course.description}</Txt> : null}
@@ -78,7 +79,7 @@ export default function CourseDetailScreen() {
           {user ? (
             <Button
               title={enrolled ? (isOwner ? "You teach this course" : "Leave course") : "Enrol in this course"}
-              variant={enrolled ? "outline" : "lime"}
+              variant={enrolled ? "outline" : "primary"}
               icon={enrolled ? "log-out" : "plus"}
               onPress={() =>
                 enrolled
@@ -106,8 +107,8 @@ export default function CourseDetailScreen() {
             {paths.map((path, index) => (
               <Card key={path.id} style={{ padding: 14 }}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 9 }}>
-                  <View style={{ width: 26, height: 26, borderRadius: 8, backgroundColor: C.cobaltSoft, alignItems: "center", justifyContent: "center" }}>
-                    <Txt variant="monoSm" color={C.cobalt}>{String(index + 1).padStart(2, "0")}</Txt>
+                  <View style={{ width: 26, height: 26, borderRadius: 8, backgroundColor: C.accentSurface, alignItems: "center", justifyContent: "center" }}>
+                    <Txt variant="monoSm" color={C.primary}>{String(index + 1).padStart(2, "0")}</Txt>
                   </View>
                   <View style={{ flex: 1 }}>
                     <Txt variant="bodyBold">{path.title}</Txt>
@@ -121,7 +122,7 @@ export default function CourseDetailScreen() {
                   <View style={{ gap: 2, marginTop: 8 }}>
                     {path.lessons.map((lesson) => (
                       <Pressable key={lesson.id} accessibilityRole="link" onPress={() => router.push(`/learn/${path.slug}/${lesson.slug}`)} style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 8 }}>
-                        <Feather name={lesson.done ? "check-circle" : lesson.hasVideo ? "play-circle" : "circle"} size={14} color={lesson.done ? C.green : lesson.hasVideo ? C.cobalt : C.line} />
+                        <Feather name={lesson.done ? "check-circle" : lesson.hasVideo ? "play-circle" : "circle"} size={14} color={lesson.done ? C.green : lesson.hasVideo ? C.primary : C.line} />
                         <Txt variant="caption" style={{ flex: 1 }} numberOfLines={1}>{lesson.title}</Txt>
                         <Txt variant="monoSm" color={C.faint}>{lesson.estMinutes}M</Txt>
                       </Pressable>

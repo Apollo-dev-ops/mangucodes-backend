@@ -89,35 +89,14 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   }, [applyScheme, colorScheme, themePreference]);
 
   const themeVariables = useMemo(
-    () =>
-      vars({
-        "color-primary": SchemeColors[colorScheme].primary,
-        "color-primaryHover": SchemeColors[colorScheme].primaryHover,
-        "color-background": SchemeColors[colorScheme].background,
-        "color-surface": SchemeColors[colorScheme].surface,
-        "color-surfaceSecondary": SchemeColors[colorScheme].surfaceSecondary,
-        "color-elevated": SchemeColors[colorScheme].elevated,
-        "color-hover": SchemeColors[colorScheme].hover,
-        "color-accentSurface": SchemeColors[colorScheme].accentSurface,
-        "color-foreground": SchemeColors[colorScheme].foreground,
-        "color-secondaryText": SchemeColors[colorScheme].secondaryText,
-        "color-muted": SchemeColors[colorScheme].muted,
-        "color-border": SchemeColors[colorScheme].border,
-        "color-subtleBorder": SchemeColors[colorScheme].subtleBorder,
-        "color-success": SchemeColors[colorScheme].success,
-        "color-successSurface": SchemeColors[colorScheme].successSurface,
-        "color-warning": SchemeColors[colorScheme].warning,
-        "color-warningSurface": SchemeColors[colorScheme].warningSurface,
-        "color-error": SchemeColors[colorScheme].error,
-        "color-errorSurface": SchemeColors[colorScheme].errorSurface,
-        "color-info": SchemeColors[colorScheme].info,
-        "color-infoSurface": SchemeColors[colorScheme].infoSurface,
-        "color-codeBackground": SchemeColors[colorScheme].codeBackground,
-        "color-codeForeground": SchemeColors[colorScheme].codeForeground,
-        "color-onPrimary": SchemeColors[colorScheme].onPrimary,
-        "color-deepTeal": SchemeColors[colorScheme].deepTeal,
-        "color-tealSurface": SchemeColors[colorScheme].tealSurface,
-      }),
+    () => {
+      const palette = SchemeColors[colorScheme];
+      const varsObj: Record<string, string> = {};
+      Object.keys(palette).forEach((token) => {
+        varsObj[`color-${token}`] = (palette as Record<string, string>)[token];
+      });
+      return vars(varsObj);
+    },
     [colorScheme],
   );
 

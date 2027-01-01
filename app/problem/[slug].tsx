@@ -1,15 +1,17 @@
 import { useResponsive } from "@/hooks/use-responsive";
+import { getUserMessage } from "@/lib/userError";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import * as Linking from "expo-linking";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useState } from "react";
-import { Platform, Pressable, ScrollView, TextInput, View } from "react-native";
+import { Platform, Pressable, ScrollView, View } from "react-native";
 
 import { BackBar, Button, Card, Chip, ErrorView, LoadingView, Screen, Segmented, Txt } from "@/components/kit";
 import { AiCoach } from "@/components/ai-coach";
 import { Markdown } from "@/components/markdown";
+import { CodeEditor } from "@/components/code-editor";
 import { F, RADIUS } from "@/constants/design";
 import { useAuth } from "@/hooks/use-auth";
 import { timeAgo } from "@/lib/format";
@@ -52,7 +54,6 @@ export default function ProblemScreen() {
       utils.practice.problems.invalidate();
       utils.home.dashboard.invalidate();
     },
-    onError: (error) => setSubmitError(error.message),
   });
 
   if (query.isLoading) {
@@ -67,7 +68,7 @@ export default function ProblemScreen() {
     return (
       <Screen responsive={responsive}>
         <BackBar />
-        <ErrorView message={query.error?.message ?? "This problem could not be found."} onRetry={() => query.refetch()} />
+        <ErrorView message={getUserMessage(query.error, "This problem could not be found.")} onRetry={() => query.refetch()} />
       </Screen>
     );
   }
@@ -109,7 +110,7 @@ export default function ProblemScreen() {
       />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-          <Txt variant="label" color={C.cobalt}>{problem.topic.toUpperCase()}</Txt>
+          <Txt variant="label" color={C.primary}>{problem.topic.toUpperCase()}</Txt>
           <Txt variant="monoSm" color={C.faint}>·</Txt>
           <Txt variant="label" color={problem.difficulty === "easy" ? C.green : problem.difficulty === "medium" ? C.amber : C.red}>
             {problem.difficulty.toUpperCase()}
@@ -145,7 +146,7 @@ export default function ProblemScreen() {
 
             {!isExternal && problem.inputSpec ? (
               <View style={styles.spec}>
-                <Txt variant="label" color={C.cobalt}>INPUT</Txt>
+                <Txt variant="label" color={C.primary}>INPUT</Txt>
                 <View style={{ marginTop: 7 }}>
                   <Markdown content={problem.inputSpec} />
                 </View>
@@ -153,7 +154,7 @@ export default function ProblemScreen() {
             ) : null}
             {!isExternal && problem.outputSpec ? (
               <View style={styles.spec}>
-                <Txt variant="label" color={C.cobalt}>OUTPUT</Txt>
+                <Txt variant="label" color={C.primary}>OUTPUT</Txt>
                 <View style={{ marginTop: 7 }}>
                   <Markdown content={problem.outputSpec} />
                 </View>
@@ -161,7 +162,7 @@ export default function ProblemScreen() {
             ) : null}
             {!isExternal && problem.constraints ? (
               <View style={styles.spec}>
-                <Txt variant="label" color={C.cobalt}>CONSTRAINTS</Txt>
+                <Txt variant="label" color={C.primary}>CONSTRAINTS</Txt>
                 <View style={{ marginTop: 7 }}>
                   <Markdown content={problem.constraints} />
                 </View>
@@ -169,7 +170,7 @@ export default function ProblemScreen() {
             ) : null}
             {!isExternal && problem.examples ? (
               <View>
-                <Txt variant="label" color={C.cobalt} style={{ marginBottom: 8 }}>EXAMPLES</Txt>
+                <Txt variant="label" color={C.primary} style={{ marginBottom: 8 }}>EXAMPLES</Txt>
                 <Markdown content={problem.examples} />
               </View>
             ) : null}
@@ -205,25 +206,31 @@ export default function ProblemScreen() {
               <View style={styles.editorBar}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                   <View style={styles.dot} />
-                  <Txt variant="monoSm" color={C.lime}>solution.{language === "python" ? "py" : language === "javascript" ? "js" : language === "typescript" ? "ts" : language === "cpp" ? "cpp" : language === "csharp" ? "cs" : language === "java" ? "java" : language === "kotlin" ? "kt" : language === "swift" ? "swift" : language === "ruby" ? "rb" : language === "rust" ? "rs" : language === "go" ? "go" : language === "php" ? "php" : "c"}</Txt>
+                  <Txt variant="monoSm" color={C.primary}>solution.{language === "python" ? "py" : language === "javascript" ? "js" : language === "typescript" ? "ts" : language === "cpp" ? "cpp" : language === "csharp" ? "cs" : language === "java" ? "java" : language === "kotlin" ? "kt" : language === "swift" ? "swift" : language === "ruby" ? "rb" : language === "rust" ? "rs" : language === "go" ? "go" : language === "php" ? "php" : "c"}</Txt>
                 </View>
                 <Pressable onPress={() => setCode(starterFor(language))} hitSlop={8} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
                   <Feather name="rotate-ccw" size={12} color={C.muted} />
                   <Txt variant="monoSm" color={C.muted}>RESET</Txt>
                 </Pressable>
               </View>
-              <TextInput
+              <CodeEditor
                 value={code}
-                onChangeText={setCode}
-                multiline
-                autoCapitalize="none"
-                autoCorrect={false}
-                spellCheck={false}
-                textAlignVertical="top"
-                style={styles.editorInput}
-                selectionColor={C.lime}
+                onChange={setCode}
+                language={language}
+                onExpand={() =>
+                  router.push({
+                    pathname: "/editor/[id]",
+                    params: { id: `practice-${problem.slug}`, code, language },
+                  })
+                }
+                expandLabel="Open full editor"
+                showLineNumbers={false}
+                minHeight={280}
+                context="practice"
+                selectionColor={C.primary}
                 placeholder="Write your solution here"
-                placeholderTextColor={C.muted}
+                containerStyle={{ borderWidth: 0, backgroundColor: C.code, borderRadius: RADIUS.md }}
+                inputStyle={{ color: C.codeText, fontFamily: F.mono, fontSize: 12.5, lineHeight: 20 }}
               />
             </View>
 
@@ -240,7 +247,7 @@ export default function ProblemScreen() {
 
             <Button
               title={submit.isPending ? "Running hidden tests…" : "Submit to the judge"}
-              variant="lime"
+              variant="primary"
               icon="play"
               onPress={run}
               loading={submit.isPending}
@@ -254,7 +261,7 @@ export default function ProblemScreen() {
                     styles.verdict,
                     {
                       backgroundColor:
-                        result.result.verdict === "passed" ? C.greenSoft : result.result.verdict === "unavailable" ? C.amberSoft : result.result.verdict === "no_tests" ? C.cobaltSoft : C.redSoft,
+                        result.result.verdict === "passed" ? C.greenSoft : result.result.verdict === "unavailable" ? C.amberSoft : result.result.verdict === "no_tests" ? C.accentSurface : C.redSoft,
                     },
                   ]}
                 >
@@ -307,7 +314,7 @@ export default function ProblemScreen() {
               initialMode={result && result.result.verdict !== "passed" ? "debug" : "hint"}
             />
 
-            <Card style={{ marginTop: 14, backgroundColor: C.cobaltSoft, borderColor: C.cobaltSoft }}>
+            <Card style={{ marginTop: 14, backgroundColor: C.accentSurface, borderColor: C.accentSurface }}>
               <Txt variant="caption" color={C.ink} style={{ lineHeight: 18 }}>
                 The judge runs your code on a public Judge0 instance. Keep solutions your own, and do not paste secrets or personal data.
               </Txt>
@@ -318,7 +325,7 @@ export default function ProblemScreen() {
         {!isExternal && tab === "history" ? (
           <View style={{ marginTop: 16 }}>
             {!user ? (
-              <Card tone="lime" style={{ borderColor: C.ink }}>
+              <Card tone="accent" style={{ borderColor: C.ink }}>
                 <Txt variant="bodyBold">Sign in to keep a submission history.</Txt>
                 <Button title="Sign in to continue" onPress={() => router.push("/welcome")} style={{ marginTop: 12 }} />
               </Card>
@@ -379,7 +386,7 @@ const createStyles = (C: ReturnType<typeof useDesignColors>) => ({
     borderBottomWidth: 1,
     borderBottomColor: C.line,
   },
-  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: C.lime },
+  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: C.primary },
   editorInput: {
     minHeight: 280,
     padding: 14,

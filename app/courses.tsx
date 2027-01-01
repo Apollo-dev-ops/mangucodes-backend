@@ -1,4 +1,5 @@
 import { Feather } from "@expo/vector-icons";
+import { getUserMessage } from "@/lib/userError";
 import { useRouter } from "expo-router";
 import React from "react";
 import { Pressable, RefreshControl, ScrollView, View } from "react-native";
@@ -26,7 +27,7 @@ export default function CoursesScreen() {
 
   return (
     <Screen responsive={responsive}>
-      <BackBar right={<Chip label="LEARNING STUDIO" tone="lime" />} />
+      <BackBar right={<Chip label="LEARNING STUDIO" tone="primary" />} />
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40, width: "100%", maxWidth: 960, alignSelf: "center" }}
         showsVerticalScrollIndicator={false}
@@ -40,17 +41,17 @@ export default function CoursesScreen() {
                 void enrolled.refetch();
               }
             }}
-            tintColor={C.cobalt}
+            tintColor={C.primary}
           />
         }
       >
-        <Txt variant="label" color={C.cobalt} style={{ marginTop: 8 }}>COURSES</Txt>
+        <Txt variant="label" color={C.primary} style={{ marginTop: 8 }}>COURSES</Txt>
         <Txt variant="display" style={{ marginTop: 4 }}>A full programme.</Txt>
         <Txt variant="body" color={C.muted} style={{ marginTop: 6, maxWidth: 560 }}>
           Courses join learning paths into one order. Finish a path, then move to the next.
         </Txt>
 
-        <Button title="Build a course" icon="plus" variant="lime" onPress={() => router.push("/course-builder")} style={{ marginTop: 16, alignSelf: "flex-start" }} />
+        <Button title="Build a course" icon="plus" variant="primary" onPress={() => router.push("/course-builder")} style={{ marginTop: 16, alignSelf: "flex-start" }} />
 
         {user && enrolled.data?.length ? (
           <>
@@ -59,7 +60,7 @@ export default function CoursesScreen() {
               {enrolled.data.map((course) => (
                 <Pressable key={course.id} onPress={() => router.push(`/course/${course.slug}`)}>
                   <Card style={{ padding: 13, flexDirection: "row", alignItems: "center", gap: 10 }}>
-                    <Feather name="award" size={17} color={C.cobalt} />
+                    <Feather name="award" size={17} color={C.primary} />
                     <View style={{ flex: 1 }}>
                       <Txt variant="bodyBold" numberOfLines={1}>{course.title}</Txt>
                       <Txt variant="monoSm" color={C.faint}>{course.level.toUpperCase()} · {course.status.toUpperCase()}</Txt>
@@ -99,7 +100,7 @@ export default function CoursesScreen() {
             <Skeleton height={110} />
           </View>
         ) : list.isError ? (
-          <ErrorView message={list.error.message} onRetry={() => list.refetch()} />
+          <ErrorView message={getUserMessage(list.error)} onRetry={() => list.refetch()} />
         ) : !list.data?.length ? (
           <EmptyState icon="award" title="No courses yet" body="A mentor can build the first course from learning paths." action="Build a course" onAction={() => router.push("/course-builder")} />
         ) : (
@@ -108,7 +109,7 @@ export default function CoursesScreen() {
               <Pressable key={course.id} onPress={() => router.push(`/course/${course.slug}`)}>
                 <Card style={{ padding: 15 }}>
                   <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                    <Txt variant="label" color={C.cobalt}>{course.level.toUpperCase()}</Txt>
+                    <Txt variant="label" color={C.primary}>{course.level.toUpperCase()}</Txt>
                     <Chip label={`${course.pathCount} PATHS`} tone={LEVEL_TONE[course.level] ?? "default"} />
                   </View>
                   <Txt variant="heading" style={{ marginTop: 7 }}>{course.title}</Txt>
@@ -117,7 +118,7 @@ export default function CoursesScreen() {
                     <Txt variant="monoSm" color={C.faint}>{course.lessonCount} LESSONS</Txt>
                     <Txt variant="monoSm" color={C.faint}>{course.enrolledCount} ENROLLED</Txt>
                     <View style={{ flex: 1 }} />
-                    <Txt variant="monoSm" color={C.cobalt}>@{course.instructor.username}</Txt>
+                    <Txt variant="monoSm" color={C.primary}>@{course.instructor.username}</Txt>
                   </View>
                 </Card>
               </Pressable>

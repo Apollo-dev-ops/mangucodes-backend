@@ -149,8 +149,8 @@ export async function getUserContext(
 
       try {
         const [lessonRows, submissionRows, projectRows, postRows] = await Promise.all([
-          withServiceAccess(() => db.select({ createdAt: lessonProgress.createdAt }).from(lessonProgress).where(eq(lessonProgress.userId, userId))),
-          withServiceAccess(() => db.select({ status: practiceSubmissions.status, createdAt: practiceSubmissions.createdAt }).from(practiceSubmissions).where(eq(practiceSubmissions.userId, userId))),
+          withServiceAccess(async () => await db.select({ createdAt: lessonProgress.createdAt }).from(lessonProgress).where(eq(lessonProgress.userId, userId))),
+          withServiceAccess(async () => await db.select({ status: practiceSubmissions.status, createdAt: practiceSubmissions.createdAt }).from(practiceSubmissions).where(eq(practiceSubmissions.userId, userId))),
           db.select({ createdAt: projects.createdAt }).from(projects).where(eq(projects.userId, userId)),
           db.select({ createdAt: posts.createdAt }).from(posts).where(eq(posts.userId, userId)),
         ]);

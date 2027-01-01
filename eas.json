@@ -6,7 +6,7 @@
     "preview": {
       "distribution": "internal",
       "env": {
-        "EXPO_PUBLIC_API_BASE_URL": "https://mangucodes-backend-production.up.railway.app"
+        "EXPO_PUBLIC_API_BASE_URL": "https://mangucodes-production.up.railway.app"
       },
       "android": {
         "buildType": "apk"

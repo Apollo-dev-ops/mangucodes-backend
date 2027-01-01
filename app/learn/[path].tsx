@@ -1,4 +1,5 @@
 import { useResponsive } from "@/hooks/use-responsive";
+import { getUserMessage } from "@/lib/userError";
 import { RADIUS } from "@/constants/design";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { Feather } from "@expo/vector-icons";
@@ -8,6 +9,7 @@ import { Pressable, ScrollView, View } from "react-native";
 
 import { BackBar, Button, Card, Chip, ErrorView, LoadingView, ProgressBar, Screen, Txt } from "@/components/kit";
 import { useAuth } from "@/hooks/use-auth";
+import { useToast } from "@/components/toast-provider";
 import { trpc } from "@/lib/trpc";
 
 export default function PathScreen() {
@@ -18,11 +20,13 @@ export default function PathScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const utils = trpc.useUtils();
+  const toast = useToast();
   const query = trpc.learn.path.useQuery({ slug: pathSlug ?? "" }, { enabled: Boolean(pathSlug) });
   const enroll = trpc.learn.enroll.useMutation({
     onSuccess: () => {
       utils.learn.path.invalidate({ slug: pathSlug });
       utils.learn.myLearning.invalidate();
+      toast.show("Enrolled in path", "success");
     },
   });
 
@@ -38,20 +42,20 @@ export default function PathScreen() {
     return (
       <Screen responsive={responsive}>
         <BackBar />
-        <ErrorView message={query.error?.message ?? "This path could not be found."} onRetry={() => query.refetch()} />
+        <ErrorView message={getUserMessage(query.error, "This path could not be found.")} onRetry={() => query.refetch()} />
       </Screen>
     );
   }
 
   const data = query.data;
-  const accent = C.cobalt;
+  const accent = C.primary;
   const next = data.lessons.find((lesson) => !lesson.done) ?? data.lessons[0];
 
   return (
     <Screen responsive={responsive}>
-      <BackBar right={<Chip label={`${data.lessons.length} LESSONS`} tone="lime" />} />
+      <BackBar right={<Chip label={`${data.lessons.length} LESSONS`} tone="primary" />} />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 120 }} showsVerticalScrollIndicator={false}>
-        <Txt variant="label" color={C.cobalt}>{data.subject} · {data.difficulty.toUpperCase()}</Txt>
+        <Txt variant="label" color={C.primary}>{data.subject} · {data.difficulty.toUpperCase()}</Txt>
         <Txt variant="display" style={{ marginTop: 6 }}>{data.title}</Txt>
         <Txt variant="body" color={C.inkSoft} style={{ marginTop: 10, lineHeight: 23 }}>{data.description}</Txt>
 
@@ -72,7 +76,7 @@ export default function PathScreen() {
 
         {data.objectives ? (
           <Card style={{ marginTop: 18 }}>
-            <Txt variant="label" color={C.cobalt}>WHAT YOU WILL LEARN</Txt>
+            <Txt variant="label" color={C.primary}>WHAT YOU WILL LEARN</Txt>
             <View style={{ gap: 7, marginTop: 9 }}>
               {data.objectives.split(",").map((objective) => (
                 <View key={objective} style={{ flexDirection: "row", gap: 8, alignItems: "flex-start" }}>
@@ -103,7 +107,7 @@ export default function PathScreen() {
               onPress={() => router.push(`/learn/${data.slug}/${lesson.slug}`)}
               style={({ pressed }) => [styles.lessonRow, index > 0 && { borderTopWidth: 1, borderTopColor: C.line }, pressed && { backgroundColor: C.paper }]}
             >
-              <View style={[styles.lessonNum, lesson.done && { backgroundColor: C.lime, borderColor: C.lime }]}>
+              <View style={[styles.lessonNum, lesson.done && { backgroundColor: C.primary, borderColor: C.primary }]}>
                 {lesson.done ? <Feather name="check" size={13} color={C.onAccent} /> : <Txt variant="monoSm" color={C.muted}>{String(index + 1).padStart(2, "0")}</Txt>}
               </View>
               <View style={{ flex: 1 }}>
@@ -115,8 +119,8 @@ export default function PathScreen() {
           ))}
         </Card>
 
-        <Card style={{ marginTop: 18, backgroundColor: C.cobaltSoft, borderWidth: 0 }}>
-          <Txt variant="label" color={C.cobalt}>THE CLUB RULE</Txt>
+        <Card style={{ marginTop: 18, backgroundColor: C.accentSurface, borderWidth: 0 }}>
+          <Txt variant="label" color={C.primary}>THE CLUB RULE</Txt>
           <Txt variant="body" color={C.ink} style={{ marginTop: 6, lineHeight: 22 }}>
             Finish a lesson, then explain it to the person next to you. If you cannot explain it simply, go back one section.
           </Txt>
@@ -127,7 +131,7 @@ export default function PathScreen() {
         {user ? (
           <Button
             title={data.enrolled ? (next?.done ? "Review the path" : `Continue: ${next?.title ?? "lesson"}`) : "Start this path"}
-            variant="lime"
+            variant="primary"
             icon="arrow-right"
             loading={enroll.isPending}
             onPress={async () => {

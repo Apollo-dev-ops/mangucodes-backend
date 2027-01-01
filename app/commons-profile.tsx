@@ -6,17 +6,9 @@ import React, { useState } from "react";
 import { Pressable, ScrollView, TextInput, View } from "react-native";
 import { BackBar, Button, Card, LoadingView, Screen, Segmented, Txt } from "@/components/kit";
 import { useAuth } from "@/hooks/use-auth";
+import { presenceColor } from "@/constants/presence";
 import { trpc } from "@/lib/trpc";
 
-function presenceColor(p: string | undefined, C: any): string {
-  switch (p) {
-    case "online": return C.green ?? "#168B69";
-    case "away": return C.amber ?? "#B77932";
-    case "busy": return C.red ?? "#D34F5C";
-    case "dnd": return C.red ?? "#D34F5C";
-    default: return C.muted ?? "#8490A3";
-  }
-}
 
 export default function CommonsProfileScreen() {
   const C = useDesignColors();
@@ -53,13 +45,13 @@ export default function CommonsProfileScreen() {
     <Screen responsive={responsive}>
       <BackBar />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 36 }}>
-        <Txt variant="label" color={C.cobalt}>COMMONS</Txt>
+        <Txt variant="label" color={C.primary}>COMMONS</Txt>
         <Txt variant="display" style={{ marginTop: 4 }}>Profile.</Txt>
 
         {profile.data ? (
           <Card style={{ marginTop: 16, padding: 16 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-              <View style={{ width: 48, height: 48, borderRadius: 12, backgroundColor: C.cobaltSoft, alignItems: "center", justifyContent: "center" }}><Feather name="user" size={22} color={C.cobalt} /></View>
+              <View style={{ width: 48, height: 48, borderRadius: 12, backgroundColor: C.accentSurface, alignItems: "center", justifyContent: "center" }}><Feather name="user" size={22} color={C.primary} /></View>
               <View style={{ flex: 1 }}>
                 <Txt variant="heading">{profile.data.username}</Txt>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2 }}>

@@ -1,9 +1,10 @@
 import { useResponsive } from "@/hooks/use-responsive";
+import { getUserMessage } from "@/lib/userError";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { ScrollView, View } from "react-native";
 
 import { BackBar, Button, Card, Chip, ErrorView, LoadingView, Screen, Segmented, Txt } from "@/components/kit";
 
@@ -46,7 +47,7 @@ export default function SubmissionsScreen() {
     <Screen responsive={responsive}>
       <BackBar right={<Txt variant="monoSm" color={C.faint}>{solved} SOLVED</Txt>} />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 30 }} showsVerticalScrollIndicator={false}>
-        <Txt variant="label" color={C.cobalt}>YOUR CODE</Txt>
+        <Txt variant="label" color={C.primary}>YOUR CODE</Txt>
         <Txt variant="display" style={{ marginTop: 4 }}>Submissions.</Txt>
         <Txt variant="body" color={C.muted} style={{ marginTop: 6 }}>
           Every attempt is saved. Read the judge feedback, fix one thing, try again.
@@ -67,13 +68,13 @@ export default function SubmissionsScreen() {
         {query.isLoading ? (
           <LoadingView />
         ) : query.isError ? (
-          <ErrorView message={query.error.message} onRetry={() => query.refetch()} />
+          <ErrorView message={getUserMessage(query.error)} onRetry={() => query.refetch()} />
         ) : rows.length ? (
           <View style={{ gap: 9, marginTop: 16 }}>
             {rows.map((submission) => {
               const meta = STATUS[submission.status] ?? STATUS.pending_review;
               return (
-                <Pressable key={submission.id} onPress={() => router.push(`/problem/${submission.problemSlug}`)}>
+                <View key={submission.id}>
                   <Card style={{ padding: 13 }}>
                     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
                       <Chip label={meta.label} tone={meta.tone} />
@@ -90,8 +91,22 @@ export default function SubmissionsScreen() {
                     {submission.feedback ? (
                       <Txt variant="caption" color={C.inkSoft} style={{ marginTop: 7, lineHeight: 18 }} numberOfLines={3}>{submission.feedback}</Txt>
                     ) : null}
+                    <View style={{ flexDirection: "row", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
+                      <Button
+                        title="Result and appeal"
+                        small
+                        accessibilityLabel={`Open result and appeal for ${submission.problemTitle}`}
+                        onPress={() => router.push(`/evaluation/${submission.id}`)}
+                      />
+                      <Button
+                        title="Open problem"
+                        small
+                        variant="ghost"
+                        onPress={() => router.push(`/problem/${submission.problemSlug}`)}
+                      />
+                    </View>
                   </Card>
-                </Pressable>
+                </View>
               );
             })}
           </View>

@@ -24,6 +24,7 @@ vi.mock("../server/_core/aiClient", () => {
 });
 
 import { appRouter } from "../server/routers";
+import { clearRateLimitCounters } from "../server/_core/rateLimit";
 import { isNvidiaConfigured } from "../server/_core/nvidia";
 import { AiFailure } from "../server/_core/aiClient";
 import type { TrpcContext } from "../server/_core/context";
@@ -62,10 +63,13 @@ const answer = {
 };
 
 describe("ai router", () => {
-  beforeEach(() => {
+  const RATE_LIMIT_UID = 2005 + Math.floor(Math.random() * 100000);
+
+  beforeEach(async () => {
     vi.mocked(isNvidiaConfigured).mockReturnValue(true);
     runAssistantMock.mockReset();
     runAssistantMock.mockResolvedValue(answer);
+    await clearRateLimitCounters(`ai:${RATE_LIMIT_UID}`);
   });
 
   afterEach(() => {
@@ -124,7 +128,7 @@ describe("ai router", () => {
   });
 
   it("chat enforces rate limit (21st request blocked)", async () => {
-    const uid = 2005;
+    const uid = RATE_LIMIT_UID;
     const caller = appRouter.createCaller(makeCtx(uid));
     for (let i = 0; i < 20; i++) {
       await caller.ai.chat({ messages: [{ role: "user", content: `msg ${i}` }] });

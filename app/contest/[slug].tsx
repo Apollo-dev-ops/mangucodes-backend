@@ -1,4 +1,5 @@
 import { useResponsive } from "@/hooks/use-responsive";
+import { getUserMessage } from "@/lib/userError";
 import { useNow } from "@/hooks/use-now";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { Feather } from "@expo/vector-icons";
@@ -9,6 +10,7 @@ import { Pressable, ScrollView, View } from "react-native";
 import { BackBar, Button, Card, Chip, ErrorView, LoadingView, Screen, Txt } from "@/components/kit";
 import { RADIUS } from "@/constants/design";
 import { useAuth } from "@/hooks/use-auth";
+import { useToast } from "@/components/toast-provider";
 import { countdown, formatDateTimeShort } from "@/lib/format";
 import { trpc } from "@/lib/trpc";
 
@@ -21,17 +23,20 @@ export default function ContestScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const utils = trpc.useUtils();
+  const toast = useToast();
   const query = trpc.contests.detail.useQuery({ slug: slug ?? "" }, { enabled: Boolean(slug) });
   const register = trpc.contests.register.useMutation({
     onSuccess: () => {
       utils.contests.detail.invalidate({ slug });
       utils.contests.list.invalidate();
+      toast.show("Registered for contest", "success");
     },
   });
   const unregister = trpc.contests.unregister.useMutation({
     onSuccess: () => {
       utils.contests.detail.invalidate({ slug });
       utils.contests.list.invalidate();
+      toast.show("Registration cancelled", "success");
     },
   });
 
@@ -47,7 +52,7 @@ export default function ContestScreen() {
     return (
       <Screen responsive={responsive}>
         <BackBar />
-        <ErrorView message={query.error?.message ?? "This contest could not be found."} onRetry={() => query.refetch()} />
+        <ErrorView message={getUserMessage(query.error, "This contest could not be found.")} onRetry={() => query.refetch()} />
       </Screen>
     );
   }
@@ -59,9 +64,9 @@ export default function ContestScreen() {
 
   return (
     <Screen responsive={responsive}>
-      <BackBar right={<Chip label={live ? "LIVE" : upcoming ? "UPCOMING" : "ENDED"} tone={live ? "success" : upcoming ? "cobalt" : "default"} />} />
+      <BackBar right={<Chip label={live ? "LIVE" : upcoming ? "UPCOMING" : "ENDED"} tone={live ? "success" : upcoming ? "primary" : "default"} />} />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
-        <Txt variant="label" color={C.cobalt}>CLUB CONTEST</Txt>
+        <Txt variant="label" color={C.primary}>CLUB CONTEST</Txt>
         <Txt variant="display" style={{ marginTop: 5 }}>{contest.title}</Txt>
         <Txt variant="body" color={C.inkSoft} style={{ marginTop: 10, lineHeight: 23 }}>{contest.description}</Txt>
 
@@ -83,7 +88,7 @@ export default function ContestScreen() {
         </View>
 
         {live ? (
-          <Card tone="lime" style={{ marginTop: 14, borderColor: C.ink, flexDirection: "row", alignItems: "center", gap: 10 }}>
+          <Card tone="accent" style={{ marginTop: 14, borderColor: C.ink, flexDirection: "row", alignItems: "center", gap: 10 }}>
             <View style={styles.liveDot} />
             <View style={{ flex: 1 }}>
               <Txt variant="bodyBold">The clock is running.</Txt>
@@ -91,7 +96,7 @@ export default function ContestScreen() {
             </View>
           </Card>
         ) : upcoming ? (
-          <Card style={{ marginTop: 14, backgroundColor: C.cobalt, borderWidth: 0 }}>
+          <Card style={{ marginTop: 14, backgroundColor: C.primary, borderWidth: 0 }}>
             {contest.registered ? (
               <>
                 <Txt variant="label" color={C.paper}>YOU&apos;RE IN</Txt>
@@ -125,7 +130,7 @@ export default function ContestScreen() {
 
         {contest.rules ? (
           <Card style={{ marginTop: 16 }}>
-            <Txt variant="label" color={C.cobalt}>RULES</Txt>
+            <Txt variant="label" color={C.primary}>RULES</Txt>
             <Txt variant="body" style={{ marginTop: 7, lineHeight: 22 }}>{contest.rules}</Txt>
           </Card>
         ) : null}
@@ -163,7 +168,7 @@ export default function ContestScreen() {
               {contest.standings.length ? (
                 contest.standings.map((row, index) => (
                   <View key={row.id} style={[styles.standingRow, index > 0 && { borderTopWidth: 1, borderTopColor: C.line }]}>
-                    <Txt variant="title" color={row.rank === 1 ? C.cobalt : C.muted} style={{ width: 34, fontSize: 20 }}>{row.rank}</Txt>
+                    <Txt variant="title" color={row.rank === 1 ? C.primary : C.muted} style={{ width: 34, fontSize: 20 }}>{row.rank}</Txt>
                     <Txt variant="body" style={{ flex: 1 }}>{row.displayName}</Txt>
                     <Txt variant="monoSm" color={C.muted}>{row.solved} solved</Txt>
                     <Txt variant="monoSm" color={C.ink} style={{ width: 50, textAlign: "right" }}>{row.points} pts</Txt>

@@ -21,7 +21,7 @@ export default function Index() {
       <View style={{ flex: 1, backgroundColor: C.paper, alignItems: "center", justifyContent: "center", gap: 18 }}>
         <BrandMark size={74} />
         <Txt variant="label" color={C.muted}>ManguCodes</Txt>
-        <ActivityIndicator color={C.cobalt} />
+        <ActivityIndicator color={C.primary} />
       </View>
     );
   }

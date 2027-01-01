@@ -190,6 +190,11 @@ export function registerFirebaseAuthRoutes(app: Express) {
         if ((error as Error)?.message === "ACCOUNT_DELETED") return genericError(res, 403, "ACCOUNT_DELETED", "This account has been deleted.");
         throw error;
       }
+      // Compromised/locked accounts cannot sign in.
+      if (user.compromisedAt || user.accountLocked) {
+        void recordAuditEvent({ eventType: "auth.login", actorId: user.id, outcome: "denied", requestId: (req as { requestId?: string }).requestId ?? null, metadata: { reason: "account_locked" } });
+        return genericError(res, 403, "ACCOUNT_LOCKED", "This account is locked. Contact support.");
+      }
       // TOTP MFA check.
       const totpCode = typeof req.body?.totpCode === "string" ? req.body.totpCode.trim() : "";
       const dbForTotp = await getDb();
@@ -201,8 +206,18 @@ export function registerFirebaseAuthRoutes(app: Express) {
           if (!verifyTotp(u.totpSecret, totpCode)) return genericError(res, 401, "INVALID_TOTP", "Invalid authenticator code.");
         }
       }
-      if (!emailVerified && !await limited(req, res, `verify-account-${accountKey(identifier)}`, 3, 60 * 60_000)) {
-        try { await firebasePost("accounts:sendOobCode", { requestType: "VERIFY_EMAIL", idToken: result.idToken }); } catch { /* user may retry */ }
+      // Phase 2 gate: no session until the address is proven. A fresh link is
+      // sent at most three times an hour; a failed send never unlocks sign-in.
+      if (!emailVerified) {
+        if (!await limited(req, res, `verify-account-${accountKey(identifier)}`, 3, 60 * 60_000)) {
+          try { await firebasePost("accounts:sendOobCode", { requestType: "VERIFY_EMAIL", idToken: result.idToken }); } catch { /* user can resend */ }
+        }
+        return genericError(
+          res,
+          403,
+          "EMAIL_NOT_VERIFIED",
+          "Verify your email before you sign in. Check your inbox for the verification link.",
+        );
       }
       const sessionToken = await issueSession(req, res, user.id);
       res.json({ user: publicUser(user), sessionToken: req.headers["x-mangucodes-client"] === "native" ? sessionToken : undefined });
@@ -285,6 +300,38 @@ export function registerFirebaseAuthRoutes(app: Express) {
       console.error("[Auth] Email verification failed; provider code:", code || "runtime-error");
       genericError(res, 503, "AUTH_UNAVAILABLE", "Verification is temporarily unavailable. Try again later.");
     }
+  });
+
+  /**
+   * Phase 2: resend the verification link. The answer is the same for a known
+   * and an unknown address, so the endpoint cannot be used to find accounts.
+   * Three requests an hour per account and ten per address are allowed.
+   */
+  app.post("/api/auth/resend-verification", async (req, res) => {
+    const identifier = typeof req.body?.identifier === "string" ? req.body.identifier.trim().slice(0, 320) : "";
+    if (!identifier) return genericError(res, 400, "INVALID_INPUT", "Enter your username or email.");
+    const accountLimited = await limited(req, res, `resend-verify-${accountKey(identifier)}`, 3, 60 * 60_000);
+    const ipLimited = await limited(req, res, "resend-verify-ip", 10, 60 * 60_000);
+    if (accountLimited || ipLimited) return genericError(res, 429, "RATE_LIMITED", "Too many attempts. Try again later.");
+    try {
+      const email = await resolveEmail(identifier);
+      if (email) {
+        const db = await getDb();
+        const rows = db
+          ? await db
+              .select({ emailVerified: users.emailVerified })
+              .from(users)
+              .where(and(eq(users.email, email), isNull(users.deletedAt)))
+              .limit(1)
+          : [];
+        if (rows[0] && !rows[0].emailVerified) {
+          await firebasePost("accounts:sendOobCode", { requestType: "VERIFY_EMAIL", email });
+        }
+      }
+    } catch {
+      // Same answer for every case, including a provider failure.
+    }
+    res.json({ message: "If an account needs verification, a new link has been sent." });
   });
 
   app.post("/api/push/register", async (req, res) => {

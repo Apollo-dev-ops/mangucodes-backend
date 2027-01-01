@@ -1,46 +1,20 @@
 /**
  * ManguCodes 2.0 design tokens.
  * Semantic colours live in theme.config.js and expose light/dark values.
- * This file holds static light aliases (kept for legacy consumers), fonts,
- * spacing, radius, typography and motion scales used by every screen.
+ * This file holds fonts, spacing, radius, typography and motion scales used by
+ * every screen. Colour comes only from useColors() or useDesignColors().
  */
-export const C = {
-  ink: "#08080B",
-  inkSoft: "#616164",
-  paper: "#F1F4F7",
-  cream: "#FFFFFF",
-  white: "#FFFFFF",
-  lime: "#1525C5",
-  limeSoft: "#E9ECFF",
-  cobalt: "#1525C5",
-  cobaltSoft: "#E9ECFF",
-  muted: "#7C8E9C",
-  faint: "#7C8E9C",
-  line: "#D9DEE7",
-  lineDark: "#D9DEE7",
-  code: "#15161D",
-  codeText: "#F1F4FA",
-  red: "#B84754",
-  redSoft: "#F9E6E9",
-  amber: "#A66A19",
-  amberSoft: "#F8EDDD",
-  green: "#19765E",
-  greenSoft: "#E2F2EC",
-  terracotta: "#135E71",
-  ochre: "#A66A19",
-} as const;
-
 export const F = {
-  display: "SpaceGrotesk_700Bold",
-  displayMedium: "SpaceGrotesk_500Medium",
-  displayLight: "SpaceGrotesk_400Regular",
-  serif: "SpaceGrotesk_600SemiBold",
-  italic: "SpaceGrotesk_500Medium",
-  sans: "DMSans_600SemiBold",
-  sansRegular: "DMSans_400Regular",
-  sansMedium: "DMSans_500Medium",
-  sansBold: "DMSans_600SemiBold",
-  sansHeavy: "DMSans_700Bold",
+  display: "Newsreader_700Bold",
+  displayMedium: "Newsreader_500Medium",
+  displayLight: "Newsreader_400Regular",
+  serif: "Newsreader_600SemiBold",
+  italic: "Newsreader_500Medium_Italic",
+  sans: "InstrumentSans_600SemiBold",
+  sansRegular: "InstrumentSans_400Regular",
+  sansMedium: "InstrumentSans_500Medium",
+  sansBold: "InstrumentSans_600SemiBold",
+  sansHeavy: "InstrumentSans_700Bold",
   mono: "JetBrainsMono_400Regular",
   monoMedium: "JetBrainsMono_500Medium",
   monoBold: "JetBrainsMono_700Bold",
@@ -96,15 +70,6 @@ export const STAFF_LABEL: Record<string, string | null> = {
   mentor: "Mentor",
   moderator: "Moderator",
   none: null,
-};
-
-export const DIFFICULTY_TONE: Record<string, { bg: string; fg: string }> = {
-  easy: { bg: C.greenSoft, fg: C.green },
-  medium: { bg: C.amberSoft, fg: C.amber },
-  hard: { bg: C.redSoft, fg: C.red },
-  beginner: { bg: C.greenSoft, fg: C.green },
-  intermediate: { bg: C.amberSoft, fg: C.amber },
-  advanced: { bg: C.redSoft, fg: C.red },
 };
 
 export const PROJECT_STATUS: Record<string, string> = {

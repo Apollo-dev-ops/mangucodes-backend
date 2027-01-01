@@ -1,9 +1,7 @@
 import type { S3Client } from "@aws-sdk/client-s3";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { resetLocalLimits } from "../server/_core/rateLimit";
-import { getDb } from "../server/db";
-import { sql } from "drizzle-orm";
+import { clearRateLimitCounters, resetLocalLimits } from "../server/_core/rateLimit";
 import { setClientFactoryForTests } from "../server/storage/client";
 import { storageBudgets } from "../server/storage/config";
 import { StorageError } from "../server/storage/errors";
@@ -140,12 +138,12 @@ beforeEach(async () => {
   sent = [];
   setUsageStoreForTests(store);
   setClientFactoryForTests(() => fakeClient(sent));
+  await clearRateLimitCounters("storage:");
   resetLocalLimits();
-  const db = await getDb();
-  if (db) await (db as { execute: (q: unknown) => Promise<unknown> }).execute(sql`delete from rate_limit_counters`);
 });
 
-afterEach(() => {
+afterEach(async () => {
+  await clearRateLimitCounters("storage:");
   setUsageStoreForTests(null);
   setClientFactoryForTests(null);
   resetLocalLimits();

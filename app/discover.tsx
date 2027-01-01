@@ -22,7 +22,7 @@ export default function DiscoverScreen() {
 
   const body = (
     <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 36 }}>
-      <Txt variant="label" color={C.cobalt}>COMMONS</Txt>
+      <Txt variant="label" color={C.primary}>COMMONS</Txt>
       <Txt variant="display" style={{ marginTop: 4 }}>Discover.</Txt>
       <Txt variant="body" color={C.muted} style={{ marginTop: 6 }}>Communities, channels, members and discussions.</Txt>
 
@@ -32,7 +32,7 @@ export default function DiscoverScreen() {
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingVertical: 12 }}>
         {CATEGORIES.map((c) => (
-          <Pressable key={c} onPress={() => { setCategory(c); setOffset(0); }} style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: category === c ? C.cobalt : C.subtle }}>
+          <Pressable key={c} onPress={() => { setCategory(c); setOffset(0); }} style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: category === c ? C.primary : C.subtle }}>
             <Txt variant="caption" color={category === c ? C.white : C.ink}>{c}</Txt>
           </Pressable>
         ))}
@@ -42,14 +42,14 @@ export default function DiscoverScreen() {
         <View style={{ gap: 16 }}>
           {(discover.data?.communities ?? []).length > 0 ? (
             <View>
-              <Txt variant="label" color={C.cobalt}>COMMUNITIES</Txt>
+              <Txt variant="label" color={C.primary}>COMMUNITIES</Txt>
               <View style={{ gap: 8, marginTop: 6 }}>
                 {(discover.data!.communities as any[]).map((c: any) => (
                   <Pressable key={c.id} onPress={() => router.push(("/community-home?id=" + c.id) as any)}>
                     <Card style={{ padding: 12 }}>
                       <Txt variant="bodyBold">{c.name}</Txt>
                       {c.description ? <Txt variant="caption" color={C.muted} style={{ marginTop: 2 }}>{c.description}</Txt> : null}
-                      {c.reason ? <Txt variant="caption" color={C.cobalt} style={{ marginTop: 2 }}>{c.reason}</Txt> : null}
+                      {c.reason ? <Txt variant="caption" color={C.primary} style={{ marginTop: 2 }}>{c.reason}</Txt> : null}
                     </Card>
                   </Pressable>
                 ))}
@@ -58,7 +58,7 @@ export default function DiscoverScreen() {
           ) : null}
           {(discover.data?.channels ?? []).length > 0 ? (
             <View>
-              <Txt variant="label" color={C.cobalt}>CHANNELS</Txt>
+              <Txt variant="label" color={C.primary}>CHANNELS</Txt>
               <View style={{ gap: 8, marginTop: 6 }}>
                 {(discover.data!.channels as any[]).map((c: any) => (
                   <Card key={c.id} style={{ padding: 12 }}>
@@ -71,13 +71,13 @@ export default function DiscoverScreen() {
           ) : null}
           {(discover.data?.members ?? []).length > 0 ? (
             <View>
-              <Txt variant="label" color={C.cobalt}>MEMBERS</Txt>
+              <Txt variant="label" color={C.primary}>MEMBERS</Txt>
               <View style={{ gap: 8, marginTop: 6 }}>
                 {(discover.data!.members as any[]).map((m: any) => (
                   <Pressable key={m.userId ?? m.id} onPress={() => router.push(("/commons-profile?id=" + (m.userId ?? m.id)) as any)}>
                     <Card style={{ padding: 12, flexDirection: "row", alignItems: "center", gap: 10 }}>
-                      <View style={{ width: 32, height: 32, borderRadius: 8, backgroundColor: C.cobaltSoft, alignItems: "center", justifyContent: "center" }}>
-                        <Feather name="user" size={14} color={C.cobalt} />
+                      <View style={{ width: 32, height: 32, borderRadius: 8, backgroundColor: C.accentSurface, alignItems: "center", justifyContent: "center" }}>
+                        <Feather name="user" size={14} color={C.primary} />
                       </View>
                       <View style={{ flex: 1 }}>
                         <Txt variant="bodyBold">{m.username ?? m.displayName ?? ("Member #" + (m.userId ?? m.id))}</Txt>
@@ -92,7 +92,7 @@ export default function DiscoverScreen() {
           ) : null}
           {(discover.data?.discussions ?? []).length > 0 ? (
             <View>
-              <Txt variant="label" color={C.cobalt}>DISCUSSIONS</Txt>
+              <Txt variant="label" color={C.primary}>DISCUSSIONS</Txt>
               <View style={{ gap: 8, marginTop: 6 }}>
                 {(discover.data!.discussions as any[]).map((d: any) => (
                   <Card key={d.id} style={{ padding: 12 }}>
@@ -106,7 +106,7 @@ export default function DiscoverScreen() {
           {(discover.data?.communities?.length || discover.data?.channels?.length || discover.data?.members?.length || discover.data?.discussions?.length) ? (
             <View style={{ alignItems: "center", marginTop: 8 }}>
               <Pressable onPress={() => setOffset((o) => o + 20)} style={{ paddingHorizontal: 16, paddingVertical: 8, borderRadius: 8, backgroundColor: C.subtle }}>
-                <Txt variant="caption" color={C.cobalt}>Load more</Txt>
+                <Txt variant="caption" color={C.primary}>Load more</Txt>
               </Pressable>
             </View>
           ) : null}

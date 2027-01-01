@@ -1,13 +1,14 @@
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import React, { useMemo, useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import React, { useCallback, useMemo, useState } from "react";
+import { ScrollView, View } from "react-native";
 
-import { BackBar, Badge, Button, Card, EmptyState, ErrorView, ListRow, LoadingView, Screen, SearchField, Segmented, Txt } from "@/components/kit";
+import { BackBar, Badge, Button, Card, EmptyState, ErrorView, IconButton, ListRow, LoadingView, Screen, SearchField, Segmented, Txt } from "@/components/kit";
 import { CommonsRail } from "@/components/commons-rail";
 import { useAuth } from "@/hooks/use-auth";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { useResponsive } from "@/hooks/use-responsive";
+import { useRefetchOnFocus } from "@/hooks/use-refetch-on-focus";
 import { trpc } from "@/lib/trpc";
 
 export default function MessagesScreen() {
@@ -19,6 +20,7 @@ export default function MessagesScreen() {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [filter, setFilter] = useState<"all" | "archived" | "muted" | "requests">("all");
   const list = trpc.commons.conversations.list.useQuery(undefined, { enabled: Boolean(user) });
+  useRefetchOnFocus(useCallback(() => { void list.refetch(); }, [list]));
   const utils = trpc.useUtils();
   const setMutedMut = trpc.commons.conversations.setMuted.useMutation({ onSuccess: () => utils.commons.conversations.list.invalidate() });
   const setArchivedMut = trpc.commons.conversations.setArchived.useMutation({ onSuccess: () => utils.commons.conversations.list.invalidate() });
@@ -73,7 +75,7 @@ export default function MessagesScreen() {
   const listPane = (
     <View style={{ flex: 1, minWidth: 0 }}>
       <ScrollView contentContainerStyle={{ paddingHorizontal: responsive.isDesktop || responsive.isTablet ? 0 : gutter, paddingBottom: 40, width: "100%", maxWidth: responsive.isDesktop || responsive.isTablet ? undefined : 880, alignSelf: responsive.isDesktop || responsive.isTablet ? undefined : "center" }} keyboardShouldPersistTaps="handled">
-        <Txt variant="label" color={C.cobalt}>Commons</Txt>
+        <Txt variant="label" color={C.primary}>Commons</Txt>
         <Txt variant="display" style={{ marginTop: 4 }}>Messages.</Txt>
         <Txt variant="bodyLarge" color={C.inkSoft} style={{ marginTop: 6 }}>
           Direct and group conversations.
@@ -110,8 +112,8 @@ export default function MessagesScreen() {
                 <View key={conv.id} style={index > 0 ? { borderTopWidth: 1, borderTopColor: C.line } : undefined}>
                   <ListRow
                     leading={
-                      <View style={{ width: 38, height: 38, borderRadius: 10, backgroundColor: C.cobaltSoft, alignItems: "center", justifyContent: "center" }}>
-                        <Feather name={conv.kind === "group" ? "users" : "message-square"} size={16} color={C.cobalt} />
+                      <View style={{ width: 38, height: 38, borderRadius: 10, backgroundColor: C.accentSurface, alignItems: "center", justifyContent: "center" }}>
+                        <Feather name={conv.kind === "group" ? "users" : "message-square"} size={16} color={C.primary} />
                       </View>
                     }
                     title={conv.title ?? `${conv.kind} conversation`}
@@ -121,20 +123,12 @@ export default function MessagesScreen() {
                         {(conv as any).unreadCount > 0 ? <Badge label={String((conv as any).unreadCount)} tone="info" /> : null}
                         {isRequestConv(conv) ? (
                           <>
-                            <Pressable accessibilityRole="button" accessibilityLabel="Accept request" onPress={() => acceptRequest(conv.id, () => { if (responsive.isTablet || responsive.isDesktop) setSelectedId(conv.id); else router.push(`/chat?id=${conv.id}`); })} hitSlop={6}>
-                              <Feather name="check" size={14} color={C.green ?? C.cobalt} />
-                            </Pressable>
-                            <Pressable accessibilityRole="button" accessibilityLabel="Decline request" onPress={() => declineRequest(conv.id)} hitSlop={6}>
-                              <Feather name="x" size={14} color={C.muted} />
-                            </Pressable>
+                            <IconButton icon="check" accessibilityLabel="Accept request" size={32} tone="ghost" onPress={() => acceptRequest(conv.id, () => { if (responsive.isTablet || responsive.isDesktop) setSelectedId(conv.id); else router.push(`/chat?id=${conv.id}`); })} />
+                            <IconButton icon="x" accessibilityLabel="Decline request" size={32} tone="ghost" onPress={() => declineRequest(conv.id)} />
                           </>
                         ) : null}
-                        <Pressable accessibilityRole="button" accessibilityLabel={conv.muted ? "Unmute" : "Mute"} onPress={() => toggleMute(conv.id, Boolean(conv.muted))} hitSlop={6}>
-                          <Feather name={conv.muted ? "volume-x" : "volume-2"} size={14} color={C.muted} />
-                        </Pressable>
-                        <Pressable accessibilityRole="button" accessibilityLabel={conv.archived ? "Unarchive" : "Archive"} onPress={() => toggleArchive(conv.id, Boolean(conv.archived))} hitSlop={6}>
-                          <Feather name="archive" size={14} color={conv.archived ? C.cobalt : C.muted} />
-                        </Pressable>
+                        <IconButton icon={conv.muted ? "volume-x" : "volume-2"} accessibilityLabel={conv.muted ? "Unmute" : "Mute"} size={32} tone="ghost" onPress={() => toggleMute(conv.id, Boolean(conv.muted))} />
+                        <IconButton icon="archive" accessibilityLabel={conv.archived ? "Unarchive" : "Archive"} size={32} tone={conv.archived ? "accent" : "ghost"} onPress={() => toggleArchive(conv.id, Boolean(conv.archived))} />
                         <Badge label={conv.kind} tone={conv.kind === "group" ? "info" : "default"} />
                       </View>
                     }

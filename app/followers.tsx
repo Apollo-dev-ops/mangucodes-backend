@@ -1,4 +1,5 @@
 import { useResponsive } from "@/hooks/use-responsive";
+import { getUserMessage } from "@/lib/userError";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -48,9 +49,9 @@ export default function FollowersScreen() {
   }
 
   const active = tab === "requests" ? requests : tab === "followers" ? followers : following;
-  const rows = (active.data ?? []) as Array<{ userId: number; username: string; displayName: string; avatar: string; isFollowing?: boolean }>;
+  const rows = (active.data ?? []) as { userId: number; username: string; displayName: string; avatar: string; isFollowing?: boolean }[];
 
-  const tabs: Array<{ key: Tab; label: string }> = [
+  const tabs: { key: Tab; label: string }[] = [
     { key: "requests", label: `Requests${requests.data?.length ? ` (${requests.data.length})` : ""}` },
     { key: "followers", label: "Followers" },
     { key: "following", label: "Following" },
@@ -71,8 +72,8 @@ export default function FollowersScreen() {
               style={{
                 borderRadius: 999,
                 borderWidth: 1,
-                borderColor: tab === item.key ? C.cobalt : C.line,
-                backgroundColor: tab === item.key ? C.cobalt : C.cream,
+                borderColor: tab === item.key ? C.primary : C.line,
+                backgroundColor: tab === item.key ? C.primary : C.cream,
                 paddingHorizontal: 12,
                 paddingVertical: 7,
               }}
@@ -84,7 +85,7 @@ export default function FollowersScreen() {
 
         <View style={{ marginTop: 16, gap: 8 }}>
           {active.isLoading ? <LoadingView label="Loading members" /> : null}
-          {active.isError ? <ErrorView message={active.error?.message ?? "Could not load members."} onRetry={() => active.refetch()} /> : null}
+          {active.isError ? <ErrorView message={getUserMessage(active.error, "Could not load members.")} onRetry={() => active.refetch()} /> : null}
           {rows.map((row) => (
             <Card key={row.userId} style={{ padding: 12 }}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flexWrap: "wrap", rowGap: 10 }}>
@@ -97,13 +98,13 @@ export default function FollowersScreen() {
                 </Pressable>
                 {tab === "requests" ? (
                   <View style={{ flexDirection: "row", gap: 6, marginLeft: "auto" }}>
-                    <Button title="Accept" variant="lime" small loading={respond.isPending} onPress={() => respond.mutate({ username: row.username, accept: true })} />
+                    <Button title="Accept" variant="primary" small loading={respond.isPending && respond.variables?.username === row.username} onPress={() => respond.mutate({ username: row.username, accept: true })} />
                     <Button title="Decline" variant="outline" small onPress={() => respond.mutate({ username: row.username, accept: false })} />
                   </View>
                 ) : tab === "following" || row.isFollowing ? (
-                  <Button style={{ marginLeft: "auto" }} title="Unfollow" variant="outline" small loading={unfollow.isPending} onPress={() => unfollow.mutate({ username: row.username })} />
+                  <Button style={{ marginLeft: "auto" }} title="Unfollow" variant="outline" small loading={unfollow.isPending && unfollow.variables?.username === row.username} onPress={() => unfollow.mutate({ username: row.username })} />
                 ) : (
-                  <Button style={{ marginLeft: "auto" }} title="Follow" variant="lime" small loading={follow.isPending} onPress={() => follow.mutate({ username: row.username })} />
+                  <Button style={{ marginLeft: "auto" }} title="Follow" variant="primary" small loading={follow.isPending && follow.variables?.username === row.username} onPress={() => follow.mutate({ username: row.username })} />
                 )}
               </View>
             </Card>

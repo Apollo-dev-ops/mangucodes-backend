@@ -65,9 +65,21 @@ export function sanitizeCode(text: string): string {
   return text.replace(/\u0000/g, "").trim().slice(0, 20_000);
 }
 
-export function sanitizeOutput(text: string): string {
+export function sanitizeOutput(text: string, options?: { preserveToolCalls?: boolean }): string {
+  // Drop tool-call markup so it never reaches the user, unless the caller needs
+  // to inspect it (Miko's tool loop parses and removes it itself).
+  let cleaned = text;
+  if (!options?.preserveToolCalls) {
+    cleaned = cleaned
+      .replace(/<\s*(?:tool[_\-\s]?call|toolcall)\b[^>]*>[\s\S]*?<\s*\/\s*(?:tool[_\-\s]?call|toolcall)\s*>/gi, "")
+      .replace(/<\s*(?:tool[_\-\s]?call|toolcall)\b[^>]*>\s*(?:tool[:\s_-]+)?[a-zA-Z0-9_]+\s*\([\s\S]*$/gi, "")
+      .replace(/<\s*(?:tool[_\-\s]?call|toolcall)\b[^>]*>\s*\{[\s\S]*$/gi, "")
+      .replace(/<\s*(?:tool[_\-\s]?call|toolcall)\b[^>]*>/gi, "")
+      .replace(/<\s*\/\s*(?:tool[_\-\s]?call|toolcall)\s*>/gi, "")
+      .replace(/\btool[:\s_]+[a-zA-Z0-9_]+\s*\([^)]*\)/gi, "");
+  }
   // Redact obvious secret-like tokens.
-  return text.replace(/(sk|nvapi|pk)-[A-Za-z0-9_-]{16,}/g, "[redacted]").slice(0, 8000);
+  return cleaned.replace(/(sk|nvapi|pk)-[A-Za-z0-9_-]{16,}/g, "[redacted]").slice(0, 8000);
 }
 
 export const AI_SYSTEM_PROMPT =

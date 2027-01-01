@@ -1,18 +1,18 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq, inArray } from "drizzle-orm";
 
-import { getDb } from "../server/db";
+import { makeAdminDb, type AdminDb } from "./testAdminDb";
 import { appRouter } from "../server/routers";
 import type { TrpcContext } from "../server/_core/context";
 import { notifications, profiles, users } from "../drizzle/schema";
 import { notifyUser } from "../server/notifications";
 
-let db: NonNullable<Awaited<ReturnType<typeof getDb>>>;
+let db: AdminDb;
 const userIds: number[] = [];
 
 function makeCtx(userId: number): TrpcContext {
   return {
-    user: { id: userId, openId: `test-notif-${userId}`, email: `n-${userId}@example.com`, name: "N", loginMethod: "email/password", role: "user", isBot: false, emailVerified: true, deletedAt: null, totpSecret: null, totpEnabled: false, createdAt: new Date(), updatedAt: new Date(), lastSignedIn: new Date() },
+    user: { id: userId, openId: `test-notif-${userId}`, email: `n-${userId}@example.com`, name: "N", loginMethod: "email/password", role: "user", isBot: false, emailVerified: true, deletedAt: null, totpSecret: null, totpEnabled: false, compromisedAt: null, accountLocked: false, lockedReason: null, lockedAt: null, createdAt: new Date(), updatedAt: new Date(), lastSignedIn: new Date() },
     bot: null,
     req: { protocol: "https", headers: {} } as TrpcContext["req"],
     res: {} as TrpcContext["res"],
@@ -26,7 +26,7 @@ async function makeUser(suffix: string) {
   return user;
 }
 
-beforeAll(async () => { db = (await getDb())!; if (!db) throw new Error("no db"); });
+beforeAll(async () => { const _ad = makeAdminDb(); db = _ad.db; if (!db) throw new Error("no db"); });
 afterAll(async () => {
   if (!db) return;
   if (userIds.length) {

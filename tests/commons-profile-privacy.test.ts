@@ -29,7 +29,13 @@ function fakeDb(results: Row[][]) {
     return chain;
   };
   const select = vi.fn(() => makeChain());
-  const db = { select } as never;
+  const execute = vi.fn(() => {
+    const chain: Record<string, unknown> = {};
+    chain.then = (resolve: (value: { rows: Row[] }) => unknown, reject: (reason: unknown) => unknown) =>
+      Promise.resolve({ rows: queue.shift() ?? [] }).then(resolve, reject);
+    return chain;
+  });
+  const db = { select, execute } as never;
   return { db, select, calls };
 }
 
@@ -234,7 +240,7 @@ describe("P3-02 Commons directory privacy", () => {
   };
   // profile.public runs the profile select, six engagement selects, then the
   // follow check before it reads posts and projects.
-  const privatePageQueue = (follow: Row[]) => [[legacyPrivate], [], [], [], [], [], [], follow, [], []];
+  const privatePageQueue = (follow: Row[]) => follow.length ? [[legacyPrivate], [], follow, [], []] : [[legacyPrivate], [], []];
   // community.member runs the profile select, four relationship selects, then
   // posts, projects and six engagement selects when the viewer may see work.
   const memberQueue = (follow: Row[]) => [[legacyPrivate], follow, [], [], [], [], [], [], [], [], [], []];

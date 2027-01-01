@@ -19,12 +19,28 @@ export type ReadinessCheck = () => Promise<void>;
 export type HealthBody = {
   ok: boolean;
   status: "live" | "ready" | "not_ready";
+  commit?: string;
   checks?: { database: "up" | "down" };
   timestamp: number;
 };
 
-export function livenessBody(now: number = Date.now()): HealthBody {
-  return { ok: true, status: "live", timestamp: now };
+/**
+ * The commit that this build came from, so a deploy can be checked without
+ * opening the Railway dashboard. Railway sets `RAILWAY_GIT_COMMIT_SHA` for a
+ * deployment that starts from GitHub; the other names cover other build tools
+ * and a local run. A value that is not a hex SHA is ignored, so a stray or
+ * secret-looking string is never echoed back.
+ */
+export function deployedCommit(env: Record<string, string | undefined> = process.env): string {
+  for (const name of ["RAILWAY_GIT_COMMIT_SHA", "GIT_COMMIT_SHA", "SOURCE_COMMIT", "GIT_COMMIT"]) {
+    const value = (env[name] ?? "").trim();
+    if (/^[0-9a-f]{7,40}$/i.test(value)) return value;
+  }
+  return "unknown";
+}
+
+export function livenessBody(now: number = Date.now(), commit: string = deployedCommit()): HealthBody {
+  return { ok: true, status: "live", commit, timestamp: now };
 }
 
 export function readinessBody(databaseUp: boolean, now: number = Date.now()): HealthBody {

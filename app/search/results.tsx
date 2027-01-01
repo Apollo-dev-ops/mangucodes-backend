@@ -1,8 +1,9 @@
 import { useLocalSearchParams, useRouter, type Href } from "expo-router";
+import { getUserMessage } from "@/lib/userError";
 import React, { useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, View } from "react-native";
 
-import { Button, Card, EmptyState, ErrorView, Pagination, Screen, Skeleton, Toast, Txt } from "@/components/kit";
+import { BackBar, Button, Card, EmptyState, ErrorView, Pagination, Screen, Skeleton, Toast, Txt } from "@/components/kit";
 import { CategoryFilterChips, ResultRow, RowDivider, SearchHeader, SelectedTagChip } from "@/components/search/parts";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { useReducedMotion } from "@/hooks/use-reduced-motion";
@@ -65,11 +66,6 @@ export default function SearchResultsScreen() {
     scrollRef.current?.scrollTo({ y: 0, animated: !reduceMotion });
   };
 
-  const goBack = () => {
-    if (router.canGoBack()) router.back();
-    else router.replace(SEARCH_PAGE);
-  };
-
   const submit = () => {
     const clean = normalizeQuery(text);
     if (!clean) return;
@@ -111,7 +107,7 @@ export default function SearchResultsScreen() {
 
   const heading = (
     <View style={{ marginTop: 4 }}>
-      <Txt variant="label" color={C.cobalt}>
+      <Txt variant="label" color={C.primary}>
         Search results
       </Txt>
       <Txt variant="h2" numberOfLines={2} style={{ marginTop: 2 }}>
@@ -125,7 +121,7 @@ export default function SearchResultsScreen() {
           <Txt variant="caption" color={C.muted}>
             · Sorted by relevance
           </Txt>
-          {fetching ? <ActivityIndicator size="small" color={C.cobalt} /> : null}
+          {fetching ? <ActivityIndicator size="small" color={C.primary} /> : null}
         </View>
       ) : null}
     </View>
@@ -144,7 +140,7 @@ export default function SearchResultsScreen() {
           hitSlop={6}
           style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 4 }}
         >
-          <Txt variant="caption" color={C.cobalt} style={{ fontWeight: "700" }}>
+          <Txt variant="caption" color={C.primary} style={{ fontWeight: "700" }}>
             Edit tags
           </Txt>
         </Pressable>
@@ -205,7 +201,7 @@ export default function SearchResultsScreen() {
         {offline ? (
           <ErrorView title="You are offline" message="Check your internet connection, then try again." onRetry={() => query.refetch()} />
         ) : (
-          <ErrorView message={query.error.message || "Search could not complete. Check your connection and try again."} onRetry={() => query.refetch()} />
+          <ErrorView message={getUserMessage(query.error, "Search could not complete. Check your connection and try again.")} onRetry={() => query.refetch()} />
         )}
       </View>
     );
@@ -260,12 +256,12 @@ export default function SearchResultsScreen() {
 
   return (
     <Screen responsive={responsive}>
+      <BackBar />
       <View style={contentWidth}>
         <SearchHeader
           value={text}
           onChangeText={setText}
           onSubmit={submit}
-          onBack={goBack}
           loading={fetching && hasCriteria}
           placeholder="Search ManguCodes..."
         />

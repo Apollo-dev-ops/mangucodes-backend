@@ -78,3 +78,7 @@ _.env
 
 # Backups (contain data)
 /backups/
+
+# Scratch files
+tmp/
+tmp-*.mjs

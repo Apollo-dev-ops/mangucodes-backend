@@ -70,8 +70,8 @@ export function PostCard({
           <View style={{ flex: 1, minWidth: 0 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
               <Txt variant="bodyBold" numberOfLines={1} style={{ flexShrink: 1 }}>{post.author.displayName}</Txt>
-              {post.author.staffRole !== "none" ? <Feather name="check-circle" size={12} color={C.cobalt} /> : null}
-              {post.pinned ? <Feather name="bookmark" size={12} color={C.cobalt} /> : null}
+              {post.author.staffRole !== "none" ? <Feather name="check-circle" size={12} color={C.primary} /> : null}
+              {post.pinned ? <Feather name="bookmark" size={12} color={C.primary} /> : null}
             </View>
             <Txt variant="caption" color={C.muted} numberOfLines={1}>
               {post.community ? `#${post.community.name} · ` : ""}{timeAgo(post.createdAt)}
@@ -97,7 +97,7 @@ export function PostCard({
         {post.tags ? (
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 8 }}>
             {post.tags.split(",").slice(0, 3).map((tag) => (
-              <Txt key={tag} variant="caption" color={C.cobalt}>#{tag.trim()}</Txt>
+              <Txt key={tag} variant="caption" color={C.primary}>#{tag.trim()}</Txt>
             ))}
           </View>
         ) : null}
@@ -111,7 +111,7 @@ export function PostCard({
             accessibilityState={{ selected: post.myVote === 1 }}
             onPress={() => onVote?.(post.myVote === 1 ? 0 : 1)}
             hitSlop={6}
-            style={{ width: 32, height: 32, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: post.myVote === 1 ? C.cobalt : "transparent" }}
+            style={{ width: 32, height: 32, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: post.myVote === 1 ? C.primary : "transparent" }}
           >
             <Feather name="arrow-up" size={14} color={post.myVote === 1 ? C.white : C.muted} />
           </Pressable>

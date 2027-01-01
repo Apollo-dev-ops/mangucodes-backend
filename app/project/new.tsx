@@ -1,4 +1,5 @@
 import { useResponsive } from "@/hooks/use-responsive";
+import { getUserMessage } from "@/lib/userError";
 import { useDesignColors } from "@/hooks/use-design-colors";
 import { Feather } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -129,8 +130,8 @@ export default function ProjectFormScreen() {
         utils.projects.list.invalidate();
         router.replace(`/project/${result.slug}`);
       }
-    } catch (mutationError) {
-      setError(mutationError instanceof Error ? mutationError.message : "Could not save the project.");
+    } catch {
+      // Mutation errors are surfaced by the global toast.
     }
   };
 
@@ -152,7 +153,7 @@ export default function ProjectFormScreen() {
       <BackBar right={<Txt variant="monoSm" color={C.faint}>{editingId ? "EDIT PROJECT" : "NEW PROJECT"}</Txt>} />
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
-          <Txt variant="label" color={C.cobalt}>{editingId ? "KEEP IT CURRENT" : "SHOW YOUR WORK"}</Txt>
+          <Txt variant="label" color={C.primary}>{editingId ? "KEEP IT CURRENT" : "SHOW YOUR WORK"}</Txt>
           <Txt variant="display" style={{ marginTop: 4 }}>{editingId ? "Edit project." : "New project."}</Txt>
           <Txt variant="body" color={C.muted} style={{ marginTop: 6 }}>
             Small and finished beats big and imaginary. Add links so people can try it.
@@ -213,7 +214,7 @@ export default function ProjectFormScreen() {
                       </View>
 
                       {githubRepositories.isLoading ? <Txt variant="caption" color={C.muted}>Loading repositories from GitHub…</Txt> : null}
-                      {githubRepositories.isError ? <Txt variant="caption" color={C.red}>{githubRepositories.error.message}</Txt> : null}
+                      {githubRepositories.isError ? <Txt variant="caption" color={C.red}>{getUserMessage(githubRepositories.error)}</Txt> : null}
 
                       {githubRepositories.data?.installationRequired ? (
                         <View style={{ gap: 7 }}>
@@ -313,7 +314,7 @@ export default function ProjectFormScreen() {
             <Switch
               value={openToCollab}
               onValueChange={setOpenToCollab}
-              trackColor={{ true: C.lime, false: C.line }}
+              trackColor={{ true: C.primary, false: C.line }}
               thumbColor={C.ink}
             />
           </View>
@@ -326,7 +327,7 @@ export default function ProjectFormScreen() {
 
           <Button
             title={editingId ? "Save changes" : "Publish project"}
-            variant="lime"
+            variant="primary"
             icon="send"
             onPress={save}
             loading={create.isPending || update.isPending}

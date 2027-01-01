@@ -1,13 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, count, eq, inArray } from "drizzle-orm";
 
-import { getDb } from "../server/db";
+import { makeAdminDb, type AdminDb } from "./testAdminDb";
 import { conversationMembers, conversations, userBlocks, users } from "../drizzle/schema";
 import { appRouter } from "../server/routers";
 import { directConversationKey } from "../server/commons/permissions";
 import type { TrpcContext } from "../server/_core/context";
 
-let db: NonNullable<Awaited<ReturnType<typeof getDb>>>;
+let db: AdminDb;
 const userIds: number[] = [];
 const conversationIds: number[] = [];
 let aliceId = 0;
@@ -54,7 +54,7 @@ async function directRows(a: number, b: number) {
 }
 
 beforeAll(async () => {
-  db = (await getDb())!;
+  const _ad = makeAdminDb(); db = _ad.db;
   if (!db) throw new Error("no db");
   aliceId = await makeUser("Direct Alice");
   bobId = await makeUser("Direct Bob");

@@ -11,7 +11,7 @@ export function createSecurityHeaders(secure: boolean): RequestHandler {
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("X-Frame-Options", "DENY");
     res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
-    res.setHeader("Permissions-Policy", "camera=(), microphone=(self), geolocation=()");
+    res.setHeader("Permissions-Policy", "camera=(self), microphone=(self), geolocation=()");
     res.setHeader("Content-Security-Policy", "frame-ancestors 'none'");
     res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
     if (secure) res.setHeader("Strict-Transport-Security", "max-age=15552000; includeSubDomains");

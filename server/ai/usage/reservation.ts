@@ -22,8 +22,11 @@ function newId(): string {
 
 const memory = new Map<string, Reservation>();
 
-export async function createReservation(userId: number, amount: number): Promise<Reservation> {
-  const r: Reservation = { userId, amount: Math.max(0, amount), id: newId(), createdAt: Date.now() };
+export async function createReservation(userId: number, amount: number): Promise<Reservation | null> {
+  const amt = Math.max(0, amount);
+  const ok = await reserveTokens(userId, amt);
+  if (!ok) return null;
+  const r: Reservation = { userId, amount: amt, id: newId(), createdAt: Date.now() };
   const db = await getDb();
   if (db) {
     try {
@@ -38,7 +41,6 @@ export async function createReservation(userId: number, amount: number): Promise
     memory.set(r.id, r);
   }
   memory.set(r.id, r);
-  await reserveTokens(userId, r.amount);
   return r;
 }
 

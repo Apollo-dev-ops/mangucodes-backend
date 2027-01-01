@@ -28,10 +28,10 @@ import {
 } from "../drizzle/schema";
 import { appRouter } from "../server/routers";
 import { applyGithubIssue, applyGithubPullRequest } from "../server/_core/githubWebhook";
-import { getDb } from "../server/db";
+import { makeAdminDb, type AdminDb } from "./testAdminDb";
 import type { TrpcContext } from "../server/_core/context";
 
-let db: NonNullable<Awaited<ReturnType<typeof getDb>>>;
+let db: AdminDb;
 const userIds: number[] = [];
 const projectIds: number[] = [];
 let ownerCtx: TrpcContext;
@@ -64,7 +64,7 @@ async function makeUser(name: string) {
 }
 
 beforeAll(async () => {
-  db = (await getDb())!;
+  const _ad = makeAdminDb(); db = _ad.db;
   if (!db) throw new Error("no db");
   const owner = await makeUser("StudioOwner");
   const other = await makeUser("StudioOther");

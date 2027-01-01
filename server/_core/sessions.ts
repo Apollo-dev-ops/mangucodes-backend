@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import type { CookieOptions, Request, Response } from "express";
 import { and, eq, gt, isNull } from "drizzle-orm";
 import { getDb } from "../db";
+import { recordAuditEvent } from "./auditLog";
 import { authSessions, users } from "../../drizzle/schema";
 import { getSessionCookieName, getSessionCookieOptions } from "./cookies";
 // service: the session row is read before the caller is known, so these
@@ -16,6 +17,8 @@ import type { User } from "../../drizzle/schema";
 
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 export const SESSION_IDLE_MS = 7 * 24 * 60 * 60 * 1000;
+// Rotate a session's credential after this age, even if it is still valid.
+export const SESSION_ROTATION_MS = 24 * 60 * 60 * 1000;
 
 export function sessionHash(token: string): string {
   return createHash("sha256").update(token).digest("hex");
@@ -71,6 +74,28 @@ export async function issueSession(req: Request, res: Response, userId: number):
 }
 
 /**
+ * Rotate a session: issue a new credential for the same user, revoke the old
+ * one, and update the cookies. Returns the new raw token, or null when the
+ * old token is not a live session.
+ */
+export async function rotateSession(req: Request, res: Response, token: string): Promise<string | null> {
+  const auth = await authenticateSession(token);
+  if (!auth) return null;
+  const newToken = await issueSession(req, res, auth.user.id);
+  await revokeSession(token);
+  void recordAuditEvent({
+    eventType: "session.rotated",
+    actorId: auth.user.id,
+    outcome: "success",
+    requestId: (req as { requestId?: string }).requestId ?? null,
+    metadata: { rotated: true, userId: auth.user.id },
+  });
+  return newToken;
+}
+
+export const rotateSessionToken = rotateSession;
+
+/**
  * Clear every CSRF cookie name this server may have written, so a sign-out or
  * a password change cannot leave a usable token behind. A `__Host-` cookie can
  * only be cleared with Secure, Path=/ and no Domain.
@@ -122,7 +147,7 @@ export async function authenticateSession(token: string): Promise<AuthResult> {
   );
   if (!rows[0]) return null;
   const { session, user } = rows[0];
-  if (user.deletedAt) {
+  if (user.deletedAt || user.compromisedAt || user.accountLocked) {
     await withServiceAccess(() =>
       db.update(authSessions).set({ revokedAt: now }).where(eq(authSessions.tokenHash, sessionHash(token))),
     );

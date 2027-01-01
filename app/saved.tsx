@@ -1,4 +1,5 @@
 import { useDesignColors } from "@/hooks/use-design-colors";
+import { getUserMessage } from "@/lib/userError";
 import { useResponsive } from "@/hooks/use-responsive";
 import React, { useState } from "react";
 import { Pressable, ScrollView, TextInput, View } from "react-native";
@@ -25,14 +26,14 @@ export default function SavedScreen() {
 
   if (!user) return <Screen responsive={responsive}><BackBar /><View style={{ padding: 24, alignItems: "center" }}><Txt variant="heading">Sign in to view saved items</Txt></View></Screen>;
   if (items.isLoading) return <Screen responsive={responsive}><BackBar /><LoadingView label="Loading saved items" /></Screen>;
-  if (items.isError) return <Screen responsive={responsive}><BackBar /><ErrorView message={items.error?.message} onRetry={() => items.refetch()} /></Screen>;
+  if (items.isError) return <Screen responsive={responsive}><BackBar /><ErrorView message={getUserMessage(items.error)} onRetry={() => items.refetch()} /></Screen>;
 
   const body = (
     <ScrollView contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: 36 }}>
-      <Txt variant="label" color={C.cobalt}>COMMONS</Txt>
+      <Txt variant="label" color={C.primary}>COMMONS</Txt>
       <Txt variant="display" style={{ marginTop: 4 }}>Saved.</Txt>
       <Txt variant="body" color={C.muted} style={{ marginTop: 6 }}>Messages, threads and resources you kept.</Txt>
-      <Pressable onPress={() => setShowArchived((v) => !v)} style={{ marginTop: 8, alignSelf: "flex-start" }}><Txt variant="caption" color={C.cobalt}>{showArchived ? "Hide archived" : "Show archived"}</Txt></Pressable>
+      <Pressable onPress={() => setShowArchived((v) => !v)} style={{ marginTop: 8, alignSelf: "flex-start" }}><Txt variant="caption" color={C.primary}>{showArchived ? "Hide archived" : "Show archived"}</Txt></Pressable>
 
       <Card style={{ marginTop: 16, padding: 14 }}>
         <Txt variant="bodyBold">New collection</Txt>
@@ -44,7 +45,7 @@ export default function SavedScreen() {
 
       {(collections.data ?? []).length ? (
         <View style={{ marginTop: 12, gap: 6 }}>
-          <Txt variant="label" color={C.cobalt}>COLLECTIONS</Txt>
+          <Txt variant="label" color={C.primary}>COLLECTIONS</Txt>
           {(collections.data ?? []).map((c) => <Card key={c.id} style={{ padding: 10 }}><Txt variant="bodyBold">{c.name}</Txt></Card>)}
         </View>
       ) : null}
@@ -65,7 +66,7 @@ export default function SavedScreen() {
               <>
                 {it.note ? <Txt variant="body" style={{ marginTop: 4 }}>{it.note}</Txt> : null}
                 <View style={{ flexDirection: "row", gap: 12, marginTop: 8 }}>
-                  <Pressable onPress={() => { setEditingId(it.id); setNoteText(it.note ?? ""); }}><Txt variant="caption" color={C.cobalt}>Edit note</Txt></Pressable>
+                  <Pressable onPress={() => { setEditingId(it.id); setNoteText(it.note ?? ""); }}><Txt variant="caption" color={C.primary}>Edit note</Txt></Pressable>
                   <Pressable onPress={() => setArchived.mutate({ id: it.id, archived: !Boolean((it as any).archived) })}><Txt variant="caption" color={C.muted}>{(it as any).archived ? "Unarchive" : "Archive"}</Txt></Pressable>
                   <Pressable onPress={() => toggle.mutate({ id: it.id })}><Txt variant="caption" color={C.red}>Remove</Txt></Pressable>
                 </View>

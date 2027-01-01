@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { conversations, conversationMembers, liveRoomFiles, liveRoomMembers, liveRoomNotes, liveRooms, users } from "../drizzle/schema";
 import { getDb } from "./db";
+import { withServiceAccess } from "./_core/userScope";
 import { canManageCommunity, getCommunityMembership } from "./commons/permissions";
 import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { recordAuditEvent } from "./_core/auditLog";
@@ -55,6 +56,7 @@ function roomSummary(row: typeof liveRooms.$inferSelect) {
     name: row.name,
     roomId: row.roomId,
     topic: row.topic,
+    kind: row.kind,
     visibility: row.visibility,
     communityId: row.communityId,
     channelId: row.channelId,
@@ -74,11 +76,11 @@ async function findRoom(db: Db, identifier: string) {
 }
 
 async function getMembership(db: Db, liveRoomId: number, userId: number) {
-  const rows = await db
+  const rows = await withServiceAccess(async () => await db
     .select()
     .from(liveRoomMembers)
     .where(and(eq(liveRoomMembers.liveRoomId, liveRoomId), eq(liveRoomMembers.userId, userId)))
-    .limit(1);
+    .limit(1));
   return rows[0] ?? null;
 }
 
@@ -108,7 +110,7 @@ async function assertRoomAccess(
 
 async function activeMemberCount(db: Db, liveRoomId: number): Promise<number> {
   const since = new Date(Date.now() - PRESENCE_WINDOW_MS);
-  const rows = await db
+  const rows = await withServiceAccess(async () => await db
     .select({ count: sql<number>`count(*)::int` })
     .from(liveRoomMembers)
     .where(
@@ -117,13 +119,13 @@ async function activeMemberCount(db: Db, liveRoomId: number): Promise<number> {
         isNull(liveRoomMembers.leftAt),
         gt(liveRoomMembers.lastSeenAt, since),
       ),
-    );
+    ));
   return rows[0]?.count ?? 0;
 }
 
 async function listParticipants(db: Db, liveRoomId: number) {
   const since = new Date(Date.now() - PRESENCE_WINDOW_MS);
-  const rows = await db
+  const rows = await withServiceAccess(async () => await db
     .select({
       userId: liveRoomMembers.userId,
       role: liveRoomMembers.role,
@@ -143,7 +145,7 @@ async function listParticipants(db: Db, liveRoomId: number) {
         gt(liveRoomMembers.lastSeenAt, since),
       ),
     )
-    .orderBy(liveRoomMembers.joinedAt);
+    .orderBy(liveRoomMembers.joinedAt));
   return rows;
 }
 
@@ -180,6 +182,7 @@ export const liveRoomsRouter = router({
         name: z.string().trim().min(1).max(80),
         topic: z.string().trim().max(160).optional(),
         visibility: z.enum(["public", "private"]).default("public"),
+        kind: z.enum(["meeting", "voice", "study", "pair"]).default("meeting"),
         passcode: z.string().trim().min(4).max(64).optional(),
         communityId: z.number().int().optional(),
         channelId: z.number().int().optional(),
@@ -207,6 +210,7 @@ export const liveRoomsRouter = router({
               name: input.name,
               topic: input.topic ?? null,
               roomId,
+              kind: input.kind,
               visibility: input.visibility,
               passcodeHash: input.passcode ? hashPasscode(input.passcode) : null,
               createdBy: ctx.user.id,
@@ -215,10 +219,10 @@ export const liveRoomsRouter = router({
               capacity: input.capacity,
             })
             .returning();
-          const [conv] = await tx
+          const [conv] = await withServiceAccess(async () => await tx
             .insert(conversations)
             .values({ kind: "group", title: input.name })
-            .returning();
+            .returning());
           await tx.update(liveRooms).set({ conversationId: conv.id }).where(eq(liveRooms.id, inserted.id));
           await tx.insert(conversationMembers).values({
             conversationId: conv.id,
@@ -475,10 +479,10 @@ export const liveRoomsRouter = router({
       if (ROLE_RANK[input.role] >= actorRank && ctx.user.role !== "admin") {
         throw new TRPCError({ code: "FORBIDDEN", message: "You cannot grant a role at or above your own." });
       }
-      await db
+      await withServiceAccess(async () => await db
         .update(liveRoomMembers)
         .set({ role: input.role })
-        .where(and(eq(liveRoomMembers.liveRoomId, room.id), eq(liveRoomMembers.userId, input.userId)));
+        .where(and(eq(liveRoomMembers.liveRoomId, room.id), eq(liveRoomMembers.userId, input.userId))));
       await recordAuditEvent({
         eventType: "live_room.role_changed",
         actorId: ctx.user.id,
@@ -499,10 +503,10 @@ export const liveRoomsRouter = router({
         throw new TRPCError({ code: "FORBIDDEN", message: "Only a host or moderator can end this room." });
       }
       await db.update(liveRooms).set({ status: "closed" }).where(eq(liveRooms.id, room.id));
-      await db
+      await withServiceAccess(async () => await db
         .update(liveRoomMembers)
         .set({ leftAt: new Date(), cameraOn: false })
-        .where(and(eq(liveRoomMembers.liveRoomId, room.id), isNull(liveRoomMembers.leftAt)));
+        .where(and(eq(liveRoomMembers.liveRoomId, room.id), isNull(liveRoomMembers.leftAt))));
       await recordAuditEvent({
         eventType: "live_room.ended",
         actorId: ctx.user.id,
@@ -521,13 +525,13 @@ export const liveRoomsRouter = router({
       if (room.createdBy !== ctx.user.id && ctx.user.role !== "admin") {
         throw new TRPCError({ code: "FORBIDDEN", message: "Only the room creator or an admin can delete it." });
       }
-      await db.transaction(async (tx) => {
+      await withServiceAccess(async () => await db.transaction(async (tx) => {
         await tx.delete(liveRoomFiles).where(eq(liveRoomFiles.liveRoomId, room.id));
         await tx.delete(liveRoomNotes).where(eq(liveRoomNotes.liveRoomId, room.id));
         await tx.delete(liveRoomMembers).where(eq(liveRoomMembers.liveRoomId, room.id));
         await tx.delete(liveRooms).where(eq(liveRooms.id, room.id));
         if (room.conversationId) await tx.delete(conversations).where(eq(conversations.id, room.conversationId));
-      });
+      }));
       return { ok: true };
     }),
 

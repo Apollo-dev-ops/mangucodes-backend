@@ -70,6 +70,7 @@ afterAll(async () => {
     await new Promise<void>((resolve, reject) => server?.close((error) => (error ? reject(error) : resolve())));
     server = null;
   }
+  delete process.env.MESSAGES_RATE_LIMIT_MAX;
 });
 
 describe("Retry-After on 429 (M1)", () => {

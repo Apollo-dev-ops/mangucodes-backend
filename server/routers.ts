@@ -3484,8 +3484,8 @@ export const appRouter = router({
         const isBot = !!ctx.bot;
         if (!isBot && ctx.user) {
           // A shared counter stops message spam and holds across instances (P3-03).
-          const messageRateLimitMax = Number(process.env.MESSAGES_RATE_LIMIT_MAX ?? 30);
-          const sending = await recordAttempt(`messages:${ctx.user.id}`, messageRateLimitMax, 60_000);
+          // Limit is env-tunable (MESSAGES_RATE_LIMIT_MAX) for the Retry-After test.
+          const sending = await recordAttempt(`messages:${ctx.user.id}`, Number(process.env.MESSAGES_RATE_LIMIT_MAX) || 30, 60_000);
           if (!sending.ok) {
             throw tooManyRequests(
               ctx.res,
